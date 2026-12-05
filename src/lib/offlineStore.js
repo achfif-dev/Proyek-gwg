@@ -397,7 +397,7 @@ function flushSmallNow() {
     if (json === smallLastJson) return;
     localStorage.setItem("gwg_db_v2_small", json);
     smallLastJson = json;
-  } catch {}
+  } catch (e) { console.warn("Cache offline gagal ditulis:", e?.name || e); }
 }
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", flushSmallNow);

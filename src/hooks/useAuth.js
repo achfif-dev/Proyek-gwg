@@ -69,7 +69,7 @@ export function useAuth() {
       // bukan melanjutkan tab terakhir dari sesi sebelumnya.
       try { sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY); } catch {}
       await firebaseAuth.signOut(firebaseAuth.auth);
-    } catch {}
+    } catch (e) { console.warn("Logout gagal:", e); }
   };
 
   return { user, loading, fbReady, loginGoogle, logout };
