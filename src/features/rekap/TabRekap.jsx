@@ -1192,8 +1192,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
                 <div style={{ fontSize:12, color:T.gray400 }}>{ruteGrp.wilayahNama} · {ruteGrp.jumlahToko} toko</div>
               </div>
               <div style={{ textAlign:"right" }}>
-                <div style={{ fontSize:14, fontWeight:800, color:T.green }}>{fmtRp(ruteGrp.totalRev)}</div>
-                <div style={{ fontSize:12, color:T.gold }}>Bonus: {fmt(ruteGrp.totalBonus)} pcs</div>
+                <div style={{ fontSize:14, fontWeight:800, color:T.green }}>{fmtRpDash(ruteGrp.totalRev)}</div>
+                <div style={{ fontSize:12, color:T.gold }}>Bonus: {Number(ruteGrp.totalBonus)>0 ? `${fmt(ruteGrp.totalBonus)} pcs` : "-"}</div>
               </div>
             </div>
             {/* Sub-tabel detail toko */}
@@ -1234,11 +1234,11 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
                         </td>
                         {produkAktif.map(p=>(
                           <React.Fragment key={p.id}>
-                            <td style={{ ...tdS, textAlign:"center" }}>{isLuarRute ? "—" : (k[`stok_${p.id}`]||0)}</td>
-                            <td style={{ ...tdS, textAlign:"center", fontWeight:700, color:T.green }}>{k[`terjual_${p.id}`]||0}</td>
+                            <td style={{ ...tdS, textAlign:"center" }}>{isLuarRute ? "—" : fmtDash(k[`stok_${p.id}`])}</td>
+                            <td style={{ ...tdS, textAlign:"center", fontWeight:700, color:T.green }}>{fmtDash(k[`terjual_${p.id}`])}</td>
                           </React.Fragment>
                         ))}
-                        <td style={{ ...tdS, fontWeight:700, color:T.green, whiteSpace:"nowrap" }}>{fmtRp(k.totalRev)}</td>
+                        <td style={{ ...tdS, fontWeight:700, color:T.green, whiteSpace:"nowrap" }}>{fmtRpDash(k.totalRev)}</td>
                         <td style={tdS}>
                           {isLuarRute ? <Badge color={T.purple}><Icon.rute size={10} strokeWidth={2.5} style={{verticalAlign:"-1px", marginRight:2}}/>Luar Rute</Badge>
                               : cs ? <Badge color={cs.color} bg={cs.bg}>{cs.label}</Badge>
@@ -1252,11 +1252,11 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
                     <td style={tdS}>SUBTOTAL</td>
                     {produkAktif.map(p=>(
                       <React.Fragment key={p.id}>
-                        <td style={{ ...tdS, textAlign:"center" }}>{fmt(ruteGrp[`stok_${p.id}`]||0)}</td>
-                        <td style={{ ...tdS, textAlign:"center", color:T.green }}>{fmt(ruteGrp[`terjual_${p.id}`]||0)}</td>
+                        <td style={{ ...tdS, textAlign:"center" }}>{fmtDash(ruteGrp[`stok_${p.id}`])}</td>
+                        <td style={{ ...tdS, textAlign:"center", color:T.green }}>{fmtDash(ruteGrp[`terjual_${p.id}`])}</td>
                       </React.Fragment>
                     ))}
-                    <td style={{ ...tdS, color:T.green }}>{fmtRp(ruteGrp.totalRev)}</td>
+                    <td style={{ ...tdS, color:T.green }}>{fmtRpDash(ruteGrp.totalRev)}</td>
                     <td style={tdS}></td>
                   </tr>
                 </tbody>
@@ -1272,8 +1272,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
                 <Icon.trophy size={17} strokeWidth={2} /> TOTAL KESELURUHAN — {filterTanggal}
               </div>
               <div style={{ textAlign:"right" }}>
-                <div style={{ fontSize:20, fontWeight:800, color:T.green }}>{fmtRp(totalRevAll)}</div>
-                <div style={{ fontSize:13, color:T.gold }}>Bonus: {fmt(totalBonusAll)} pcs · {totalKunjungan} toko</div>
+                <div style={{ fontSize:20, fontWeight:800, color:T.green }}>{fmtRpDash(totalRevAll)}</div>
+                <div style={{ fontSize:13, color:T.gold }}>Bonus: {Number(totalBonusAll)>0 ? `${fmt(totalBonusAll)} pcs` : "-"} · {totalKunjungan} toko</div>
                 {(totalTutupAll>0 || totalTidakTerjualAll>0 || totalMasalahAll>0) && (
                   <div style={{ fontSize:12, color:T.gray500, marginTop:2 }}>
                     {totalTutupAll>0 && <span style={{display:"inline-flex",alignItems:"center",gap:3}}><StatusDot color="#3B82F6"/> {totalTutupAll} toko tutup</span>}

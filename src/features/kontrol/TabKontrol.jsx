@@ -3479,8 +3479,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                                   <td style={{ padding:"6px 10px", fontWeight:600 }}>{e.tanggal}</td>
                                   {produkAktif.map(p=>(
                                     <td key={p.id} style={{ padding:"6px 10px", textAlign:"center" }}>
-                                      <div style={{ color:T.gray600, display:"flex", alignItems:"center", gap:3 }}><Icon.package size={11} strokeWidth={2}/>{e[`stok_${p.id}`]||0}</div>
-                                      <div style={{ color:T.green, fontWeight:700, display:"flex", alignItems:"center", gap:3 }}><Icon.check size={12} strokeWidth={2.5}/>{e[`terjual_${p.id}`]||0}</div>
+                                      <div style={{ color:T.gray600, display:"flex", alignItems:"center", gap:3 }}><Icon.package size={11} strokeWidth={2}/>{fmtDash(e[`stok_${p.id}`])}</div>
+                                      <div style={{ color:T.green, fontWeight:700, display:"flex", alignItems:"center", gap:3 }}><Icon.check size={12} strokeWidth={2.5}/>{fmtDash(e[`terjual_${p.id}`])}</div>
                                     </td>
                                   ))}
                                   <td style={{ padding:"6px 10px", textAlign:"right", fontWeight:700, color:T.green }}>{fmtRp(e.totalRev)}</td>

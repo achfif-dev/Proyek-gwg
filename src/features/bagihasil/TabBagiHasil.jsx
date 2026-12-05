@@ -4,7 +4,7 @@ import { Dashboard } from "../../features/dashboard/Dashboard";
 import { useAnalytics } from "../../hooks/useAnalytics";
 import { exportExcel } from "../../lib/exportUtils";
 import { loadAppConfig } from "../../config/appConfig";
-import { fmt, fmtRp, genUniqueId, nilaiInput } from "../../lib/format";
+import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash } from "../../lib/format";
 import { T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
@@ -666,7 +666,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                   return (
                     <tr key={p.id} style={{ borderBottom:`1px solid ${T.gray100}`, background:i%2===0?T.white:T.gray50 }}>
                       <td style={{ padding:"10px 14px", fontWeight:700 }}>{p.nama}</td>
-                      <td style={{ padding:"10px 14px", color:T.gray600 }}>{fmtRp(p.harga||0)}</td>
+                      <td style={{ padding:"10px 14px", color:T.gray600 }}>{fmtRpDash(p.harga)}</td>
                       <td style={{ padding:"10px 14px", fontWeight:700 }}>{fmt(terjual)} pcs</td>
                       <td style={{ padding:"10px 14px", fontWeight:700, color:T.green }}>{fmtRp(rev)}</td>
                       <td style={{ padding:"10px 14px" }}>
