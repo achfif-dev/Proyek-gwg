@@ -22,6 +22,26 @@ export async function saveOrShareBlob(blob, filename) {
   await Share.share({ title: filename, url: result.uri });
 }
 
+// Kirim TEKS (bukan file) ke WhatsApp.
+// - APK native: membuka lembar bagikan sistem Android (pilih WhatsApp di sana).
+// - Web: membuka tautan wa.me berisi teks. Kalau teks terlalu panjang untuk
+//   tautan, teks disalin ke clipboard dan WhatsApp dibuka kosong untuk ditempel.
+// Mengembalikan "native" | "wa" | "clipboard" supaya pemanggil bisa memberi info.
+export async function shareTextWhatsApp(text, title) {
+  if (Capacitor.isNativePlatform()) {
+    await Share.share({ title, text, dialogTitle: "Kirim via WhatsApp" });
+    return "native";
+  }
+  const url = "https://wa.me/?text=" + encodeURIComponent(text);
+  if (url.length <= 6000) {
+    window.open(url, "_blank", "noopener");
+    return "wa";
+  }
+  await navigator.clipboard.writeText(text);
+  window.open("https://wa.me/", "_blank", "noopener");
+  return "clipboard";
+}
+
 // Sama seperti saveOrShareBlob, tapi khusus workbook Excel (SheetJS) supaya
 // tidak perlu diubah ke Blob dulu — XLSX bisa langsung menulis base64.
 export async function saveWorkbookNative(wb, filename) {

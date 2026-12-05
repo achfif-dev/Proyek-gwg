@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { T } from "../../theme/tokens";
 import { Btn, Modal, Badge } from "./Primitives";
-import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG } from "../../lib/exportUtils";
+import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp } from "../../lib/exportUtils";
 import { Icon } from "../../theme/icons.jsx";
 
 export function useClampedMenuPosition(open, anchorRef, menuWidth = 230) {
@@ -198,7 +198,7 @@ export function ImportMenu({ label="Import", onTemplate, onParseRows }) {
 export function ExportMenu({ data, columns, title, filename, exportData, exportCols }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const menuStyle = useClampedMenuPosition(open, ref, 180);
+  const menuStyle = useClampedMenuPosition(open, ref, 210);
   useEffect(() => {
     const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", handler);
@@ -222,11 +222,12 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
             { label:"JSON", icon:Icon.kontrol, action: () => { exportJSON(ambilData(), filename); setOpen(false); } },
             { label:"PDF Landscape", icon:Icon.file, action: () => { exportPDF(ambilData(), eCols, title, filename); setOpen(false); } },
             { label:"JPG", icon:Icon.image, action: () => { exportJPG(ambilData(), eCols, title, filename); setOpen(false); } },
-          ].map((opt, i) => (
+            { label:"WhatsApp (teks)", icon:Icon.note, action: () => { exportWhatsApp(ambilData(), eCols, title); setOpen(false); } },
+          ].map((opt, i, arr) => (
             <button key={i} onClick={opt.action}
               style={{ display:"flex", alignItems:"center", gap:8, width:"100%", padding:"10px 16px", textAlign:"left", border:"none",
                 background:"none", cursor:"pointer", fontSize:13, fontFamily:"inherit", color:T.gray800,
-                borderBottom: i<5 ? `1px solid ${T.gray100}` : "none" }}
+                borderBottom: i<arr.length-1 ? `1px solid ${T.gray100}` : "none" }}
               onMouseEnter={e => e.currentTarget.style.background=T.gray50}
               onMouseLeave={e => e.currentTarget.style.background="none"}>
               <opt.icon size={15} strokeWidth={2} /> {opt.label}

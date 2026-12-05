@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { saveOrShareBlob, saveWorkbookNative } from "./fileSave";
+import { saveOrShareBlob, saveWorkbookNative, shareTextWhatsApp } from "./fileSave";
 import { GWG_EXPORT_LOGO_B64 } from "../theme/logo";
 import { loadAppConfig, lighten } from "../config/appConfig";
 
@@ -77,6 +77,82 @@ export async function exportCSV(data, columns, filename) {
 export async function exportJSON(data, filename) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   await saveOrShareBlob(blob, filename + ".json");
+}
+
+// ── Ekspor WhatsApp (teks) ──────────────────────────────────────────────
+// Tabel lebar (puluhan kolom) tidak muat di chat, jadi tiap baris data dibuat
+// satu "kartu": judul bertomor + daftar "• Label: nilai". Baris ringkasan di
+// akhir data (Total Revenue, dst) dipisah jadi blok "Ringkasan". Format
+// *tebal* WhatsApp dipakai untuk judul. Kolom berlabel "ID" (id internal)
+// dilewati; nilai kosong tidak ditampilkan.
+const WA_MAX_CHARS = 60000;
+const waKosong = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "—" || String(v).trim() === "-";
+const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v ?? ""))
+  .replace(/\s*[\r\n]+\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+
+export function buildWhatsAppText(data, columns, title) {
+  const kolom = (columns || []).filter(c => String(c.label || "").trim().toLowerCase() !== "id");
+  const isi = (row) => kolom.map(c => ({ label: c.label, nilai: waTeks(row?.[c.key]) })).filter(x => !waKosong(x.nilai));
+
+  // Blok ringkasan = baris-baris di ujung data yang isinya paling banyak 2 sel
+  // (label + nilai). Hanya dipakai kalau masih ada baris data di atasnya.
+  let batas = data.length;
+  while (batas > 0 && isi(data[batas - 1]).length <= 2) batas--;
+  if (batas === 0) batas = data.length;
+  const baris = data.slice(0, batas);
+  const ringkasan = data.slice(batas).map(isi).filter(x => x.length > 0);
+
+  // Kolom judul kartu: kolom bernama (toko/nama/wilayah/...) kalau ada, kalau tidak kolom pertama.
+  const idxJudul = Math.max(0, kolom.findIndex(c => /nama|toko|produk|wilayah|rute|judul|sales/i.test(String(c.label || ""))));
+  const kunciJudul = kolom[idxJudul]?.key;
+
+  const kepala = [
+    `*${BRAND_NAME}*`,
+    `*${waTeks(title)}*`,
+    `Diekspor: ${new Date().toLocaleString("id-ID")}`,
+    `Total: ${baris.length} data`,
+    "──────────────",
+  ].join("\n");
+
+  const kartu = baris.map((row, i) => {
+    const judul = waTeks(row?.[kunciJudul]);
+    const lines = [`*${i + 1}.${judul ? " " + judul : ""}*`];
+    kolom.forEach(c => {
+      if (c.key === kunciJudul) return;
+      const nilai = waTeks(row?.[c.key]);
+      if (!waKosong(nilai)) lines.push(`• ${c.label}: ${nilai}`);
+    });
+    return lines.join("\n");
+  });
+
+  const blokRingkasan = ringkasan.length
+    ? "──────────────\n*Ringkasan*\n" + ringkasan.map(items => items.length === 1 ? `• ${items[0].nilai}` : `• ${items[0].nilai}: ${items[1].nilai}`).join("\n")
+    : "";
+
+  // Susun dari atas; potong di batas kartu kalau melewati batas pesan WhatsApp.
+  const sisaRuang = WA_MAX_CHARS - kepala.length - blokRingkasan.length - 200;
+  const dipakai = [];
+  let panjang = 0;
+  for (const k of kartu) {
+    if (panjang + k.length + 2 > sisaRuang) break;
+    dipakai.push(k); panjang += k.length + 2;
+  }
+  const catatanPotong = dipakai.length < kartu.length
+    ? `\n\n_Dipotong: ${dipakai.length} dari ${kartu.length} data ditampilkan. Gunakan Excel/PDF untuk data lengkap._`
+    : "";
+  return [kepala, dipakai.join("\n\n") + catatanPotong, blokRingkasan].filter(Boolean).join("\n\n");
+}
+
+export async function exportWhatsApp(data, columns, title) {
+  try {
+    if (!data || data.length === 0) { alert("Tidak ada data untuk diekspor."); return; }
+    const hasil = await shareTextWhatsApp(buildWhatsAppText(data, columns, title), title);
+    if (hasil === "clipboard") alert("Teks terlalu panjang untuk tautan WhatsApp, jadi sudah DISALIN. Tempel (paste) di chat WhatsApp yang terbuka.");
+  } catch (e) {
+    // Pengguna menutup lembar bagikan = bukan error.
+    if (/cancel|dismiss/i.test(String(e?.message || e))) return;
+    alert("Gagal ekspor WhatsApp: " + (e?.message || e));
+  }
 }
 
 // Export Excel (XLSX) menggunakan SheetJS
