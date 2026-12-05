@@ -95,16 +95,27 @@ export async function exportJSON(data, filename) {
 // akhir data (Total Revenue, dst) dipisah jadi blok "Ringkasan". Format
 // *tebal* WhatsApp dipakai untuk judul. Kolom berlabel "ID" (id internal)
 // dilewati; nilai kosong tidak ditampilkan; nilai 0 tampil sebagai "-".
-// Satu pesan WhatsApp dibatasi ±65 ribu karakter, dan teks sepanjang itu pun
-// susah dibaca. Data yang banyak dipecah jadi beberapa BAGIAN (≤ ±30 ribu
-// karakter), dipotong di batas kartu — tidak ada data yang dibuang.
-const WA_PART_CHARS = 30000;
+// Satu pesan WhatsApp resminya ±65 ribu karakter, TAPI di lapangan teks yang
+// dibagikan dari APK/HP ditemukan terpotong di ±4 KB (4096 byte; karakter "•"
+// 3 byte sehingga sering terpotong jadi "�"). Karena itu:
+//  1. Batas bagian dihitung dalam BYTE UTF-8 (bukan jumlah karakter) dan dibuat
+//     di bawah 4096: WA_PART_BYTES.
+//  2. Tiap bagian ditutup penanda "✔ akhir bagian i/n". Kalau penanda ini tidak
+//     tampil di chat, berarti bagian itu terpotong di perjalanan.
+//  3. Data banyak dipecah di batas baris/kartu (tidak ada yang dibelah/dibuang).
+//     Format "kartu" (tiap field satu baris) dipakai kalau datanya sedikit;
+//     kalau muat tidak dalam 1 bagian, otomatis memakai format "ringkas"
+//     (1 baris per data, field kosong/nol dibuang → bentuk seragam & ~3× hemat).
+const WA_PART_BYTES = 3800;
+export const WA_BANYAK_BAGIAN = 8; // lebih dari ini UI menyarankan ekspor file (Excel/PDF)
+const waByte = (t) => new TextEncoder().encode(t).length;
 const waKosong = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "—" || String(v).trim() === "-";
 const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v ?? ""))
   .replace(/\s*[\r\n]+\s*/g, " ").replace(/\s{2,}/g, " ").trim();
 
-// Mengembalikan array bagian: [{ teks, dari, sampai, jumlah }]. Selalu ≥ 1 bagian.
-export function buildWhatsAppParts(data, columns, title, maxChars = WA_PART_CHARS) {
+// Mengembalikan array bagian: [{ teks, dari, sampai, jumlah, byte, format }]. Selalu ≥ 1 bagian.
+// format: "auto" (default) | "kartu" | "ringkas"
+export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTES, format = "auto") {
   const kolom = (columns || []).filter(c => String(c.label || "").trim().toLowerCase() !== "id");
   const waNilai = (v) => { const t = waTeks(v); return waKosong(t) ? "" : (adalahNol(t) ? "-" : t); };
   const isi = (row) => kolom.map(c => ({ label: c.label, nilai: waNilai(row?.[c.key]) })).filter(x => x.nilai !== "");
@@ -121,7 +132,7 @@ export function buildWhatsAppParts(data, columns, title, maxChars = WA_PART_CHAR
   const idxJudul = Math.max(0, kolom.findIndex(c => /nama|toko|produk|wilayah|rute|judul|sales/i.test(String(c.label || ""))));
   const kunciJudul = kolom[idxJudul]?.key;
 
-  const kartu = baris.map((row, i) => {
+  const buatKartu = (row, i) => {
     const judul = waTeks(row?.[kunciJudul]);
     const lines = [`*${i + 1}.${judul ? " " + judul : ""}*`];
     kolom.forEach(c => {
@@ -130,21 +141,47 @@ export function buildWhatsAppParts(data, columns, title, maxChars = WA_PART_CHAR
       if (nilai !== "") lines.push(`• ${c.label}: ${nilai}`);
     });
     return lines.join("\n");
-  });
+  };
+  // Ringkas: 1 baris per data. Nilai kosong DAN nol dibuang (bentuk seragam,
+  // tidak bergantung apakah field itu 0 atau belum pernah terisi).
+  const buatRingkas = (row, i) => {
+    const judul = waTeks(row?.[kunciJudul]);
+    const bagian = [];
+    kolom.forEach(c => {
+      if (c.key === kunciJudul) return;
+      const nilai = waNilai(row?.[c.key]);
+      if (nilai !== "" && nilai !== "-") bagian.push(`${c.label}: ${nilai}`);
+    });
+    return `*${i + 1}.${judul ? " " + judul : ""}*${bagian.length ? " | " + bagian.join(" | ") : ""}`;
+  };
 
   const blokRingkasan = ringkasan.length
     ? "──────────────\n*Ringkasan*\n" + ringkasan.map(items => items.length === 1 ? `• ${items[0].nilai}` : `• ${items[0].nilai}: ${items[1].nilai}`).join("\n")
     : "";
+  const ruang = Math.max(1200, maxBytes - 450 - waByte(blokRingkasan));
 
-  // Kelompokkan kartu ke bagian-bagian (satu kartu tidak pernah dibelah).
-  const kelompok = [];
-  let cur = [], len = 0, awal = 0;
-  const ruang = Math.max(2000, maxChars - 600 - blokRingkasan.length);
-  kartu.forEach((k, i) => {
-    if (cur.length && len + k.length + 2 > ruang) { kelompok.push({ dari: awal + 1, sampai: i, kartu: cur }); cur = []; len = 0; awal = i; }
-    cur.push(k); len += k.length + 2;
-  });
-  kelompok.push({ dari: awal + 1, sampai: kartu.length, kartu: cur });
+  const kelompokkan = (kartu, sep) => {
+    const kelompok = [];
+    let cur = [], len = 0, awal = 0;
+    const sepB = waByte(sep);
+    kartu.forEach((k, i) => {
+      const kb = waByte(k);
+      if (cur.length && len + kb + sepB > ruang) { kelompok.push({ dari: awal + 1, sampai: i, kartu: cur }); cur = []; len = 0; awal = i; }
+      cur.push(k); len += kb + sepB;
+    });
+    kelompok.push({ dari: awal + 1, sampai: kartu.length, kartu: cur });
+    return kelompok;
+  };
+
+  // Pilih format. "auto": kartu kalau seluruhnya muat 1 bagian, kalau tidak → ringkas.
+  let pakai = format;
+  let kartu = null, kelompok = null, sep = "\n\n";
+  if (pakai === "kartu" || pakai === "auto") {
+    kartu = baris.map(buatKartu);
+    kelompok = kelompokkan(kartu, "\n\n");
+    if (pakai === "auto") pakai = kelompok.length > 1 ? "ringkas" : "kartu";
+  }
+  if (pakai === "ringkas") { sep = "\n"; kartu = baris.map(buatRingkas); kelompok = kelompokkan(kartu, "\n"); }
 
   const waktu = new Date().toLocaleString("id-ID");
   const total = kelompok.length;
@@ -156,14 +193,15 @@ export function buildWhatsAppParts(data, columns, title, maxChars = WA_PART_CHAR
       total > 1 ? `Total: ${baris.length} data (bagian ini no. ${g.dari}–${g.sampai})` : `Total: ${baris.length} data`,
       "──────────────",
     ].join("\n");
-    const teks = [kepala, g.kartu.join("\n\n"), i === total - 1 ? blokRingkasan : ""].filter(Boolean).join("\n\n");
-    return { teks, dari: g.dari, sampai: g.sampai, jumlah: g.kartu.length };
+    const penutup = total > 1 ? `✔ akhir bagian ${i + 1}/${total}` : "✔ selesai";
+    const teks = [kepala, g.kartu.join(sep), i === total - 1 ? blokRingkasan : "", penutup].filter(Boolean).join("\n\n");
+    return { teks, dari: g.dari, sampai: g.sampai, jumlah: g.kartu.length, byte: waByte(teks), format: pakai };
   });
 }
 
 // Seluruh isi dalam satu string (dipakai tes & kasus 1 bagian).
-export function buildWhatsAppText(data, columns, title, maxChars) {
-  return buildWhatsAppParts(data, columns, title, maxChars).map(p => p.teks).join("\n\n");
+export function buildWhatsAppText(data, columns, title, maxBytes, format) {
+  return buildWhatsAppParts(data, columns, title, maxBytes, format).map(p => p.teks).join("\n\n");
 }
 
 // Kalau cukup 1 bagian → langsung dibagikan. Kalau >1 bagian → memanggil

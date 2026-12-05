@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { T } from "../../theme/tokens";
 import { Btn, Modal, Badge } from "./Primitives";
-import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp } from "../../lib/exportUtils";
+import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp, WA_BANYAK_BAGIAN } from "../../lib/exportUtils";
 import { shareTextWhatsApp } from "../../lib/fileSave";
 import { Icon } from "../../theme/icons.jsx";
 
@@ -243,7 +243,14 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
           <div style={{ fontSize:13, color:T.gray800, marginBottom:10, lineHeight:1.6 }}>
             Datanya banyak, jadi teks dibagi jadi <b>{waBagian.bagian.length} bagian</b> supaya muat di WhatsApp
             dan tidak ada data yang terpotong. Kirim satu per satu, berurutan.
+            Setiap bagian harus berakhir dengan tulisan <b>✔ akhir bagian …</b> — kalau tidak ada, bagian itu terpotong, kirim ulang.
           </div>
+          {waBagian.bagian.length > WA_BANYAK_BAGIAN && (
+            <div style={{ fontSize:12, color:T.red, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:8, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
+              Ini {waBagian.bagian.length} bagian — terlalu banyak untuk dikirim lewat teks. Lebih baik pakai
+              filter (bulan/rute) supaya datanya lebih sedikit, atau ekspor <b>Excel / PDF</b> lalu bagikan filenya.
+            </div>
+          )}
           <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:12 }}>
             {waBagian.bagian.map((b, i) => (
               <Btn key={i} variant={waBagian.terkirim.includes(i) ? "secondary" : "primary"} style={{ width:"100%", justifyContent:"center" }}
