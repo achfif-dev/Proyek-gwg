@@ -95,12 +95,16 @@ export async function exportJSON(data, filename) {
 // akhir data (Total Revenue, dst) dipisah jadi blok "Ringkasan". Format
 // *tebal* WhatsApp dipakai untuk judul. Kolom berlabel "ID" (id internal)
 // dilewati; nilai kosong tidak ditampilkan; nilai 0 tampil sebagai "-".
-const WA_MAX_CHARS = 60000;
+// Satu pesan WhatsApp dibatasi ±65 ribu karakter, dan teks sepanjang itu pun
+// susah dibaca. Data yang banyak dipecah jadi beberapa BAGIAN (≤ ±30 ribu
+// karakter), dipotong di batas kartu — tidak ada data yang dibuang.
+const WA_PART_CHARS = 30000;
 const waKosong = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "—" || String(v).trim() === "-";
 const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v ?? ""))
   .replace(/\s*[\r\n]+\s*/g, " ").replace(/\s{2,}/g, " ").trim();
 
-export function buildWhatsAppText(data, columns, title) {
+// Mengembalikan array bagian: [{ teks, dari, sampai, jumlah }]. Selalu ≥ 1 bagian.
+export function buildWhatsAppParts(data, columns, title, maxChars = WA_PART_CHARS) {
   const kolom = (columns || []).filter(c => String(c.label || "").trim().toLowerCase() !== "id");
   const waNilai = (v) => { const t = waTeks(v); return waKosong(t) ? "" : (adalahNol(t) ? "-" : t); };
   const isi = (row) => kolom.map(c => ({ label: c.label, nilai: waNilai(row?.[c.key]) })).filter(x => x.nilai !== "");
@@ -117,14 +121,6 @@ export function buildWhatsAppText(data, columns, title) {
   const idxJudul = Math.max(0, kolom.findIndex(c => /nama|toko|produk|wilayah|rute|judul|sales/i.test(String(c.label || ""))));
   const kunciJudul = kolom[idxJudul]?.key;
 
-  const kepala = [
-    `*${BRAND_NAME}*`,
-    `*${waTeks(title)}*`,
-    `Diekspor: ${new Date().toLocaleString("id-ID")}`,
-    `Total: ${baris.length} data`,
-    "──────────────",
-  ].join("\n");
-
   const kartu = baris.map((row, i) => {
     const judul = waTeks(row?.[kunciJudul]);
     const lines = [`*${i + 1}.${judul ? " " + judul : ""}*`];
@@ -140,24 +136,44 @@ export function buildWhatsAppText(data, columns, title) {
     ? "──────────────\n*Ringkasan*\n" + ringkasan.map(items => items.length === 1 ? `• ${items[0].nilai}` : `• ${items[0].nilai}: ${items[1].nilai}`).join("\n")
     : "";
 
-  // Susun dari atas; potong di batas kartu kalau melewati batas pesan WhatsApp.
-  const sisaRuang = WA_MAX_CHARS - kepala.length - blokRingkasan.length - 200;
-  const dipakai = [];
-  let panjang = 0;
-  for (const k of kartu) {
-    if (panjang + k.length + 2 > sisaRuang) break;
-    dipakai.push(k); panjang += k.length + 2;
-  }
-  const catatanPotong = dipakai.length < kartu.length
-    ? `\n\n_Dipotong: ${dipakai.length} dari ${kartu.length} data ditampilkan. Gunakan Excel/PDF untuk data lengkap._`
-    : "";
-  return [kepala, dipakai.join("\n\n") + catatanPotong, blokRingkasan].filter(Boolean).join("\n\n");
+  // Kelompokkan kartu ke bagian-bagian (satu kartu tidak pernah dibelah).
+  const kelompok = [];
+  let cur = [], len = 0, awal = 0;
+  const ruang = Math.max(2000, maxChars - 600 - blokRingkasan.length);
+  kartu.forEach((k, i) => {
+    if (cur.length && len + k.length + 2 > ruang) { kelompok.push({ dari: awal + 1, sampai: i, kartu: cur }); cur = []; len = 0; awal = i; }
+    cur.push(k); len += k.length + 2;
+  });
+  kelompok.push({ dari: awal + 1, sampai: kartu.length, kartu: cur });
+
+  const waktu = new Date().toLocaleString("id-ID");
+  const total = kelompok.length;
+  return kelompok.map((g, i) => {
+    const kepala = [
+      `*${BRAND_NAME}*`,
+      `*${waTeks(title)}*${total > 1 ? ` — bagian ${i + 1}/${total}` : ""}`,
+      `Diekspor: ${waktu}`,
+      total > 1 ? `Total: ${baris.length} data (bagian ini no. ${g.dari}–${g.sampai})` : `Total: ${baris.length} data`,
+      "──────────────",
+    ].join("\n");
+    const teks = [kepala, g.kartu.join("\n\n"), i === total - 1 ? blokRingkasan : ""].filter(Boolean).join("\n\n");
+    return { teks, dari: g.dari, sampai: g.sampai, jumlah: g.kartu.length };
+  });
 }
 
-export async function exportWhatsApp(data, columns, title) {
+// Seluruh isi dalam satu string (dipakai tes & kasus 1 bagian).
+export function buildWhatsAppText(data, columns, title, maxChars) {
+  return buildWhatsAppParts(data, columns, title, maxChars).map(p => p.teks).join("\n\n");
+}
+
+// Kalau cukup 1 bagian → langsung dibagikan. Kalau >1 bagian → memanggil
+// onBanyakBagian(bagian[]) supaya UI menampilkan daftar tombol "Kirim bagian i".
+export async function exportWhatsApp(data, columns, title, onBanyakBagian) {
   try {
     if (!data || data.length === 0) { alert("Tidak ada data untuk diekspor."); return; }
-    const hasil = await shareTextWhatsApp(buildWhatsAppText(data, columns, title), title);
+    const bagian = buildWhatsAppParts(data, columns, title);
+    if (bagian.length > 1 && onBanyakBagian) { onBanyakBagian(bagian); return; }
+    const hasil = await shareTextWhatsApp(bagian.map(b => b.teks).join("\n\n"), title);
     if (hasil === "clipboard") alert("Teks terlalu panjang untuk tautan WhatsApp, jadi sudah DISALIN. Tempel (paste) di chat WhatsApp yang terbuka.");
   } catch (e) {
     // Pengguna menutup lembar bagikan = bukan error.

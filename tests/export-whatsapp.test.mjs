@@ -5,14 +5,14 @@ import { readFileSync } from "node:fs";
 // exportUtils.js mengimpor xlsx/jspdf, jadi bagian ekspor WhatsApp dimuat lewat
 // ekstraksi source (pola yang sama dengan export.test.mjs).
 const src = readFileSync(new URL("../src/lib/exportUtils.js", import.meta.url), "utf8");
-const a = src.indexOf("const WA_MAX_CHARS");
+const a = src.indexOf("const WA_PART_CHARS");
 const b = src.indexOf("export async function exportWhatsApp");
 assert.ok(a > 0 && b > a, "blok ekspor WhatsApp harus ada di exportUtils.js");
-const blok = src.slice(a, b).replace("export function buildWhatsAppText", "function buildWhatsAppText");
+const blok = src.slice(a, b).replace("export function buildWhatsAppParts", "function buildWhatsAppParts").replace("export function buildWhatsAppText", "function buildWhatsAppText");
 const mNol = src.match(/export function adalahNol\(v\) \{[\s\S]*?\n\}/);
 assert.ok(mNol, "adalahNol harus ada di exportUtils.js");
 const adalahNol = new Function(mNol[0].replace("export function", "return function") + "")();
-const buildWhatsAppText = new Function("BRAND_NAME", "adalahNol", blok + "\nreturn buildWhatsAppText;")("GWG Test", adalahNol);
+const { buildWhatsAppText, buildWhatsAppParts } = new Function("BRAND_NAME", "adalahNol", blok + "\nreturn { buildWhatsAppText, buildWhatsAppParts };")("GWG Test", adalahNol);
 
 const cols = [
   { key: "id", label: "ID" },
@@ -51,12 +51,29 @@ test("tabel 2 kolom tidak hilang semua ke blok Ringkasan", () => {
   assert.ok(t.includes("Total: 2 data") && t.includes("*1. X*") && t.includes("*2. Y*"));
 });
 
-test("data besar dipotong di batas kartu dan diberi catatan", () => {
+test("data besar dipecah jadi beberapa bagian tanpa ada data yang hilang", () => {
   const data = Array.from({ length: 3000 }, (_, i) => ({ id: "K" + i, tokoNama: "Toko " + i, wilayahNama: "W", tanggal: "2026-12-05", catatan: "x".repeat(40) }));
-  const t = buildWhatsAppText(data, cols, "Besar");
-  assert.ok(t.length <= 60000, "panjang " + t.length);
-  assert.ok(/Dipotong: \d+ dari 3000 data/.test(t));
-  assert.ok(!/\*\d+\. Toko \d+\*\n• Wilayah: W\n• Tanggal: 2026-12-05\n• Catatan: x{0,39}$/.test(t.split("\n\n_Dipotong")[0]), "kartu tidak boleh terpotong di tengah");
+  data.push({ id: "", tokoNama: "Total Revenue", wilayahNama: "Rp 9" });
+  const parts = buildWhatsAppParts(data, cols, "Besar");
+  assert.ok(parts.length > 1, "harus > 1 bagian");
+  parts.forEach(p => assert.ok(p.teks.length <= 30000, "bagian terlalu panjang: " + p.teks.length));
+  // semua 3000 kartu ada, tepat sekali, urut
+  const semua = parts.map(p => p.teks).join("\n");
+  for (const n of [1, 1500, 3000]) assert.equal((semua.match(new RegExp("\\*" + n + "\\. Toko " + (n - 1) + "\\*", "g")) || []).length, 1, "kartu " + n);
+  assert.equal(parts.reduce((s, p) => s + p.jumlah, 0), 3000);
+  // rentang bersambung, header tahu posisinya, ringkasan hanya di bagian terakhir
+  assert.equal(parts[0].dari, 1);
+  for (let i = 1; i < parts.length; i++) assert.equal(parts[i].dari, parts[i - 1].sampai + 1);
+  assert.equal(parts.at(-1).sampai, 3000);
+  assert.ok(parts[0].teks.includes(`— bagian 1/${parts.length}`));
+  assert.ok(parts.slice(0, -1).every(p => !p.teks.includes("*Ringkasan*")));
+  assert.ok(parts.at(-1).teks.includes("*Ringkasan*\n• Total Revenue: Rp 9"));
+});
+
+test("data sedikit tetap 1 bagian tanpa label bagian", () => {
+  const parts = buildWhatsAppParts([{ id: "K", tokoNama: "A", wilayahNama: "W", tanggal: "t", catatan: "c" }], cols, "Kecil");
+  assert.equal(parts.length, 1);
+  assert.ok(!parts[0].teks.includes("bagian"));
 });
 
 test("boolean jadi Ya/Tidak dan angka 0 tampil sebagai \"-\"", () => {

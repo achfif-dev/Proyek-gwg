@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { T } from "../../theme/tokens";
 import { Btn, Modal, Badge } from "./Primitives";
 import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp } from "../../lib/exportUtils";
+import { shareTextWhatsApp } from "../../lib/fileSave";
 import { Icon } from "../../theme/icons.jsx";
 
 export function useClampedMenuPosition(open, anchorRef, menuWidth = 230) {
@@ -197,6 +198,8 @@ export function ImportMenu({ label="Import", onTemplate, onParseRows }) {
 //   jika tidak diberikan, memakai data & columns yang sama dengan tampilan.
 export function ExportMenu({ data, columns, title, filename, exportData, exportCols }) {
   const [open, setOpen] = useState(false);
+  // Ekspor WhatsApp yang datanya banyak dipecah jadi beberapa bagian: { bagian:[{teks,dari,sampai,jumlah}], terkirim:[idx], info }
+  const [waBagian, setWaBagian] = useState(null);
   const ref = useRef(null);
   const menuStyle = useClampedMenuPosition(open, ref, 210);
   useEffect(() => {
@@ -222,7 +225,7 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
             { label:"JSON", icon:Icon.kontrol, action: () => { exportJSON(ambilData(), filename); setOpen(false); } },
             { label:"PDF Landscape", icon:Icon.file, action: () => { exportPDF(ambilData(), eCols, title, filename); setOpen(false); } },
             { label:"JPG", icon:Icon.image, action: () => { exportJPG(ambilData(), eCols, title, filename); setOpen(false); } },
-            { label:"WhatsApp (teks)", icon:Icon.note, action: () => { exportWhatsApp(ambilData(), eCols, title); setOpen(false); } },
+            { label:"WhatsApp (teks)", icon:Icon.note, action: () => { exportWhatsApp(ambilData(), eCols, title, (bagian) => setWaBagian({ bagian, terkirim: [], info: "" })); setOpen(false); } },
           ].map((opt, i, arr) => (
             <button key={i} onClick={opt.action}
               style={{ display:"flex", alignItems:"center", gap:8, width:"100%", padding:"10px 16px", textAlign:"left", border:"none",
@@ -234,6 +237,34 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
             </button>
           ))}
         </div>
+      )}
+      {waBagian && (
+        <Modal title={<><Icon.note size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Kirim via WhatsApp</>} onClose={()=>setWaBagian(null)}>
+          <div style={{ fontSize:13, color:T.gray800, marginBottom:10, lineHeight:1.6 }}>
+            Datanya banyak, jadi teks dibagi jadi <b>{waBagian.bagian.length} bagian</b> supaya muat di WhatsApp
+            dan tidak ada data yang terpotong. Kirim satu per satu, berurutan.
+          </div>
+          <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:12 }}>
+            {waBagian.bagian.map((b, i) => (
+              <Btn key={i} variant={waBagian.terkirim.includes(i) ? "secondary" : "primary"} style={{ width:"100%", justifyContent:"center" }}
+                onClick={async () => {
+                  try {
+                    const hasil = await shareTextWhatsApp(b.teks, title);
+                    setWaBagian(p => p && ({ ...p, terkirim: p.terkirim.includes(i) ? p.terkirim : [...p.terkirim, i],
+                      info: hasil === "clipboard" ? `Bagian ${i + 1} sudah DISALIN — tempel (paste) di chat WhatsApp yang terbuka.` : "" }));
+                  } catch (e) {
+                    if (!/cancel|dismiss/i.test(String(e?.message || e))) alert("Gagal membagikan: " + (e?.message || e));
+                  }
+                }}>
+                {waBagian.terkirim.includes(i) ? "✓ " : ""}Bagian {i + 1}/{waBagian.bagian.length} — data no. {b.dari}–{b.sampai} ({b.jumlah} data)
+              </Btn>
+            ))}
+          </div>
+          {waBagian.info && <div style={{ fontSize:12, color:T.green, marginBottom:10 }}>{waBagian.info}</div>}
+          <div style={{ display:"flex", justifyContent:"flex-end" }}>
+            <Btn variant="secondary" onClick={()=>setWaBagian(null)}>Tutup</Btn>
+          </div>
+        </Modal>
       )}
     </div>
   );
