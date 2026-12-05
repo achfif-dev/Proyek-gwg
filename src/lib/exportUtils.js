@@ -108,6 +108,7 @@ export async function exportJSON(data, filename) {
 //     (1 baris per data, field kosong/nol dibuang → bentuk seragam & ~3× hemat).
 const WA_PART_BYTES = 3800;
 export const WA_BANYAK_BAGIAN = 8; // lebih dari ini UI menyarankan ekspor file (Excel/PDF)
+export const WA_AMAN_KIRIM = 4000; // byte; di atas ini tombol Kirim berisiko terpotong (terbukti putus di 4096)
 const waByte = (t) => new TextEncoder().encode(t).length;
 const waKosong = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "—" || String(v).trim() === "-";
 const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v ?? ""))
@@ -210,7 +211,9 @@ export async function exportWhatsApp(data, columns, title, onBanyakBagian) {
   try {
     if (!data || data.length === 0) { alert("Tidak ada data untuk diekspor."); return; }
     const bagian = buildWhatsAppParts(data, columns, title, getWaUkuran());
-    if (bagian.length > 1 && onBanyakBagian) { onBanyakBagian(bagian); return; }
+    // Bagian > WA_AMAN_KIRIM byte tidak aman lewat tombol Kirim (terbukti terpotong di 4096 byte)
+    // → tampilkan modal (ada tombol Salin) walau hanya 1 bagian.
+    if ((bagian.length > 1 || bagian[0].byte > WA_AMAN_KIRIM) && onBanyakBagian) { onBanyakBagian(bagian); return; }
     const hasil = await shareTextWhatsApp(bagian.map(b => b.teks).join("\n\n"), title);
     if (hasil === "clipboard") alert("Teks terlalu panjang untuk tautan WhatsApp, jadi sudah DISALIN. Tempel (paste) di chat WhatsApp yang terbuka.");
   } catch (e) {

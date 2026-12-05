@@ -42,6 +42,23 @@ export async function shareTextWhatsApp(text, title) {
   return "clipboard";
 }
 
+// Salin teks ke clipboard (tanpa batas ukuran lembar-bagikan). Dipakai ekspor
+// WhatsApp: teks yang dikirim lewat Share/wa.me terbukti terpotong di 4096 byte,
+// sedangkan "salin lalu tempel" melewati jalur itu. Mengembalikan true kalau berhasil.
+export async function salinTeks(text) {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* lanjut ke cadangan */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch { return false; }
+}
+
 // Sama seperti saveOrShareBlob, tapi khusus workbook Excel (SheetJS) supaya
 // tidak perlu diubah ke Blob dulu — XLSX bisa langsung menulis base64.
 export async function saveWorkbookNative(wb, filename) {

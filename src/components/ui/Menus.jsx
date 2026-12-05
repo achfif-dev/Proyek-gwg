@@ -2,8 +2,8 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { T } from "../../theme/tokens";
 import { Btn, Modal, Badge } from "./Primitives";
-import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp, buildWhatsAppParts, WA_BANYAK_BAGIAN, WA_UKURAN_PILIHAN, getWaUkuran, setWaUkuran } from "../../lib/exportUtils";
-import { shareTextWhatsApp } from "../../lib/fileSave";
+import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp, buildWhatsAppParts, WA_BANYAK_BAGIAN, WA_UKURAN_PILIHAN, WA_AMAN_KIRIM, getWaUkuran, setWaUkuran } from "../../lib/exportUtils";
+import { shareTextWhatsApp, salinTeks } from "../../lib/fileSave";
 import { Icon } from "../../theme/icons.jsx";
 
 export function useClampedMenuPosition(open, anchorRef, menuWidth = 230) {
@@ -241,7 +241,7 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
       {waBagian && (
         <Modal title={<><Icon.note size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Kirim via WhatsApp</>} onClose={()=>setWaBagian(null)}>
           <div style={{ fontSize:13, color:T.gray800, marginBottom:10, lineHeight:1.6 }}>
-            Datanya banyak, jadi teks dibagi jadi <b>{waBagian.bagian.length} bagian</b> supaya muat di WhatsApp
+            Teks dibagi jadi <b>{waBagian.bagian.length} bagian</b> supaya muat di WhatsApp
             dan tidak ada data yang terpotong. Kirim satu per satu, berurutan.
             Setiap bagian harus berakhir dengan tulisan <b>✔ akhir bagian …</b> — kalau tidak ada, bagian itu terpotong, kirim ulang.
           </div>
@@ -263,20 +263,31 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
               filter (bulan/rute) supaya datanya lebih sedikit, atau ekspor <b>Excel / PDF</b> lalu bagikan filenya.
             </div>
           )}
+          <div style={{ fontSize:12, color:T.gray600, marginBottom:10, lineHeight:1.6 }}>
+            <b>Kirim</b> = lembar bagikan HP — teks yang lewat jalur ini terpotong di 4.096 byte. <b>Salin</b> = salin teks lalu
+            tempel sendiri di chat WhatsApp — tidak kena batas itu, jadi cocok untuk ukuran bagian besar.
+          </div>
           <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:12 }}>
             {waBagian.bagian.map((b, i) => (
-              <Btn key={i} variant={waBagian.terkirim.includes(i) ? "secondary" : "primary"} style={{ width:"100%", justifyContent:"center" }}
-                onClick={async () => {
-                  try {
-                    const hasil = await shareTextWhatsApp(b.teks, title);
-                    setWaBagian(p => p && ({ ...p, terkirim: p.terkirim.includes(i) ? p.terkirim : [...p.terkirim, i],
-                      info: hasil === "clipboard" ? `Bagian ${i + 1} sudah DISALIN — tempel (paste) di chat WhatsApp yang terbuka.` : "" }));
-                  } catch (e) {
-                    if (!/cancel|dismiss/i.test(String(e?.message || e))) alert("Gagal membagikan: " + (e?.message || e));
-                  }
-                }}>
-                {waBagian.terkirim.includes(i) ? "✓ " : ""}Bagian {i + 1}/{waBagian.bagian.length} — data no. {b.dari}–{b.sampai} ({b.jumlah} data)
-              </Btn>
+              <div key={i} style={{ display:"flex", gap:6 }}>
+                <Btn variant={waBagian.terkirim.includes(i) ? "secondary" : "primary"} style={{ flex:1, justifyContent:"center" }}
+                  onClick={async () => {
+                    try {
+                      const hasil = await shareTextWhatsApp(b.teks, title);
+                      setWaBagian(p => p && ({ ...p, terkirim: p.terkirim.includes(i) ? p.terkirim : [...p.terkirim, i],
+                        info: hasil === "clipboard" ? `Bagian ${i + 1} sudah DISALIN — tempel (paste) di chat WhatsApp yang terbuka.` : "" }));
+                    } catch (e) {
+                      if (!/cancel|dismiss/i.test(String(e?.message || e))) alert("Gagal membagikan: " + (e?.message || e));
+                    }
+                  }}>
+                  {waBagian.terkirim.includes(i) ? "✓ " : ""}Kirim {i + 1}/{waBagian.bagian.length} — no. {b.dari}–{b.sampai}{b.byte > WA_AMAN_KIRIM ? " ⚠" : ""}
+                </Btn>
+                <Btn variant="secondary" onClick={async () => {
+                    const ok = await salinTeks(b.teks);
+                    setWaBagian(p => p && ({ ...p, terkirim: ok && !p.terkirim.includes(i) ? [...p.terkirim, i] : p.terkirim,
+                      info: ok ? `Bagian ${i + 1}/${p.bagian.length} DISALIN (${b.byte.toLocaleString("id-ID")} byte) — buka WhatsApp, tempel, kirim.` : "Gagal menyalin — izinkan akses clipboard." }));
+                  }}>Salin</Btn>
+              </div>
             ))}
           </div>
           {waBagian.info && <div style={{ fontSize:12, color:T.green, marginBottom:10 }}>{waBagian.info}</div>}

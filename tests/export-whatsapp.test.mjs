@@ -8,7 +8,7 @@ const src = readFileSync(new URL("../src/lib/exportUtils.js", import.meta.url), 
 const a = src.indexOf("const WA_PART_BYTES");
 const b = src.indexOf("export async function exportWhatsApp");
 assert.ok(a > 0 && b > a, "blok ekspor WhatsApp harus ada di exportUtils.js");
-const blok = src.slice(a, b).replace("export function buildWhatsAppParts", "function buildWhatsAppParts").replace("export function buildWhatsAppText", "function buildWhatsAppText").replace("export const WA_BANYAK_BAGIAN", "const WA_BANYAK_BAGIAN");
+const blok = src.slice(a, b).replace("export function buildWhatsAppParts", "function buildWhatsAppParts").replace("export function buildWhatsAppText", "function buildWhatsAppText").replace(/export const /g, "const ");
 const mNol = src.match(/export function adalahNol\(v\) \{[\s\S]*?\n\}/);
 assert.ok(mNol, "adalahNol harus ada di exportUtils.js");
 const adalahNol = new Function(mNol[0].replace("export function", "return function") + "")();
