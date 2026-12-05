@@ -15,7 +15,7 @@
 //
 import {
   Menu, Ban, CheckCircle2, Database, Save, FolderOpen, Link2, Cloud, Zap,
-  Trash2, Wallet, ArrowLeft, XCircle, LogOut, Download, X, ArrowRight, Eye,
+  Trash2, Wallet, ArrowLeft, XCircle, LogOut, Download, X, ArrowRight, Eye, EyeOff,
   Wrench, Lock, AlertOctagon, Settings, AlertTriangle, Crown, Package,
   Circle, RefreshCw, Calendar, WifiOff, Pencil, CheckSquare, Image, Globe,
   Upload, ArrowUp, BarChart3, FileText, Check, ClipboardList, MapPin,
@@ -114,6 +114,7 @@ export const Icon = {
   wrench: Wrench,
   logout: DoorOpen,
   eye: Eye,
+  eyeOff: EyeOff,
   bomb: AlertOctagon,
   globe: Globe,
   calendar: Calendar,

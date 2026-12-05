@@ -3,6 +3,13 @@
 const _formatAngkaId = new Intl.NumberFormat("id-ID");
 export const fmt = (n) => _formatAngkaId.format(n||0);
 export const fmtRp = (n) => "Rp " + fmt(n);
+// Tampilan angka: nol / kosong → "-" (seragam dengan ekspor WhatsApp/Excel/PDF).
+const _nolAtauKosong = (n) => n === null || n === undefined || n === "" || Number(n) === 0;
+export const fmtDash = (n) => (_nolAtauKosong(n) ? "-" : fmt(n));
+export const fmtRpDash = (n) => (_nolAtauKosong(n) ? "-" : fmtRp(n));
+// Nilai untuk <input type="number">: nol/kosong → "" (kolom tampil kosong dengan placeholder "-"),
+// supaya mengetik "5" tidak jadi "05". Nilai tersimpan tetap diperlakukan 0 oleh perhitungan (||0).
+export const nilaiInput = (v) => (_nolAtauKosong(v) ? "" : v);
 export function genId(prefix, arr) {
   const nums = (arr||[]).map(r => parseInt(r.id?.replace(/\D/g,""))||0);
   const next = nums.length ? Math.max(...nums)+1 : 1;

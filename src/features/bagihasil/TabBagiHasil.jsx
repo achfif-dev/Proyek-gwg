@@ -4,7 +4,7 @@ import { Dashboard } from "../../features/dashboard/Dashboard";
 import { useAnalytics } from "../../hooks/useAnalytics";
 import { exportExcel } from "../../lib/exportUtils";
 import { loadAppConfig } from "../../config/appConfig";
-import { fmt, fmtRp, genUniqueId } from "../../lib/format";
+import { fmt, fmtRp, genUniqueId, nilaiInput } from "../../lib/format";
 import { T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
@@ -848,7 +848,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               <div key={b.id} style={{ display:"flex", gap:8, marginBottom:8, alignItems:"center" }}>
                 <input value={b.nama} onChange={e=>updateBebanUsaha(b.id,"nama",e.target.value)} placeholder="Nama beban, cth: Gaji Karyawan"
                   style={{ flex:"1.4 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
-                <input type="number" value={b.nominal} min={0} onChange={e=>updateBebanUsaha(b.id,"nominal",e.target.value)} placeholder="Rp / bln"
+                <input type="number" value={nilaiInput(b.nominal)} min={0} onChange={e=>updateBebanUsaha(b.id,"nominal",e.target.value)} placeholder="Rp / bln"
                   style={{ flex:"1 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
                 <select value={b.frekuensi||"bulanan"} onChange={e=>updateBebanUsaha(b.id,"frekuensi",e.target.value)}
                   title="Bulanan = nominal dikali otomatis sesuai jumlah bulan periode laporan. Sekali = nominal dihitung utuh 1x, tidak dikali."
@@ -916,7 +916,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             </div>
             <div style={{ marginBottom:2 }}>
               <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Modal Disetor / Total Ekuitas (Rp)</label>
-              <input type="number" value={cfgDraft.modalDisetor||0} min={0}
+              <input type="number" value={nilaiInput(cfgDraft.modalDisetor)} placeholder="-" min={0}
                 onChange={e=>setCfgDraft(p=>({...p, modalDisetor:e.target.value}))}
                 style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
               <div style={{ fontSize:11, color:T.gray400, marginTop:3 }}>Total modal yang disetorkan Pemilik & Investor — dipakai sebagai pembagi di ROE (Return on Equity) pada tab Neraca Keuangan.</div>
@@ -941,7 +941,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
           <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:12 }}>
             <div>
               <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Persentase (%)</label>
-              <input type="number" value={formPihak.pct||0} min={0} max={100}
+              <input type="number" value={nilaiInput(formPihak.pct)} placeholder="-" min={0} max={100}
                 onChange={e=>setFormPihak(p=>({...p,pct:e.target.value}))}
                 style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
             </div>

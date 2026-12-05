@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Badge, Btn, Card, ExportMenu, Input, Modal, Table } from "../../components/ui";
-import { fmtRp, sortProdukByUrutan } from "../../lib/format";
+import { fmtRp, sortProdukByUrutan, nilaiInput } from "../../lib/format";
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
 
@@ -144,9 +144,9 @@ function TabProdukImpl({ db, addRecord, updateRecord, deleteRecord }) {
           <Input label="Tipe Produk" value={form.tipe} onChange={v=>f("tipe",v)}
             placeholder="cth: Roll, Botol, Legend, Spray — isi bebas" hint="Ketik nama tipe secara manual" />
           <Input label="Harga Dasar (Rp)" value={form.harga} onChange={v=>f("harga",v)} type="number" required />
-          <Input label="Harga Modal / HPP (Rp)" value={form.hargaModal||0} onChange={v=>f("hargaModal",v)} type="number"
+          <Input label="Harga Modal / HPP (Rp)" value={nilaiInput(form.hargaModal)} placeholder="-" onChange={v=>f("hargaModal",v)} type="number"
             hint="Opsional — harga pokok/modal produk ini. Dipakai di Neraca Keuangan untuk menghitung estimasi Laba Kotor Riil, terpisah dari asumsi Margin Laba % di tab Bagi Hasil." />
-          <Input label="Bonus per Kontrol (pcs)" value={form.bonus||0} onChange={v=>f("bonus",v)} type="number"
+          <Input label="Bonus per Kontrol (pcs)" value={nilaiInput(form.bonus)} placeholder="-" onChange={v=>f("bonus",v)} type="number"
             hint="Jumlah produk bonus yang diberikan ke toko per kunjungan kontrol (opsional)" />
           <Input label="Aktif" type="checkbox" value={form.aktif} onChange={v=>f("aktif",v)}
             placeholder="Tampilkan di kontrol bulanan" />

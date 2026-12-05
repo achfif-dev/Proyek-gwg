@@ -3,7 +3,7 @@ import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, 
 import { TabToko } from "../../features/toko/TabToko";
 import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
-import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan } from "../../lib/format";
+import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, appendStatusHistory, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
@@ -2048,12 +2048,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     { key:"ruteNama",     label:"Rute",       render:v=><Badge color={T.teal}>{v}</Badge> },
     { key:"tanggal",      label:"Tanggal" },
     ...produkAktif.flatMap(p=>[
-      { key:`stok_${p.id}`,        label:`Stok ${p.id}` },
-      { key:`terjual_${p.id}`,     label:`Jual ${p.id}` },
-      { key:`bonusInput_${p.id}`,  label:`Bonus ${p.id} (pcs)`, render:(v,row)=><span style={{ color:T.gold }}>{(v||0)} pcs</span> },
+      { key:`stok_${p.id}`,        label:`Stok ${p.id}`, render:v=>fmtDash(v) },
+      { key:`terjual_${p.id}`,     label:`Jual ${p.id}`, render:v=>fmtDash(v) },
+      { key:`bonusInput_${p.id}`,  label:`Bonus ${p.id} (pcs)`, render:(v,row)=>Number(v)>0 ? <span style={{ color:T.gold }}>{v} pcs</span> : "-" },
     ]),
-    { key:"totalRev",    label:"Revenue",    render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
-    { key:"totalBonus",  label:"Ttl Bonus",  render:v=><b style={{ color:T.gold }}>{fmt(v)} pcs</b> },
+    { key:"totalRev",    label:"Revenue",    render:v=>Number(v)>0 ? <b style={{ color:T.green }}>{fmtRp(v)}</b> : "-" },
+    { key:"totalBonus",  label:"Ttl Bonus",  render:v=>Number(v)>0 ? <b style={{ color:T.gold }}>{fmt(v)} pcs</b> : "-" },
     { key:"catatanStatus",label:"Status",    render:(v,row)=>{
       const approvalBadge = row.status==="menunggu"
         ? <Badge color={T.gold} bg="#FFFBEB"><Icon.refresh size={10} strokeWidth={2} style={{verticalAlign:"-1px", marginRight:2}}/>Menunggu Persetujuan</Badge>
@@ -3039,7 +3039,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         🆕 produk baru untuk toko ini
                       </span>
                     )}</>}
-                    value={penyesuaianForm[`jumlah_${p.id}`]||0}
+                    value={nilaiInput(penyesuaianForm[`jumlah_${p.id}`])} placeholder="-"
                     onChange={v=>pf(`jumlah_${p.id}`,v)} type="number" />
                 );
               });
@@ -3115,14 +3115,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   <div style={{ fontSize:12, fontWeight:800, color:T.gray800, marginBottom:10 }}>{p.nama}</div>
                   <div style={{ marginBottom:8 }}>
                     <div style={{ fontSize:11, color:T.gray500, marginBottom:3 }}>Terjual</div>
-                    <input type="number" value={luarRuteForm[`terjual_${p.id}`]||0}
+                    <input type="number" value={nilaiInput(luarRuteForm[`terjual_${p.id}`])} placeholder="-"
                       onChange={e=>lf(`terjual_${p.id}`,e.target.value)} min={0}
                       style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${terjual>0?T.green:T.gray200}`,
                         borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                   </div>
                   <div>
                     <div style={{ fontSize:11, color:T.gold, marginBottom:3, display:"flex", alignItems:"center", gap:4 }}><Icon.gift size={12} strokeWidth={2}/> Bonus Produk (pcs)</div>
-                    <input type="number" value={luarRuteForm[`bonusInput_${p.id}`]||0}
+                    <input type="number" value={nilaiInput(luarRuteForm[`bonusInput_${p.id}`])} placeholder="-"
                       onChange={e=>lf(`bonusInput_${p.id}`,e.target.value)} min={0}
                       style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
                         borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
@@ -3955,7 +3955,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     </label>
                     <div style={{ marginBottom:8 }}>
                       <div style={{ fontSize:11, color:T.gray500, marginBottom:3 }}>Stok Awal</div>
-                      <input type="number" value={form[`stok_${p.id}`]||0} disabled={ditarik}
+                      <input type="number" value={nilaiInput(form[`stok_${p.id}`])} placeholder="-" disabled={ditarik}
                         onChange={e=>f(`stok_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
                           borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box",
@@ -3963,14 +3963,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     </div>
                     <div style={{ marginBottom:8 }}>
                       <div style={{ fontSize:11, color:T.gray500, marginBottom:3 }}>Terjual</div>
-                      <input type="number" value={form[`terjual_${p.id}`]||0}
+                      <input type="number" value={nilaiInput(form[`terjual_${p.id}`])} placeholder="-"
                         onChange={e=>f(`terjual_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${terjual>0?T.green:T.gray200}`,
                           borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                     </div>
                     <div style={{ marginBottom:4 }}>
                       <div style={{ fontSize:11, color:T.gold, marginBottom:3, display:"flex", alignItems:"center", gap:4 }}><Icon.gift size={12} strokeWidth={2}/> Bonus Produk (pcs)</div>
-                      <input type="number" value={form[`bonusInput_${p.id}`]||0}
+                      <input type="number" value={nilaiInput(form[`bonusInput_${p.id}`])} placeholder="-"
                         onChange={e=>f(`bonusInput_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gold}44`,
                           borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box", background:T.goldLt }} />

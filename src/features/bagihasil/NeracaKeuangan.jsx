@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Btn, Card, Modal, StatCard, Table } from "../../components/ui";
-import { fmt, fmtRp, genUniqueId } from "../../lib/format";
+import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash } from "../../lib/format";
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
 import { usePersistedState } from "../../hooks/usePersistedState";
@@ -755,7 +755,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                     {row.tipe === "masuk" ? "+" : "−"}{fmtRp(v)}
                   </span>
                 ) },
-                { key: "saldoBerjalan", label: "Saldo Berjalan", render: v => fmtRp(v) },
+                { key: "saldoBerjalan", label: "Saldo Berjalan", render: v => fmtRpDash(v) },
               ]}
               onEdit={row => setKasForm(row)}
               onDelete={hapusKas}
@@ -818,7 +818,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               </div>
               <div style={{ marginBottom: 16, padding: "10px 14px", background: T.gray50, borderRadius: 8 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Saldo Awal Kas (opsional, dasar perhitungan saldo berjalan)</label>
-                <input type="number" value={config.kasSaldoAwal || 0} onChange={e => saveConfig({ ...config, kasSaldoAwal: Number(e.target.value) || 0 })}
+                <input type="number" value={nilaiInput(config.kasSaldoAwal)} placeholder="-" onChange={e => saveConfig({ ...config, kasSaldoAwal: Number(e.target.value) || 0 })}
                   style={{ width: "100%", padding: "7px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 7, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
@@ -984,7 +984,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               columns={[
                 { key: "nama", label: "Nama Aset" },
                 { key: "kategori", label: "Kategori" },
-                { key: "nilaiPerolehan", label: "Nilai Perolehan", render: v => fmtRp(v) },
+                { key: "nilaiPerolehan", label: "Nilai Perolehan", render: v => fmtRpDash(v) },
                 { key: "umurBulan", label: "Umur", render: v => `${v} bln` },
                 { key: "id", label: "Amortisasi/Bln", render: (_, row) => fmtRp(statusAsetSaatIni(row).perBulan) },
                 { key: "nilaiBuku", label: "Nilai Buku", render: (_, row) => {
@@ -1204,7 +1204,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 { key: "kategori", label: "Kategori" },
                 { key: "tanggal", label: "Tanggal" },
                 { key: "jatuhTempo", label: "Jatuh Tempo", render: v => v || "-" },
-                { key: "nominalAwal", label: "Nominal Awal", render: v => fmtRp(v) },
+                { key: "nominalAwal", label: "Nominal Awal", render: v => fmtRpDash(v) },
                 { key: "sisa", label: "Sisa", render: (v, row) => (
                   <span style={{ fontWeight: 700, color: row.lunas ? T.gray400 : T.red }}>{row.lunas ? "Lunas" : fmtRp(v)}</span>
                 ) },
@@ -1523,8 +1523,8 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 columns={[
                   { key: "id", label: "Periode" },
                   { key: "tanggalTutup", label: "Ditutup Tanggal" },
-                  { key: "snapshotSaldoKas", label: "Saldo Kas (saat ditutup)", render: v => fmtRp(v || 0) },
-                  { key: "snapshotSHU", label: "SHU (saat ditutup)", render: v => fmtRp(v || 0) },
+                  { key: "snapshotSaldoKas", label: "Saldo Kas (saat ditutup)", render: v => fmtRpDash(v) },
+                  { key: "snapshotSHU", label: "SHU (saat ditutup)", render: v => fmtRpDash(v) },
                   { key: "catatan", label: "Catatan", render: v => v || "-" },
                 ]}
                 onDelete={bukaKunciBulan}

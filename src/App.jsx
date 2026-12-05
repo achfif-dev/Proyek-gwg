@@ -252,6 +252,14 @@ export default function GWGSuperApp() {
   useEffect(() => {
     try { sessionStorage.setItem(ACTIVE_TAB_SESSION_KEY, activeTab); } catch {}
   }, [activeTab]);
+  // Revenue di header bisa disembunyikan (ikon mata) — mis. saat layar dilihat orang lain.
+  // Pilihan diingat per perangkat; akses storage dibungkus try/catch (bisa gagal di WebView).
+  const [revSembunyi, setRevSembunyi] = useState(() => { try { return localStorage.getItem("gwg_rev_sembunyi") === "1"; } catch { return false; } });
+  const toggleRevSembunyi = () => setRevSembunyi(v => {
+    const n = !v;
+    try { localStorage.setItem("gwg_rev_sembunyi", n ? "1" : "0"); } catch { /* abaikan */ }
+    return n;
+  });
   const [showReset, setShowReset] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState("");
   const [resetStep, setResetStep] = useState(1); // 1 = alasan, 2 = konfirmasi ketik
@@ -1025,12 +1033,19 @@ export default function GWGSuperApp() {
             <div className="gw-header-actions" style={{ display:"flex", alignItems:"center", gap:10 }}>
               <div className="gw-header-revenue" style={{ display:"flex", alignItems:"center", gap:5, background:"rgba(255,255,255,.12)", borderRadius:T.radiusMd, padding:"6px 14px", fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, whiteSpace:"nowrap" }}
                 title={dataStillSyncing ? "Data kontrol masih disinkronkan di latar belakang — angka ini bisa masih bertambah" : undefined}>
-                <Icon.wallet size={14} strokeWidth={2} /> <span className="gw-hide-xs">Rev: </span>{fmtRp(
+                <Icon.wallet size={14} strokeWidth={2} /> <span className="gw-hide-xs">Rev: </span>{revSembunyi ? "Rp ••••••" : fmtRp(
                   (!isManajer && currentUserRecord?.wilayahId)
                     ? analytics.perWilayah.filter(w=>w.id===currentUserRecord.wilayahId).reduce((s,w)=>s+w.rev,0)
                     : analytics.totalRev
                 )}
                 {dataStillSyncing && <span style={{ marginLeft:5, display:"inline-block", width:6, height:6, borderRadius:"50%", background:"#FCD34D", animation:"gw-pulse 1.2s ease-in-out infinite" }} />}
+                <button type="button" onClick={toggleRevSembunyi}
+                  aria-label={revSembunyi ? "Tampilkan revenue" : "Sembunyikan revenue"} aria-pressed={revSembunyi}
+                  title={revSembunyi ? "Tampilkan revenue" : "Sembunyikan revenue"}
+                  style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", marginLeft:4, padding:2, background:"transparent",
+                    border:"none", color:"inherit", cursor:"pointer", opacity:.85, borderRadius:6 }}>
+                  {revSembunyi ? <Icon.eyeOff size={15} strokeWidth={2} /> : <Icon.eye size={15} strokeWidth={2} />}
+                </button>
               </div>
 
               {/* Tombol refresh manual — pengganti "tarik ke bawah untuk

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, Table } from "../../components/ui";
-import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan } from "../../lib/format";
+import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
 import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
 import { T } from "../../theme/tokens";
@@ -790,7 +790,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           )}
           {produkAktif.map(p => (
             <Input key={p.id} label={`Stok ${p.nama} (${p.id})`}
-              value={stokForm.stok?.[p.id]||0}
+              value={nilaiInput(stokForm.stok?.[p.id])} placeholder="-"
               onChange={v => setStokForm(sf=>({ ...sf, stok:{ ...sf.stok, [p.id]:v } }))}
               type="number" />
           ))}

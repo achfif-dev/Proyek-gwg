@@ -3,7 +3,7 @@ import { Badge, Btn, Card, ExportMenu, StatCard, Table } from "../../components/
 import { Dashboard } from "../../features/dashboard/Dashboard";
 import { TabKontrol } from "../../features/kontrol/TabKontrol";
 import { autoUpgradeBaruToAktif } from "../../lib/dataHelpers";
-import { fmt, fmtRp, naturalCompare, sortProdukByUrutan } from "../../lib/format";
+import { fmt, fmtRp, naturalCompare, sortProdukByUrutan, fmtDash, fmtRpDash } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, statusTokoPadaTanggal } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
@@ -779,9 +779,9 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
 
   // ─── BUILD COLUMNS ───
   const produkCols = produkAktif.flatMap(p => [
-    { key:`stok_${p.id}`,    label:`Stok ${p.id}`, render:v=><span>{fmt(v||0)}</span> },
-    { key:`terjual_${p.id}`, label:`Jual ${p.id}`, render:v=><b style={{ color:T.green }}>{fmt(v||0)}</b> },
-    { key:`bonus_${p.id}`,   label:`Bonus ${p.id}`,render:v=><span style={{ color:T.gold }}>{fmt(v||0)}</span> },
+    { key:`stok_${p.id}`,    label:`Stok ${p.id}`, render:v=><span>{fmtDash(v)}</span> },
+    { key:`terjual_${p.id}`, label:`Jual ${p.id}`, render:v=><b style={{ color:T.green }}>{fmtDash(v)}</b> },
+    { key:`bonus_${p.id}`,   label:`Bonus ${p.id}`,render:v=><span style={{ color:T.gold }}>{fmtDash(v)}</span> },
   ]);
 
   const colsHarian = [
@@ -792,8 +792,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"jumlahTidakTerjual", label:"Tidak Terjual",   render:v=>v>0?<Badge color={"#CA8A04"} bg={"#FEF9C3"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     { key:"jumlahMasalah",      label:"Bermasalah",      render:v=>v>0?<Badge color={"#DC2626"} bg={"#FEE2E2"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     ...produkCols,
-    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
-    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{fmt(v)} pcs</span> },
+    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
+    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</span> },
   ];
   const colsBulananWil = [
     { key:"wilayahNama",    label:"Wilayah",      render:v=><b>{v||"—"}</b> },
@@ -802,8 +802,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"jumlahTidakTerjual", label:"Tidak Terjual",   render:v=>v>0?<Badge color={"#CA8A04"} bg={"#FEF9C3"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     { key:"jumlahMasalah",      label:"Bermasalah",      render:v=>v>0?<Badge color={"#DC2626"} bg={"#FEE2E2"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     ...produkCols,
-    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
-    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{fmt(v)} pcs</span> },
+    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
+    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</span> },
   ];
   const colsBulananRute = [
     { key:"ruteNama",       label:"Rute",         render:v=><b>{v}</b> },
@@ -813,8 +813,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"jumlahTidakTerjual", label:"Tidak Terjual",   render:v=>v>0?<Badge color={"#CA8A04"} bg={"#FEF9C3"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     { key:"jumlahMasalah",      label:"Bermasalah",      render:v=>v>0?<Badge color={"#DC2626"} bg={"#FEE2E2"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     ...produkCols,
-    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
-    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{fmt(v)} pcs</span> },
+    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
+    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</span> },
   ];
   const colsKuartalWil = [
     { key:"bulan",          label:"Bulan",        render:v=><Badge color={T.blue}>{v}</Badge> },
@@ -824,8 +824,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"jumlahTidakTerjual", label:"Tidak Terjual",   render:v=>v>0?<Badge color={"#CA8A04"} bg={"#FEF9C3"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     { key:"jumlahMasalah",      label:"Bermasalah",      render:v=>v>0?<Badge color={"#DC2626"} bg={"#FEE2E2"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     ...produkCols,
-    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
-    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{fmt(v)} pcs</span> },
+    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
+    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</span> },
   ];
   const colsKuartalRute = [
     { key:"bulan",          label:"Bulan",        render:v=><Badge color={T.blue}>{v}</Badge> },
@@ -836,8 +836,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"jumlahTidakTerjual", label:"Tidak Terjual",   render:v=>v>0?<Badge color={"#CA8A04"} bg={"#FEF9C3"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     { key:"jumlahMasalah",      label:"Bermasalah",      render:v=>v>0?<Badge color={"#DC2626"} bg={"#FEE2E2"}>{v} toko</Badge>:<span style={{ color:T.gray300 }}>0</span> },
     ...produkCols,
-    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
-    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{fmt(v)} pcs</span> },
+    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
+    { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</span> },
   ];
 
   const colsRanking = [
@@ -846,8 +846,8 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"ruteNama",       label:"Rute",         render:v=><span>{v}</span> },
     { key:"wilayahNama",    label:"Wilayah",      render:v=><Badge color={T.green}>{v}</Badge> },
     { key:"jumlahKunjungan",label:"Kunjungan",    render:v=><span style={{ fontWeight:700,color:T.blue }}>{v}</span> },
-    { key:"totalTerjual",   label:"Total Terjual",render:v=><b style={{ color:T.purple }}>{fmt(v)} pcs</b> },
-    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRp(v)}</b> },
+    { key:"totalTerjual",   label:"Total Terjual",render:v=><b style={{ color:T.purple }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</b> },
+    { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
   ];
 
   // ─── Ambil data & kolom aktif ───
