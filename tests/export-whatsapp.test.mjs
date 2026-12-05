@@ -137,3 +137,19 @@ test("data sedikit tetap format kartu, 1 bagian, penanda \"✔ selesai\"", () =>
   assert.ok(parts[0].teks.trimEnd().endsWith("✔ selesai"));
   assert.ok(parts[0].teks.includes("• Wilayah: Bangkalan selatan"));
 });
+
+test("baris TOTAL & baris kosong pemisah masuk Ringkasan, bukan dihitung data/kartu kosong", () => {
+  const kol = [{ key: "id", label: "ID" }, { key: "tokoNama", label: "Toko" }, { key: "rev", label: "Revenue (Rp)" }, { key: "status", label: "Status" }];
+  const data = [
+    { id: "K1", tokoNama: "A", rev: "Rp 8.000", status: "Terjual" },
+    { id: "K2", tokoNama: "B", rev: "Rp 16.000", status: "Terjual" },
+    { id: "", tokoNama: "", rev: "", status: "" },
+    { id: "TOTAL", tokoNama: "═══ TOTAL KESELURUHAN ═══", rev: "Rp 24.000", status: "2 entri" },
+    { id: "", tokoNama: "", rev: "", status: "" },
+    { id: "", tokoNama: "Total Revenue", rev: "Rp 24.000" },
+  ];
+  const t = buildWhatsAppText(data, kol, "Kontrol");
+  assert.ok(t.includes("Total: 2 data"));
+  assert.ok(!t.includes("*3.") && !t.includes("*4."));
+  assert.ok(t.includes("• ═══ TOTAL KESELURUHAN ═══: Rp 24.000 | 2 entri"));
+});

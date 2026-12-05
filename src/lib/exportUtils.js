@@ -123,7 +123,7 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
   // Blok ringkasan = baris-baris di ujung data yang isinya paling banyak 2 sel
   // (label + nilai). Hanya dipakai kalau masih ada baris data di atasnya.
   let batas = data.length;
-  while (batas > 0 && isi(data[batas - 1]).length <= 2) batas--;
+  while (batas > 0 && (isi(data[batas - 1]).length <= 2 || data[batas - 1]?.id === "TOTAL")) batas--;
   if (batas === 0) batas = data.length;
   const baris = data.slice(0, batas);
   const ringkasan = data.slice(batas).map(isi).filter(x => x.length > 0);
@@ -156,7 +156,7 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
   };
 
   const blokRingkasan = ringkasan.length
-    ? "──────────────\n*Ringkasan*\n" + ringkasan.map(items => items.length === 1 ? `• ${items[0].nilai}` : `• ${items[0].nilai}: ${items[1].nilai}`).join("\n")
+    ? "──────────────\n*Ringkasan*\n" + ringkasan.map(items => items.length === 1 ? `• ${items[0].nilai}` : `• ${items[0].nilai}: ${items.slice(1).map(x => x.nilai).join(" | ")}`).join("\n")
     : "";
   const ruang = Math.max(1200, maxBytes - 450 - waByte(blokRingkasan));
 
@@ -209,7 +209,7 @@ export function buildWhatsAppText(data, columns, title, maxBytes, format) {
 export async function exportWhatsApp(data, columns, title, onBanyakBagian) {
   try {
     if (!data || data.length === 0) { alert("Tidak ada data untuk diekspor."); return; }
-    const bagian = buildWhatsAppParts(data, columns, title);
+    const bagian = buildWhatsAppParts(data, columns, title, getWaUkuran());
     if (bagian.length > 1 && onBanyakBagian) { onBanyakBagian(bagian); return; }
     const hasil = await shareTextWhatsApp(bagian.map(b => b.teks).join("\n\n"), title);
     if (hasil === "clipboard") alert("Teks terlalu panjang untuk tautan WhatsApp, jadi sudah DISALIN. Tempel (paste) di chat WhatsApp yang terbuka.");
@@ -218,6 +218,21 @@ export async function exportWhatsApp(data, columns, title, onBanyakBagian) {
     if (/cancel|dismiss/i.test(String(e?.message || e))) return;
     alert("Gagal ekspor WhatsApp: " + (e?.message || e));
   }
+}
+
+// Ukuran bagian (byte) bisa diatur pengguna & diingat di perangkat, supaya batas
+// terbesar yang masih utuh di HP/WhatsApp bisa dicari tanpa membangun ulang APK.
+// Pilihan UI: WA_UKURAN_PILIHAN. Penanda "✔ akhir bagian" menunjukkan apakah utuh.
+export const WA_UKURAN_PILIHAN = [3800, 8000, 16000, 30000];
+export function getWaUkuran() {
+  try {
+    const n = Number(localStorage.getItem("gwg_wa_ukuran"));
+    if (n >= 2000 && n <= 60000) return Math.round(n);
+  } catch { /* storage tidak tersedia → pakai bawaan */ }
+  return 3800;
+}
+export function setWaUkuran(n) {
+  try { localStorage.setItem("gwg_wa_ukuran", String(n)); } catch { /* abaikan */ }
 }
 
 // Export Excel (XLSX) menggunakan SheetJS

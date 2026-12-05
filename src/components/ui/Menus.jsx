@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { T } from "../../theme/tokens";
 import { Btn, Modal, Badge } from "./Primitives";
-import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp, WA_BANYAK_BAGIAN } from "../../lib/exportUtils";
+import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp, buildWhatsAppParts, WA_BANYAK_BAGIAN, WA_UKURAN_PILIHAN, getWaUkuran, setWaUkuran } from "../../lib/exportUtils";
 import { shareTextWhatsApp } from "../../lib/fileSave";
 import { Icon } from "../../theme/icons.jsx";
 
@@ -225,7 +225,7 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
             { label:"JSON", icon:Icon.kontrol, action: () => { exportJSON(ambilData(), filename); setOpen(false); } },
             { label:"PDF Landscape", icon:Icon.file, action: () => { exportPDF(ambilData(), eCols, title, filename); setOpen(false); } },
             { label:"JPG", icon:Icon.image, action: () => { exportJPG(ambilData(), eCols, title, filename); setOpen(false); } },
-            { label:"WhatsApp (teks)", icon:Icon.note, action: () => { exportWhatsApp(ambilData(), eCols, title, (bagian) => setWaBagian({ bagian, terkirim: [], info: "" })); setOpen(false); } },
+            { label:"WhatsApp (teks)", icon:Icon.note, action: () => { { const dt = ambilData(); exportWhatsApp(dt, eCols, title, (bagian) => setWaBagian({ bagian, dt, terkirim: [], info: "", ukuran: getWaUkuran() })); } setOpen(false); } },
           ].map((opt, i, arr) => (
             <button key={i} onClick={opt.action}
               style={{ display:"flex", alignItems:"center", gap:8, width:"100%", padding:"10px 16px", textAlign:"left", border:"none",
@@ -244,6 +244,18 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
             Datanya banyak, jadi teks dibagi jadi <b>{waBagian.bagian.length} bagian</b> supaya muat di WhatsApp
             dan tidak ada data yang terpotong. Kirim satu per satu, berurutan.
             Setiap bagian harus berakhir dengan tulisan <b>✔ akhir bagian …</b> — kalau tidak ada, bagian itu terpotong, kirim ulang.
+          </div>
+          <div style={{ fontSize:12, color:T.gray800, marginBottom:10, lineHeight:1.6 }}>
+            Ukuran per bagian (byte): {WA_UKURAN_PILIHAN.map(u => (
+              <button key={u} onClick={() => {
+                  setWaUkuran(u);
+                  setWaBagian(p => p && ({ ...p, ukuran: u, terkirim: [], info: "", bagian: buildWhatsAppParts(p.dt, eCols, title, u) }));
+                }}
+                style={{ marginLeft:6, padding:"3px 9px", borderRadius:14, fontSize:12, fontFamily:"inherit", cursor:"pointer",
+                  border:`1px solid ${waBagian.ukuran === u ? T.green : T.gray200}`, background: waBagian.ukuran === u ? T.green : T.white,
+                  color: waBagian.ukuran === u ? T.white : T.gray800 }}>{u.toLocaleString("id-ID")}</button>
+            ))}
+            <div style={{ color:T.gray600, marginTop:4 }}>Makin besar = makin sedikit bagian. Kalau ada bagian tanpa tulisan ✔, pilih ukuran lebih kecil.</div>
           </div>
           {waBagian.bagian.length > WA_BANYAK_BAGIAN && (
             <div style={{ fontSize:12, color:T.red, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:8, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
