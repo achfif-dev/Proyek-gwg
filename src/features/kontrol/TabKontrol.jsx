@@ -43,6 +43,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // dipilih (lihat salesPerWilayah). Ref ini menandai kalau admin sudah mengetik/
   // mengubah nama itu sendiri, supaya pindah toko/wilayah tidak menimpa ketikannya.
   const salesManualRef = useRef(false);
+  // Sama seperti di atas, untuk modal Penjualan Luar Rute: "Dicatat Oleh" terisi otomatis
+  // dari sales bertugas di wilayah yang dipilih, kecuali admin sudah mengetik sendiri.
+  const salesLuarManualRef = useRef(false);
   const [filterLive, setFilter] = usePersistedState("kontrol.filter", { wilayahId: salesWilayahId||"", ruteId:"", bulan:"", tanggal:"", dari:"", sampai:"", salesPelapor:"", q:initialQuery||"",
     // ✅ Filter "Belum Dikontrol Hari Ini": cek tanggal tertentu (default hari ini),
     // tampilkan hanya toko yang BELUM ada entri kontrol pada tanggal tsb,
@@ -1235,6 +1238,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   function openLuarRute() {
     const today = new Date().toISOString().slice(0,10);
     const initial = { tanggal:today, keterangan:"", dicatatOleh:"", wilayahId: filter.wilayahId||"", ruteId: filter.ruteId||"" };
+    const widAwal = initial.wilayahId || (isSalesRestricted ? salesWilayahId : "");
+    if (widAwal) initial.dicatatOleh = salesPerWilayah[widAwal]?.utama || "";
+    salesLuarManualRef.current = false;
     produkAktif.forEach(p => { initial[`terjual_${p.id}`] = 0; initial[`bonusInput_${p.id}`] = 0; });
     setLuarRuteForm(initial);
     setLuarRuteModal(true);
@@ -3074,7 +3080,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           </div>
           <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
             <Input label="Wilayah" value={luarRuteForm.wilayahId||""}
-              onChange={v=>setLuarRuteForm(p=>({ ...p, wilayahId:v, ruteId:"" }))}
+              onChange={v=>setLuarRuteForm(p=>({ ...p, wilayahId:v, ruteId:"",
+                ...(!salesLuarManualRef.current ? { dicatatOleh: salesPerWilayah[v]?.utama || "" } : {}) }))}
               options={wilayahOpts} required placeholder="Pilih wilayah..." disabled={isSalesRestricted}
               hint={isSalesRestricted ? "Terkunci ke wilayah tugasmu" : "Wilayah tugas sales — penjualan ini akan ikut masuk ke Rekap Siklus wilayah ini"} />
             <Input label="Tanggal" value={luarRuteForm.tanggal} onChange={v=>lf("tanggal",v)} type="date" required />
@@ -3083,7 +3090,18 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             <Input label="Rute (opsional)" value={luarRuteForm.ruteId||""} onChange={v=>lf("ruteId",v)}
               options={luarRuteRuteOpts} placeholder="Pilih rute jika diketahui..."
               hint="Isi jika tahu rute sumbernya, supaya penjualan ini ikut masuk ke Revenue per Rute (bukan cuma per Wilayah)" />
-            <Input label="Dicatat Oleh (sales)" value={luarRuteForm.dicatatOleh||""} onChange={v=>lf("dicatatOleh",v)} placeholder="Nama sales" />
+            <div>
+              <div style={{ fontSize:11, color:T.gray500, marginBottom:3 }}>Dicatat Oleh (sales)</div>
+              <input list="gw-sales-luar" value={luarRuteForm.dicatatOleh||""}
+                onChange={e=>{ salesLuarManualRef.current = true; lf("dicatatOleh", e.target.value); }}
+                placeholder="Terisi otomatis sesuai wilayah — bisa diubah"
+                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
+                  borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+              <datalist id="gw-sales-luar">
+                {(luarRuteForm.wilayahId ? (salesPerWilayah[luarRuteForm.wilayahId]?.opsi || []) : salesOpts.map(o => o.value))
+                  .map(n => <option key={n} value={n} />)}
+              </datalist>
+            </div>
           </div>
           <Input label="Keterangan (opsional)" value={luarRuteForm.keterangan||""} onChange={v=>lf("keterangan",v)}
             type="textarea" placeholder="cth: dijual di rute 2 saat kontrol rute 1 / penjualan perorangan ke kenalan" />
