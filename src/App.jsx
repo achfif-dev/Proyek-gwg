@@ -1484,7 +1484,7 @@ export default function GWGSuperApp() {
                           setExportingArchiveYear(y);
                           const result = await viewArchivedKontrolYear(y);
                           if (result.ok) {
-                            exportExcel(result.records, autoColumns(result.records), `Arsip Kontrol ${y}`, `arsip_kontrol_${y}`);
+                            exportExcel(result.records, autoColumns(result.records), `Arsip Kontrol ${y}`, `arsip_kontrol_${y}`, { tetapNol: true });
                           } else {
                             alert(result.message || "Gagal mengekspor arsip.");
                           }

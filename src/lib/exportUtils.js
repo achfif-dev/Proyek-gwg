@@ -50,6 +50,15 @@ function hexToRgbArray(hex) {
 }
 const BRAND_COLOR_RGB = hexToRgbArray(BRAND_COLOR);
 
+// Nilai NOL di hasil ekspor (CSV/Excel/HTML/PDF/JPG/WhatsApp) ditampilkan "-"
+// supaya laporan lebih mudah dibaca; kolom & barisnya tetap. Mengenali angka 0,
+// teks "0", "Rp 0", "0 pcs", "0%". JSON (dump data mentah) sengaja tidak diubah.
+export function adalahNol(v) {
+  if (v === 0) return true;
+  if (typeof v !== "string") return false;
+  return /^(rp\.?\s*)?0([.,]0+)?(\s*(pcs|%))?$/i.test(v.trim());
+}
+
 export function autoColumns(records) {
   const keys = new Set();
   records.forEach(r => Object.keys(r || {}).forEach(k => keys.add(k)));
@@ -63,6 +72,7 @@ export async function exportCSV(data, columns, filename) {
     columns.map(c => {
       const val = row[c.key] ?? "";
       let str = typeof val === "boolean" ? (val?"Ya":"Tidak") : String(val);
+      if (adalahNol(val)) str = "-";
       // 🔒 CSV injection: teks bebas (bukan angka asli) yang diawali = + - @
       // bisa dijalankan sebagai rumus saat CSV dibuka di Excel/Sheets.
       if (typeof val === "string" && /^[=+\-@\t\r]/.test(val)) str = "'" + str;
@@ -84,7 +94,7 @@ export async function exportJSON(data, filename) {
 // satu "kartu": judul bertomor + daftar "• Label: nilai". Baris ringkasan di
 // akhir data (Total Revenue, dst) dipisah jadi blok "Ringkasan". Format
 // *tebal* WhatsApp dipakai untuk judul. Kolom berlabel "ID" (id internal)
-// dilewati; nilai kosong tidak ditampilkan.
+// dilewati; nilai kosong tidak ditampilkan; nilai 0 tampil sebagai "-".
 const WA_MAX_CHARS = 60000;
 const waKosong = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "—" || String(v).trim() === "-";
 const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v ?? ""))
@@ -92,7 +102,8 @@ const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v 
 
 export function buildWhatsAppText(data, columns, title) {
   const kolom = (columns || []).filter(c => String(c.label || "").trim().toLowerCase() !== "id");
-  const isi = (row) => kolom.map(c => ({ label: c.label, nilai: waTeks(row?.[c.key]) })).filter(x => !waKosong(x.nilai));
+  const waNilai = (v) => { const t = waTeks(v); return waKosong(t) ? "" : (adalahNol(t) ? "-" : t); };
+  const isi = (row) => kolom.map(c => ({ label: c.label, nilai: waNilai(row?.[c.key]) })).filter(x => x.nilai !== "");
 
   // Blok ringkasan = baris-baris di ujung data yang isinya paling banyak 2 sel
   // (label + nilai). Hanya dipakai kalau masih ada baris data di atasnya.
@@ -119,8 +130,8 @@ export function buildWhatsAppText(data, columns, title) {
     const lines = [`*${i + 1}.${judul ? " " + judul : ""}*`];
     kolom.forEach(c => {
       if (c.key === kunciJudul) return;
-      const nilai = waTeks(row?.[c.key]);
-      if (!waKosong(nilai)) lines.push(`• ${c.label}: ${nilai}`);
+      const nilai = waNilai(row?.[c.key]);
+      if (nilai !== "") lines.push(`• ${c.label}: ${nilai}`);
     });
     return lines.join("\n");
   });
@@ -156,13 +167,15 @@ export async function exportWhatsApp(data, columns, title) {
 }
 
 // Export Excel (XLSX) menggunakan SheetJS
-export async function exportExcel(data, columns, title, filename) {
+// opsi.tetapNol = true → angka 0 dibiarkan apa adanya (untuk arsip data mentah).
+export async function exportExcel(data, columns, title, filename, opsi = {}) {
   try {
     const header = columns.map(c => c.label);
     const rows = data.map(row =>
       columns.map(c => {
         const val = row[c.key] ?? "";
         if (typeof val === "boolean") return val ? "Ya" : "Tidak";
+        if (!opsi.tetapNol && adalahNol(val)) return "-";
         if (typeof val === "number") return val;
         return String(val);
       })
@@ -259,7 +272,7 @@ export async function exportPDF(data, columns, title, filename) {
       const rows = data.map(row => columns.map(c => {
         const val = row[c.key] ?? "—";
         const str = typeof val === "boolean" ? (val?"Ya":"Tidak") : String(val);
-        return pdfSafe(str) || "—";
+        return pdfSafe(adalahNol(val) ? "-" : str) || "—";
       }));
 
       // PENTING: sebelumnya lebar tiap kolom DITEBAK dari JUMLAH KARAKTER
@@ -370,6 +383,7 @@ export async function exportPDF(data, columns, title, filename) {
     columns.map(c => {
       const val = row[c.key] ?? "—";
       if (typeof val === "boolean") return val ? "Ya" : "Tidak";
+      if (adalahNol(val)) return "-";
       return String(val);
     })
   );
@@ -498,6 +512,7 @@ export async function exportJPG(data, columns, title, filename) {
     const rows = data.map(row => columns.map(c => {
       const val = row[c.key] ?? "—";
       if (typeof val === "boolean") return val ? "Ya" : "Tidak";
+      if (adalahNol(val)) return "-";
       return String(val);
     }));
 
@@ -705,7 +720,7 @@ export async function exportHTML(data, columns, title, filename) {
   const rows = data.map(row =>
     `<tr>${columns.map(c => {
       const val = row[c.key] ?? "—";
-      const str = typeof val === "boolean" ? (val?"Ya":"Tidak") : String(val);
+      const str = typeof val === "boolean" ? (val?"Ya":"Tidak") : (adalahNol(val) ? "-" : String(val));
       return `<td>${escapeHtml(str)}</td>`;
     }).join("")}</tr>`
   ).join("");

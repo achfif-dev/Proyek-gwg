@@ -9,7 +9,10 @@ const a = src.indexOf("const WA_MAX_CHARS");
 const b = src.indexOf("export async function exportWhatsApp");
 assert.ok(a > 0 && b > a, "blok ekspor WhatsApp harus ada di exportUtils.js");
 const blok = src.slice(a, b).replace("export function buildWhatsAppText", "function buildWhatsAppText");
-const buildWhatsAppText = new Function("BRAND_NAME", blok + "\nreturn buildWhatsAppText;")("GWG Test");
+const mNol = src.match(/export function adalahNol\(v\) \{[\s\S]*?\n\}/);
+assert.ok(mNol, "adalahNol harus ada di exportUtils.js");
+const adalahNol = new Function(mNol[0].replace("export function", "return function") + "")();
+const buildWhatsAppText = new Function("BRAND_NAME", "adalahNol", blok + "\nreturn buildWhatsAppText;")("GWG Test", adalahNol);
 
 const cols = [
   { key: "id", label: "ID" },
@@ -56,7 +59,21 @@ test("data besar dipotong di batas kartu dan diberi catatan", () => {
   assert.ok(!/\*\d+\. Toko \d+\*\n• Wilayah: W\n• Tanggal: 2026-12-05\n• Catatan: x{0,39}$/.test(t.split("\n\n_Dipotong")[0]), "kartu tidak boleh terpotong di tengah");
 });
 
-test("boolean jadi Ya/Tidak dan angka 0 tetap tampil", () => {
+test("boolean jadi Ya/Tidak dan angka 0 tampil sebagai \"-\"", () => {
   const t = buildWhatsAppText([{ n: "A", aktif: true, stok: 0, x: "z" }], [{ key: "n", label: "Nama" }, { key: "aktif", label: "Aktif" }, { key: "stok", label: "Stok" }, { key: "x", label: "X" }], "T");
-  assert.ok(t.includes("• Aktif: Ya") && t.includes("• Stok: 0"));
+  assert.ok(t.includes("• Aktif: Ya") && t.includes("• Stok: -") && !t.includes("Stok: 0"));
+});
+
+test("adalahNol mengenali nol dan tidak salah kena angka lain", () => {
+  for (const v of [0, "0", " 0 ", "Rp 0", "Rp. 0", "0,00", "0 pcs", "0%"]) assert.equal(adalahNol(v), true, String(v));
+  for (const v of [1, "10", "Rp 100", "0,5", "A0", "", null, undefined, "-", 0.5, false]) assert.equal(adalahNol(v), false, String(v));
+});
+
+test("ringkasan WhatsApp: nilai 0 jadi \"-\", nilai kosong tetap dibuang", () => {
+  const t = buildWhatsAppText([
+    { id: "K1", tokoNama: "A", wilayahNama: "W", tanggal: "2026-12-05", catatan: "" },
+    { id: "", tokoNama: "Total Bonus (pcs)", wilayahNama: "0", tanggal: "", catatan: "" },
+  ], cols, "T");
+  assert.ok(t.includes("• Total Bonus (pcs): -"));
+  assert.ok(!t.includes("Catatan:"));
 });
