@@ -154,22 +154,32 @@ test("baris TOTAL & baris kosong pemisah masuk Ringkasan, bukan dihitung data/ka
   assert.ok(t.includes("• ═══ TOTAL KESELURUHAN ═══: Rp 24.000 | 2 entri"));
 });
 
-test("gaya teks per status: tebal/miring/coret/mono + keterangan di kepala", () => {
-  const kol = [{ key: "id", label: "ID" }, { key: "tokoNama", label: "Toko" }, { key: "tanggal", label: "Tanggal" }];
+test("gaya teks pada nilai Status; nama toko tetap tebal; legenda di kepala", () => {
+  const kol = [{ key: "id", label: "ID" }, { key: "tokoNama", label: "Toko" }, { key: "tanggal", label: "Tanggal" }, { key: "statusLabel", label: "Status" }];
   const t = buildWhatsAppText([
-    { id: "1", tokoNama: "Toko A", tanggal: "2026-12-05", waGaya: "tebal", waKet: "Terjual" },
-    { id: "2", tokoNama: "Toko B", tanggal: "2026-12-05", waGaya: "miring", waKet: "Tidak Terjual" },
-    { id: "3", tokoNama: "Toko *C_", tanggal: "2026-12-05", waGaya: "coret", waKet: "Toko Tutup" },
-    { id: "4", tokoNama: "Toko D", tanggal: "2026-12-05", waGaya: "mono", waKet: "Bermasalah" },
+    { id: "1", tokoNama: "Toko A", tanggal: "2026-12-05", statusLabel: "Terjual", waGaya: "tebal", waKet: "Terjual" },
+    { id: "2", tokoNama: "Toko B", tanggal: "2026-12-05", statusLabel: "Tidak Terjual", waGaya: "miring", waKet: "Tidak Terjual" },
+    { id: "3", tokoNama: "Toko *C_", tanggal: "2026-12-05", statusLabel: "Toko Tutup", waGaya: "coret", waKet: "Toko Tutup" },
+    { id: "4", tokoNama: "Toko D", tanggal: "2026-12-05", statusLabel: "Bermasalah", waGaya: "mono", waKet: "Bermasalah" },
   ], kol, "Kontrol");
-  assert.ok(t.includes("*1. Toko A*"));
-  assert.ok(t.includes("_2. Toko B_"));
-  assert.ok(t.includes("~3. Toko C~"), "penanda di dalam nama dibuang");
-  assert.ok(t.includes("```4. Toko D```"));
+  assert.ok(t.includes("*1. Toko A*\n• Tanggal: 2026-12-05\n• Status: *Terjual*"));
+  assert.ok(t.includes("*2. Toko B*") && t.includes("• Status: _Tidak Terjual_"));
+  assert.ok(t.includes("• Status: ~Toko Tutup~"));
+  assert.ok(t.includes("• Status: ```Bermasalah```"));
   assert.ok(t.includes("Keterangan: *Terjual* · _Tidak Terjual_ · ~Toko Tutup~ · ```Bermasalah```"));
 });
 
-test("tanpa waGaya: tetap tebal & tidak ada baris Keterangan", () => {
-  const t = buildWhatsAppText([{ id: "1", tokoNama: "Toko A", tanggal: "x" }, { id: "2", tokoNama: "Toko B", tanggal: "y" }], [{ key: "tokoNama", label: "Toko" }, { key: "tanggal", label: "Tanggal" }], "T");
-  assert.ok(t.includes("*1. Toko A*") && !t.includes("Keterangan:"));
+test("format ringkas: nilai Status digayai, judul tetap tebal", () => {
+  const kol = [{ key: "tokoNama", label: "Toko" }, { key: "statusLabel", label: "Status" }];
+  const t = buildWhatsAppText([
+    { tokoNama: "Toko A", statusLabel: "Tidak Terjual", waGaya: "miring", waKet: "Tidak Terjual" },
+    { tokoNama: "Toko B", statusLabel: "Terjual", waGaya: "tebal", waKet: "Terjual" },
+  ], kol, "T", 3800, "ringkas");
+  assert.ok(t.includes("*1. Toko A* | Status: _Tidak Terjual_"));
+  assert.ok(t.includes("*2. Toko B* | Status: *Terjual*"));
+});
+
+test("tanpa waGaya: tidak ada gaya tambahan & tidak ada baris Keterangan", () => {
+  const t = buildWhatsAppText([{ tokoNama: "Toko A", statusLabel: "Terjual" }, { tokoNama: "Toko B", statusLabel: "Terjual" }], [{ key: "tokoNama", label: "Toko" }, { key: "statusLabel", label: "Status" }], "T");
+  assert.ok(t.includes("*1. Toko A*\n• Status: Terjual") && !t.includes("Keterangan:"));
 });

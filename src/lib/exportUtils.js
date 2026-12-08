@@ -115,13 +115,15 @@ const waByte = (t) => new TextEncoder().encode(t).length;
 // (dan gabungan tebal+miring). Baris data boleh membawa:
 //   row.waGaya = "tebal" | "miring" | "coret" | "mono" | "tebalmiring"
 //   row.waKet  = nama status untuk baris Keterangan di kepala pesan (opsional)
-// Tanpa waGaya, judul kartu tetap *tebal* seperti semula.
-// Karakter penanda (* _ ~ `) dibuang dari teks yang digayai, karena kalau ikut
+// Gaya dipakai pada NILAI kolom Status (key "statusLabel"), mis. "Status: _Tidak Terjual_".
+// Judul kartu (nomor + nama toko) selalu *tebal*.
+// Karakter penanda (* _ ~ `) dibuang dari nilai yang digayai, karena kalau ikut
 // tertulis di dalamnya WhatsApp salah memotong gaya.
 const WA_GAYA = {
   tebal: ["*", "*"], miring: ["_", "_"], coret: ["~", "~"],
   mono: ["```", "```"], tebalmiring: ["_*", "*_"],
 };
+const WA_KOLOM_GAYA = "statusLabel"; // kunci kolom yang nilainya mengikuti row.waGaya
 const waGayai = (teks, gaya) => {
   const g = WA_GAYA[gaya] || WA_GAYA.tebal;
   const bersih = String(teks).replace(/[*_~`]/g, "").trim();
@@ -152,10 +154,11 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
 
   const buatKartu = (row, i) => {
     const judul = waTeks(row?.[kunciJudul]);
-    const lines = [waGayai(`${i + 1}.${judul ? " " + judul : ""}`, row?.waGaya)];
+    const lines = [`*${i + 1}.${judul ? " " + judul : ""}*`];
     kolom.forEach(c => {
       if (c.key === kunciJudul) return;
-      const nilai = waNilai(row?.[c.key]);
+      let nilai = waNilai(row?.[c.key]);
+      if (nilai !== "" && c.key === WA_KOLOM_GAYA && row?.waGaya) nilai = waGayai(nilai, row.waGaya);
       if (nilai !== "") lines.push(`• ${c.label}: ${nilai}`);
     });
     return lines.join("\n");
@@ -167,10 +170,11 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
     const bagian = [];
     kolom.forEach(c => {
       if (c.key === kunciJudul) return;
-      const nilai = waNilai(row?.[c.key]);
+      let nilai = waNilai(row?.[c.key]);
+      if (nilai !== "" && nilai !== "-" && c.key === WA_KOLOM_GAYA && row?.waGaya) nilai = waGayai(nilai, row.waGaya);
       if (nilai !== "" && nilai !== "-") bagian.push(`${c.label}: ${nilai}`);
     });
-    return `${waGayai(`${i + 1}.${judul ? " " + judul : ""}`, row?.waGaya)}${bagian.length ? " | " + bagian.join(" | ") : ""}`;
+    return `*${i + 1}.${judul ? " " + judul : ""}*${bagian.length ? " | " + bagian.join(" | ") : ""}`;
   };
 
   const blokRingkasan = ringkasan.length
