@@ -21,6 +21,15 @@ import { Icon, StatusDot } from "../../theme/icons.jsx";
 // Array kosong BERSAMA (stabil antar render) supaya useMemo yang bergantung padanya tidak
 // dianggap berubah tiap render.
 const ARR_KOSONG = Object.freeze([]);
+// Gaya teks ekspor WhatsApp per Status Kunjungan ("" = Terjual normal).
+// WhatsApp hanya punya: tebal, miring, coret, monospace.
+const WA_GAYA_STATUS = {
+  "":      { waGaya: "tebal",       waKet: "Terjual" },
+  terjual: { waGaya: "miring",      waKet: "Tidak Terjual" },
+  tutup:   { waGaya: "coret",       waKet: "Toko Tutup" },
+  masalah: { waGaya: "mono",        waKet: "Bermasalah" },
+  manual:  { waGaya: "tebalmiring", waKet: "Isi Manual" },
+};
 
 function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy }) {
   const isSalesRestricted = !!salesWilayahId; // true jika Sales dengan wilayah spesifik
@@ -2873,6 +2882,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 statusLabel: row.catatanStatus
                   ? (CATATAN_STATUS[row.catatanStatus]?.label || row.catatanStatus)
                   : "Terjual",
+                // Gaya teks di ekspor WhatsApp supaya status mudah dibedakan sekilas.
+                ...(WA_GAYA_STATUS[row.catatanStatus || ""] || WA_GAYA_STATUS.manual),
               })),
               // ✅ Baris Penjualan Luar Rute yang cocok filter — sebelumnya
               // export ini cuma berisi entri Kontrol Bulanan, jadi kontribusi
@@ -2886,6 +2897,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 ruteNama: pl.ruteNama || "-",
                 totalRevFmt: fmtRp(pl.totalRev||0),
                 statusLabel: "Luar Rute",
+                waGaya: "tebal", // penjualan → sama dengan Terjual (tanpa entri Keterangan)
                 catatan: pl.keterangan || "",
               })),
               // Baris kosong pemisah

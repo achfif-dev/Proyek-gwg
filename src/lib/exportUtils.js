@@ -110,6 +110,23 @@ const WA_PART_BYTES = 3800;
 export const WA_BANYAK_BAGIAN = 8; // lebih dari ini UI menyarankan ekspor file (Excel/PDF)
 export const WA_AMAN_KIRIM = 4000; // byte; di atas ini tombol Kirim berisiko terpotong (terbukti putus di 4096)
 const waByte = (t) => new TextEncoder().encode(t).length;
+// ── Gaya teks per baris (pembeda status di chat) ─────────────────────────
+// WhatsApp hanya mendukung gaya: *tebal*, _miring_, ~coret~, ```monospace```
+// (dan gabungan tebal+miring). Baris data boleh membawa:
+//   row.waGaya = "tebal" | "miring" | "coret" | "mono" | "tebalmiring"
+//   row.waKet  = nama status untuk baris Keterangan di kepala pesan (opsional)
+// Tanpa waGaya, judul kartu tetap *tebal* seperti semula.
+// Karakter penanda (* _ ~ `) dibuang dari teks yang digayai, karena kalau ikut
+// tertulis di dalamnya WhatsApp salah memotong gaya.
+const WA_GAYA = {
+  tebal: ["*", "*"], miring: ["_", "_"], coret: ["~", "~"],
+  mono: ["```", "```"], tebalmiring: ["_*", "*_"],
+};
+const waGayai = (teks, gaya) => {
+  const g = WA_GAYA[gaya] || WA_GAYA.tebal;
+  const bersih = String(teks).replace(/[*_~`]/g, "").trim();
+  return bersih ? g[0] + bersih + g[1] : "";
+};
 const waKosong = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).trim() === "—" || String(v).trim() === "-";
 const waTeks = (v) => (typeof v === "boolean" ? (v ? "Ya" : "Tidak") : String(v ?? ""))
   .replace(/\s*[\r\n]+\s*/g, " ").replace(/\s{2,}/g, " ").trim();
@@ -135,7 +152,7 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
 
   const buatKartu = (row, i) => {
     const judul = waTeks(row?.[kunciJudul]);
-    const lines = [`*${i + 1}.${judul ? " " + judul : ""}*`];
+    const lines = [waGayai(`${i + 1}.${judul ? " " + judul : ""}`, row?.waGaya)];
     kolom.forEach(c => {
       if (c.key === kunciJudul) return;
       const nilai = waNilai(row?.[c.key]);
@@ -153,13 +170,17 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
       const nilai = waNilai(row?.[c.key]);
       if (nilai !== "" && nilai !== "-") bagian.push(`${c.label}: ${nilai}`);
     });
-    return `*${i + 1}.${judul ? " " + judul : ""}*${bagian.length ? " | " + bagian.join(" | ") : ""}`;
+    return `${waGayai(`${i + 1}.${judul ? " " + judul : ""}`, row?.waGaya)}${bagian.length ? " | " + bagian.join(" | ") : ""}`;
   };
 
   const blokRingkasan = ringkasan.length
     ? "──────────────\n*Ringkasan*\n" + ringkasan.map(items => items.length === 1 ? `• ${items[0].nilai}` : `• ${items[0].nilai}: ${items.slice(1).map(x => x.nilai).join(" | ")}`).join("\n")
     : "";
-  const ruang = Math.max(1200, maxBytes - 450 - waByte(blokRingkasan));
+  // Keterangan gaya: hanya gaya yang benar-benar dipakai baris data (urutan kemunculan).
+  const ketGaya = new Map();
+  baris.forEach(r => { if (r?.waGaya && r?.waKet && !ketGaya.has(r.waGaya)) ketGaya.set(r.waGaya, String(r.waKet)); });
+  const legenda = ketGaya.size ? "Keterangan: " + [...ketGaya].map(([g, k]) => waGayai(k, g)).join(" · ") : "";
+  const ruang = Math.max(1200, maxBytes - 450 - waByte(blokRingkasan) - waByte(legenda));
 
   const kelompokkan = (kartu, sep) => {
     const kelompok = [];
@@ -191,9 +212,10 @@ export function buildWhatsAppParts(data, columns, title, maxBytes = WA_PART_BYTE
       `*${BRAND_NAME}*`,
       `*${waTeks(title)}*${total > 1 ? ` — bagian ${i + 1}/${total}` : ""}`,
       `Diekspor: ${waktu}`,
+      legenda,
       total > 1 ? `Total: ${baris.length} data (bagian ini no. ${g.dari}–${g.sampai})` : `Total: ${baris.length} data`,
       "──────────────",
-    ].join("\n");
+    ].filter(Boolean).join("\n");
     const penutup = total > 1 ? `✔ akhir bagian ${i + 1}/${total}` : "✔ selesai";
     const teks = [kepala, g.kartu.join(sep), i === total - 1 ? blokRingkasan : "", penutup].filter(Boolean).join("\n\n");
     return { teks, dari: g.dari, sampai: g.sampai, jumlah: g.kartu.length, byte: waByte(teks), format: pakai };
