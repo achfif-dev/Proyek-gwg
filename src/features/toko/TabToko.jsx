@@ -3,7 +3,7 @@ import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Inp
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
 import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
-import { T } from "../../theme/tokens";
+import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
 
@@ -17,7 +17,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   const [formWilayahId, setFormWilayahId] = useState(""); // wilayah filter di form toko
   const [stokForm, setStokForm] = useState({});
   // ✅ PERSISTEN: filter tetap sama setelah refresh / app dibuka ulang.
-  const [filter, setFilter] = usePersistedState("toko.filter", { q:"", ruteId:"", wilayahId:"", status:"", produkId:"" });
+  const [filter, setFilter] = usePersistedState("toko.filter", { q:"", ruteId:"", wilayahId:"", status:"", produkId:"", riwayat:"" });
   // Filter untuk panel Daftar Stok Produk
   const [stokFilter, setStokFilter] = usePersistedState("toko.stokFilter", { q:"", ruteId:"", wilayahId:"", produkId:"" });
   // ✅ Nilai wilayahId yang tersimpan bisa saja "sisa" dari sesi Admin
@@ -131,14 +131,32 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   // agar lebih mudah dicari/diinput meski data terus bertambah.
   const sorted = useMemo(() => sortByNama(enriched), [enriched]);
 
+  // Riwayat "Bermasalah" per toko: definisi SAMA dengan badge "Pernah Bermasalah" di
+  // modal Tambah Kontrol — entri kontrol mana pun (kapan pun) berstatus "masalah".
+  // Hanya mencakup tahun kontrol yang masih ada di database aktif (tahun yang sudah
+  // diarsipkan ke Drive tidak ikut terhitung).
+  const masalahByToko = useMemo(() => {
+    const m = new Map();
+    (db.kontrol||[]).forEach(k => {
+      if (k.catatanStatus !== "masalah" || !k.tokoId) return;
+      const tgl = k.tanggal || "";
+      const cur = m.get(k.tokoId);
+      if (!cur) m.set(k.tokoId, { n:1, terakhir:tgl });
+      else { cur.n++; if (tgl > cur.terakhir) cur.terakhir = tgl; }
+    });
+    return m;
+  }, [db.kontrol]);
+
   const data = useMemo(() => sorted.filter(t =>
     (!isSalesRestricted || t.wilayahId===salesWilayahId) && // Sales cuma boleh lihat/edit toko wilayahnya sendiri
     (!filter.q || t.nama.toLowerCase().includes(filter.q.toLowerCase()) || t.kode?.toLowerCase().includes(filter.q.toLowerCase())) &&
     (!filter.ruteId || t.ruteId===filter.ruteId) &&
     (!filter.wilayahId || t.wilayahId===filter.wilayahId) &&
     (!filter.status || t.status===filter.status) &&
-    (!filter.produkId || t[`produk_${filter.produkId}`]) // hanya toko yang dititipkan produk ini
-  ), [sorted, filter, isSalesRestricted, salesWilayahId]);
+    (!filter.produkId || t[`produk_${filter.produkId}`]) && // hanya toko yang dititipkan produk ini
+    (filter.riwayat !== "bermasalah" || masalahByToko.has(t.id)) && // hanya toko yang pernah berstatus Bermasalah
+    (filter.riwayat !== "aman" || !masalahByToko.has(t.id)) // hanya toko yang tidak pernah Bermasalah
+  ), [sorted, filter, isSalesRestricted, salesWilayahId, masalahByToko]);
 
   const produkAktif = useMemo(() => sortProdukByUrutan((db.produk||[]).filter(p=>p.aktif!==false)), [db.produk]);
   // Opsi dropdown untuk filter "Produk" — daftar produk aktif, terurut abjad,
@@ -504,6 +522,14 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     { key:"ruteNama",   label:"Rute",    render:v=><Badge color={T.teal}>{v}</Badge> },
     { key:"wilayahNama",label:"Wilayah" },
     { key:"status",     label:"Status",  render:v=><Badge color={v==="Aktif"?T.green:v==="Baru"?T.blue:T.red}>{v}</Badge> },
+    { key:"id", label:"Riwayat Kontrol", render:(v)=>{
+        const m = masalahByToko.get(v);
+        return m
+          ? <span title={`Tercatat Bermasalah ${m.n}× pada kontrol${m.terakhir ? " — terakhir " + m.terakhir : ""}`}>
+              <Badge color={CATATAN_STATUS.masalah.color}>Pernah Bermasalah · {m.n}×</Badge>
+            </span>
+          : <span style={{ color:T.gray400 }}>—</span>;
+      } },
     { key:"tanggalMasuk", label:"Tgl Masuk", render:(v,row)=> row.status==="Baru" && v
       ? <span style={{ fontSize:11, color:T.blue }}>{v}</span>
       : <span style={{ color:T.gray400 }}>—</span> },
@@ -537,13 +563,14 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
         { key:"ruteId",   label:"Rute",             value:filter.ruteId,    options:ruteOptsForFilter },
         { key:"status",   label:"Status",           value:filter.status,    options:[{value:"Aktif",label:"Aktif"},{value:"Baru",label:"Baru"},{value:"Non-Aktif",label:"Non-Aktif"}] },
         { key:"produkId", label:"Produk Dititip",   value:filter.produkId,  options:produkOptsForFilter },
+        { key:"riwayat",  label:"Riwayat Kontrol",  value:filter.riwayat||"", options:[{value:"bermasalah",label:"Pernah Bermasalah"},{value:"aman",label:"Tidak Pernah Bermasalah"}] },
       ]} onChange={(k,v)=>setFilter(p=>{
         const next = {...p,[k]:v};
         // Reset rute yang dipilih kalau wilayah diganti, supaya tidak
         // "nyangkut" filter rute dari wilayah sebelumnya.
         if (k==="wilayahId") next.ruteId = "";
         return next;
-      })} onReset={()=>setFilter({q:"",ruteId:"",wilayahId:"",status:"",produkId:""})} />
+      })} onReset={()=>setFilter({q:"",ruteId:"",wilayahId:"",status:"",produkId:"",riwayat:""})} />
       <BulkActionBar
         selectedIds={selectedIds} total={data.length}
         onSelectAll={()=>toggleSelectAll(data, false)}
