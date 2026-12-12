@@ -3,12 +3,13 @@ import { Badge, Btn, Card, ExportMenu, StatCard, Table } from "../../components/
 import { Dashboard } from "../../features/dashboard/Dashboard";
 import { TabKontrol } from "../../features/kontrol/TabKontrol";
 import { autoUpgradeBaruToAktif } from "../../lib/dataHelpers";
-import { fmt, fmtRp, naturalCompare, sortProdukByUrutan, fmtDash, fmtRpDash } from "../../lib/format";
+import { fmt, fmtRp, naturalCompare, sortProdukByUrutan, fmtDash, fmtRpDash, tglLokal } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, statusTokoPadaTanggal } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
 import { ringkasanUangKontrol } from "../../lib/tagihanLamaHelpers";
+import { hitungRankingToko, batasPeriodeRanking, labelPeriodeRanking } from "../../lib/rankingToko";
 
 function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears }) {
   const isSalesRestricted = !!salesWilayahId;
@@ -21,13 +22,24 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   const [cariTokoQuery, setCariTokoQuery] = usePersistedState("rekap.cariTokoQuery", "");
   const [mode, setMode] = usePersistedState("rekap.mode", "bulanan"); // harian | bulanan | kuartal | tahunan
   const [filterWilayah, setFilterWilayah] = usePersistedState("rekap.filterWilayah", salesWilayahId||""); // "" = semua
-  const [filterBulan, setFilterBulan] = usePersistedState("rekap.filterBulan", () => new Date().toISOString().slice(0,7));
+  const [filterBulan, setFilterBulan] = usePersistedState("rekap.filterBulan", () => tglLokal().slice(0,7));
   const [filterTahun, setFilterTahun] = usePersistedState("rekap.filterTahun", () => String(new Date().getFullYear()));
   const [filterKuartal, setFilterKuartal] = usePersistedState("rekap.filterKuartal", "1"); // "1"|"2"|"3"|"4"
-  const [filterTanggal, setFilterTanggal] = usePersistedState("rekap.filterTanggal", () => new Date().toISOString().slice(0,10));
+  const [filterTanggal, setFilterTanggal] = usePersistedState("rekap.filterTanggal", () => tglLokal());
   const [filterRute, setFilterRute] = usePersistedState("rekap.filterRute", ""); // untuk harian
-  const [rankingScope, setRankingScope] = usePersistedState("rekap.rankingScope", "semua"); // 3bulan | 6bulan | tahunIni | semua
-  const [rankingSortBy, setRankingSortBy] = usePersistedState("rekap.rankingSortBy", "terjual"); // terjual | revenue
+  const [rankingScope, setRankingScope] = usePersistedState("rekap.rankingScope", "semua"); // 3bulan | 6bulan | tahunIni | semua | custom
+  const [rankingSortBy, setRankingSortBy] = usePersistedState("rekap.rankingSortBy", "terjual"); // terjual | revenue | kunjungan
+  const [rankingSortDir, setRankingSortDir] = usePersistedState("rekap.rankingSortDir", "desc"); // desc (tertinggi) | asc (terendah)
+  // ✅ Filter Ranking Toko (kunjungan & penjualan) — menilai toko yang tidak ada penjualan
+  // sama sekali dalam rentang waktu terpilih, atau yang paling banyak penjualannya.
+  const [rankingDari, setRankingDari] = usePersistedState("rekap.rankingDari", "");     // rentang custom
+  const [rankingSampai, setRankingSampai] = usePersistedState("rekap.rankingSampai", "");
+  const [rankingKunjunganOp, setRankingKunjunganOp] = usePersistedState("rekap.rankingKunjunganOp", "semua"); // semua | tepat | min | maks
+  const [rankingKunjunganN, setRankingKunjunganN] = usePersistedState("rekap.rankingKunjunganN", "3");
+  const [rankingPenjualanOp, setRankingPenjualanOp] = usePersistedState("rekap.rankingPenjualanOp", "semua"); // semua | nol | ada | min | maks
+  const [rankingPenjualanN, setRankingPenjualanN] = usePersistedState("rekap.rankingPenjualanN", "10");
+  const [rankingHitung, setRankingHitung] = usePersistedState("rekap.rankingHitung", "semua"); // semua | buka
+  const [rankingSertakanNol, setRankingSertakanNol] = usePersistedState("rekap.rankingSertakanNol", false);
 
   // ─── Rekap Siklus per Wilayah ───
   // Untuk kasus kontrol yang mulai pertengahan bulan & berakhir awal bulan
@@ -702,47 +714,30 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   }, [enrichKontrol, filterTahun, filterWilayah, produkAktif, analytics.penjualanLuar]);
   // (dependency analytics.penjualanLuar sudah ada di atas — dipertahankan)
 
-  // ─── RANKING TOKO — Terlaris (jumlah produk terjual / revenue) ───
-  const rankingByJumlah = useMemo(() => {
-    const now = new Date();
-    let cutoff = null; // "YYYY-MM" — hanya ikutkan kontrol mulai bulan ini
-    if (rankingScope === "3bulan") cutoff = new Date(now.getFullYear(), now.getMonth()-2, 1).toISOString().slice(0,7);
-    else if (rankingScope === "6bulan") cutoff = new Date(now.getFullYear(), now.getMonth()-5, 1).toISOString().slice(0,7);
-    else if (rankingScope === "tahunIni") cutoff = `${now.getFullYear()}-01`;
-
-    const rows = enrichKontrol.filter(k =>
-      (!filterWilayah || k.wilayahId === filterWilayah) &&
-      (!cutoff || (k.tanggal||"").slice(0,7) >= cutoff)
-    );
-    const byToko = {};
-    rows.forEach(k => {
-      if (!k.tokoId) return;
-      if (!byToko[k.tokoId]) byToko[k.tokoId] = {
-        tokoId:k.tokoId, tokoNama:k.tokoNama, ruteNama:k.ruteNama, wilayahNama:k.wilayahNama,
-        totalTerjual:0, totalRev:0, jumlahKunjungan:0, totalBonus:0,
-      };
-      byToko[k.tokoId].totalTerjual += k.totalTerjual||0;
-      byToko[k.tokoId].totalRev += k.totalRev||0;
-      byToko[k.tokoId].jumlahKunjungan += 1;
-      // ⚠️ FIX: field totalBonus juga tidak pernah diakumulasi di sini —
-      // sama seperti terjual_${p.id} di bawah, akibatnya kartu "Total Bonus"
-      // di mode Ranking Toko selalu tampil 0 pcs walau sebetulnya ada bonus.
-      byToko[k.tokoId].totalBonus += k.totalBonus||0;
-      // ⚠️ FIX: sebelumnya field per-produk (terjual_${p.id}) tidak pernah
-      // diisi di sini — hanya totalTerjual gabungan semua produk yang
-      // diakumulasi. Akibatnya kartu ringkasan "Jual B35/Roll On/Roll 7500"
-      // di mode Ranking Toko selalu tampil 0 pcs, karena kartu itu (generik,
-      // dipakai semua mode) mencari field terjual_${p.id} per baris yang
-      // memang belum ada di sini. Ditambahkan supaya konsisten dengan mode
-      // rekap lain.
-      produkAktif.forEach(p => {
-        byToko[k.tokoId][`terjual_${p.id}`] = (byToko[k.tokoId][`terjual_${p.id}`]||0) + Number(k[`terjual_${p.id}`]||0);
-      });
-    });
-    const list = Object.values(byToko).filter(r => r.jumlahKunjungan > 0);
-    list.sort((a,b) => rankingSortBy === "revenue" ? b.totalRev - a.totalRev : b.totalTerjual - a.totalTerjual);
-    return list.map((r,i) => ({ ...r, rank:i+1 }));
-  }, [enrichKontrol, filterWilayah, rankingScope, rankingSortBy, produkAktif]);
+  // ─── RANKING TOKO — Terlaris / tidak laku, dengan filter kunjungan & penjualan ───
+  // Logika murni ada di lib/rankingToko.js (ada tesnya di tests/ranking-toko.test.mjs).
+  // ✅ FIX: batas "3/6 Bulan Terakhir" dulu dihitung pakai toISOString() sehingga di WIB
+  // (UTC+7) bergeser 1 bulan (3 bulan terakhir ternyata mengambil 4 bulan). Sekarang
+  // memakai tanggal LOKAL perangkat.
+  const rankingPeriode = useMemo(
+    () => batasPeriodeRanking(rankingScope, { dari: rankingDari, sampai: rankingSampai }),
+    [rankingScope, rankingDari, rankingSampai]
+  );
+  const rankingByJumlah = useMemo(() => hitungRankingToko({
+    kontrol: enrichKontrol,
+    toko: db.toko, rute: db.rute, wilayah: db.wilayah,
+    produkIds: produkAktif.map(p => p.id),
+    filterWilayah,
+    periode: rankingPeriode,
+    hitungKunjungan: rankingHitung,
+    kunjunganOp: rankingKunjunganOp, kunjunganN: rankingKunjunganN,
+    penjualanOp: rankingPenjualanOp, penjualanN: rankingPenjualanN,
+    sertakanTanpaKunjungan: rankingSertakanNol,
+    urut: rankingSortBy, arah: rankingSortDir,
+  }), [enrichKontrol, db.toko, db.rute, db.wilayah, produkAktif, filterWilayah, rankingPeriode,
+      rankingHitung, rankingKunjunganOp, rankingKunjunganN, rankingPenjualanOp, rankingPenjualanN,
+      rankingSertakanNol, rankingSortBy, rankingSortDir]);
+  const rankingTanpaPenjualan = useMemo(() => rankingByJumlah.filter(r => r.totalTerjual === 0).length, [rankingByJumlah]);
 
   // ─── RANKING TOKO — Konsisten terjual N bulan berturut-turut ───
   // Sebuah bulan dihitung "terjual" untuk toko itu kalau totalTerjual > 0
@@ -840,14 +835,21 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     { key:"totalBonus",     label:"Total Bonus",  render:v=><span style={{ color:T.gold }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</span> },
   ];
 
+  const rankingMenurun = rankingSortDir === "desc";
   const colsRanking = [
-    { key:"rank",           label:"#",            render:v=><b style={{ color: v===1?T.gold:v===2?T.gray500:v===3?"#B45309":T.gray400, display:"inline-flex", alignItems:"center" }}>{v<=3 ? [<Icon.trophy key="t" size={15} strokeWidth={2}/>,<Icon.medal key="m" size={15} strokeWidth={2}/>,<Icon.award key="a" size={15} strokeWidth={2}/>][v-1] : v}</b> },
+    // Piala/medali hanya untuk urutan "tertinggi" — kalau diurutkan terendah, #1 justru toko paling sepi.
+    { key:"rank",           label:"#",            render:v=><b style={{ color: rankingMenurun ? (v===1?T.gold:v===2?T.gray500:v===3?"#B45309":T.gray400) : T.gray400, display:"inline-flex", alignItems:"center" }}>{rankingMenurun && v<=3 ? [<Icon.trophy key="t" size={15} strokeWidth={2}/>,<Icon.medal key="m" size={15} strokeWidth={2}/>,<Icon.award key="a" size={15} strokeWidth={2}/>][v-1] : v}</b> },
     { key:"tokoNama",       label:"Toko",         render:v=><b>{v}</b> },
     { key:"ruteNama",       label:"Rute",         render:v=><span>{v}</span> },
     { key:"wilayahNama",    label:"Wilayah",      render:v=><Badge color={T.green}>{v}</Badge> },
     { key:"jumlahKunjungan",label:"Kunjungan",    render:v=><span style={{ fontWeight:700,color:T.blue }}>{v}</span> },
+    { key:"kunjunganTerjual", label:"Kunj. Ada Jual", render:v=>Number(v)>0?<span style={{ color:T.green, fontWeight:700 }}>{v}</span>:<span style={{ color:T.gray300 }}>-</span> },
+    { key:"kunjunganNol",   label:"Kunj. Tanpa Jual", render:v=>Number(v)>0?<Badge color={"#CA8A04"} bg={"#FEF9C3"}>{v}</Badge>:<span style={{ color:T.gray300 }}>-</span> },
+    { key:"nolBeruntun",    label:"Nol Beruntun (terbaru)", render:v=>Number(v)>=2?<Badge color={"#DC2626"} bg={"#FEE2E2"}>{v}x</Badge>:Number(v)===1?<span>1x</span>:<span style={{ color:T.gray300 }}>-</span> },
     { key:"totalTerjual",   label:"Total Terjual",render:v=><b style={{ color:T.purple }}>{Number(v)>0 ? `${fmt(v)} pcs` : "-"}</b> },
     { key:"totalRev",       label:"Revenue",      render:v=><b style={{ color:T.green }}>{fmtRpDash(v)}</b> },
+    { key:"terakhirTerjual",label:"Terakhir Terjual", render:v=>v?<span>{v}</span>:<span style={{ color:T.gray300 }}>-</span> },
+    { key:"terakhirDikunjungi", label:"Terakhir Dikunjungi", render:v=>v?<span>{v}</span>:<span style={{ color:T.gray300 }}>-</span> },
   ];
 
   // ─── Ambil data & kolom aktif ───
@@ -870,9 +872,15 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   } else if (mode==="ranking") {
     activeData = rankingByJumlah;
     activeCols = colsRanking;
-    const scopeLabel = { semua:"Semua Waktu", tahunIni:"Tahun Ini", "3bulan":"3 Bulan Terakhir", "6bulan":"6 Bulan Terakhir" }[rankingScope];
-    activeTitle = `Ranking Toko Terlaris — ${scopeLabel}${filterWilayah?" – "+(db.wilayah||[]).find(w=>w.id===filterWilayah)?.nama||"":""}`;
-    activeFilename = `ranking_toko_${rankingScope}`;
+    const scopeLabel = labelPeriodeRanking(rankingScope, { dari: rankingDari, sampai: rankingSampai });
+    const filterLabel = [
+      rankingKunjunganOp !== "semua" && rankingKunjunganN !== "" ? `Kunjungan ${{ tepat:"=", min:"≥", maks:"≤" }[rankingKunjunganOp]} ${rankingKunjunganN}` : "",
+      rankingPenjualanOp === "nol" ? "Tanpa Penjualan"
+        : rankingPenjualanOp === "ada" ? "Ada Penjualan"
+        : (rankingPenjualanOp === "min" || rankingPenjualanOp === "maks") && rankingPenjualanN !== "" ? `Terjual ${rankingPenjualanOp==="min"?"≥":"≤"} ${rankingPenjualanN} pcs` : "",
+    ].filter(Boolean).join(", ");
+    activeTitle = `Ranking Toko ${rankingMenurun ? "Terlaris" : "Terendah"} — ${scopeLabel}${filterLabel?` (${filterLabel})`:""}${filterWilayah?" – "+(db.wilayah||[]).find(w=>w.id===filterWilayah)?.nama||"":""}`;
+    activeFilename = `ranking_toko_${rankingScope}${rankingPenjualanOp==="nol"?"_tanpa_penjualan":""}`;
   } else if (mode==="siklus") {
     activeData = rekapSiklus;
     activeCols = colsHarian;
@@ -1664,28 +1672,114 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
         )}
 
         {/* Filter khusus Ranking Toko */}
-        {mode==="ranking" && (
+        {mode==="ranking" && (() => {
+          const selS = { width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white };
+          const lblS = { fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 };
+          const chipS = (aktif) => ({ padding:"6px 12px", borderRadius:16, fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit",
+            border:`1.5px solid ${aktif?T.green:T.gray200}`, background:aktif?T.green:T.white, color:aktif?"#fff":T.gray700 });
+          const presetTanpaJual = rankingPenjualanOp==="nol" && rankingSortDir==="desc" && rankingKunjunganOp==="semua";
+          const presetTerlaris = rankingPenjualanOp==="ada" && rankingSortBy==="terjual" && rankingSortDir==="desc" && rankingKunjunganOp==="semua";
+          return (
           <>
+            {/* Preset cepat */}
+            <div style={{ width:"100%", display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+              <button type="button" style={chipS(presetTerlaris)} onClick={()=>{ setRankingPenjualanOp("ada"); setRankingSortBy("terjual"); setRankingSortDir("desc"); setRankingKunjunganOp("semua"); }}>
+                Terlaris
+              </button>
+              <button type="button" style={chipS(presetTanpaJual)} onClick={()=>{ setRankingPenjualanOp("nol"); setRankingSortBy("kunjungan"); setRankingSortDir("desc"); setRankingKunjunganOp("min"); setRankingKunjunganN("2"); }}>
+                Tanpa Penjualan (≥2 kunjungan)
+              </button>
+              <button type="button" style={chipS(false)} onClick={()=>{ setRankingPenjualanOp("semua"); setRankingKunjunganOp("semua"); setRankingSortBy("terjual"); setRankingSortDir("desc"); setRankingHitung("semua"); setRankingSertakanNol(false); }}>
+                Reset filter
+              </button>
+            </div>
+
             <div style={{ minWidth:160 }}>
-              <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Periode</div>
-              <select value={rankingScope} onChange={e=>setRankingScope(e.target.value)}
-                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+              <div style={lblS}>Periode</div>
+              <select value={rankingScope} onChange={e=>setRankingScope(e.target.value)} style={selS}>
                 <option value="3bulan">3 Bulan Terakhir</option>
                 <option value="6bulan">6 Bulan Terakhir</option>
                 <option value="tahunIni">Tahun Ini</option>
                 <option value="semua">Semua Waktu (data yang sudah dimuat)</option>
+                <option value="custom">Pilih Rentang Tanggal…</option>
               </select>
             </div>
+            {rankingScope==="custom" && (
+              <>
+                <div style={{ minWidth:140 }}>
+                  <div style={lblS}>Dari Tanggal</div>
+                  <input type="date" value={rankingDari} max={rankingSampai||undefined} onChange={e=>setRankingDari(e.target.value)} style={selS} />
+                </div>
+                <div style={{ minWidth:140 }}>
+                  <div style={lblS}>Sampai Tanggal</div>
+                  <input type="date" value={rankingSampai} min={rankingDari||undefined} onChange={e=>setRankingSampai(e.target.value)} style={selS} />
+                </div>
+              </>
+            )}
+
+            <div style={{ minWidth:150 }}>
+              <div style={lblS}>Jumlah Kunjungan</div>
+              <div style={{ display:"flex", gap:6 }}>
+                <select value={rankingKunjunganOp} onChange={e=>setRankingKunjunganOp(e.target.value)} style={selS}>
+                  <option value="semua">Semua</option>
+                  <option value="tepat">Tepat</option>
+                  <option value="min">Minimal</option>
+                  <option value="maks">Maksimal</option>
+                </select>
+                {rankingKunjunganOp!=="semua" && (
+                  <input type="number" inputMode="numeric" min={0} step={1} value={rankingKunjunganN} onChange={e=>setRankingKunjunganN(e.target.value)}
+                    style={{ ...selS, width:64 }} aria-label="Jumlah kunjungan" />
+                )}
+              </div>
+            </div>
+
+            <div style={{ minWidth:170 }}>
+              <div style={lblS}>Produk Terjual (pcs)</div>
+              <div style={{ display:"flex", gap:6 }}>
+                <select value={rankingPenjualanOp} onChange={e=>setRankingPenjualanOp(e.target.value)} style={selS}>
+                  <option value="semua">Semua</option>
+                  <option value="nol">Tidak ada penjualan (0)</option>
+                  <option value="ada">Ada penjualan (&gt;0)</option>
+                  <option value="min">Minimal</option>
+                  <option value="maks">Maksimal</option>
+                </select>
+                {(rankingPenjualanOp==="min" || rankingPenjualanOp==="maks") && (
+                  <input type="number" inputMode="numeric" min={0} step={1} value={rankingPenjualanN} onChange={e=>setRankingPenjualanN(e.target.value)}
+                    style={{ ...selS, width:72 }} aria-label="Jumlah pcs terjual" />
+                )}
+              </div>
+            </div>
+
             <div style={{ minWidth:160 }}>
-              <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Urutkan Berdasarkan</div>
-              <select value={rankingSortBy} onChange={e=>setRankingSortBy(e.target.value)}
-                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+              <div style={lblS}>Urutkan Berdasarkan</div>
+              <select value={rankingSortBy} onChange={e=>setRankingSortBy(e.target.value)} style={selS}>
                 <option value="terjual">Jumlah Produk Terjual</option>
                 <option value="revenue">Revenue</option>
+                <option value="kunjungan">Jumlah Kunjungan</option>
               </select>
             </div>
+            <div style={{ minWidth:130 }}>
+              <div style={lblS}>Arah</div>
+              <select value={rankingSortDir} onChange={e=>setRankingSortDir(e.target.value)} style={selS}>
+                <option value="desc">Tertinggi dulu</option>
+                <option value="asc">Terendah dulu</option>
+              </select>
+            </div>
+
+            <div style={{ minWidth:200 }}>
+              <div style={lblS}>Kunjungan yang Dihitung</div>
+              <select value={rankingHitung} onChange={e=>setRankingHitung(e.target.value)} style={selS}>
+                <option value="semua">Semua kunjungan</option>
+                <option value="buka">Hanya toko buka (tanpa Tutup/Bermasalah)</option>
+              </select>
+            </div>
+            <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:T.gray700, cursor:"pointer", alignSelf:"flex-end", paddingBottom:7 }}>
+              <input type="checkbox" checked={!!rankingSertakanNol} onChange={e=>setRankingSertakanNol(e.target.checked)} />
+              Sertakan toko aktif yang tidak dikunjungi (0 kunjungan)
+            </label>
           </>
-        )}
+          );
+        })()}
       </div>
 
       {periodeArsipOverlapRekap.length > 0 && (
@@ -1765,13 +1859,20 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
           <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Total di atas hanya mencakup penjualan yang terikat ke toko tertentu. Penjualan Luar Rute (toko tidak diketahui) tidak dihitung di sini, sehingga totalnya bisa lebih kecil dari badge "Rev" di header.
         </div>
       )}
+      {mode==="ranking" && (
+        <div style={{ fontSize:11, color:T.gray500, marginTop:-8, marginBottom:16 }}>
+          <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> 1 kunjungan = 1 entri kontrol toko pada periode terpilih. Kontrol <b>pertama</b> sebuah toko
+          umumnya hanya mencatat stok awal (terjual 0), jadi toko baru dengan 1 kunjungan tanpa penjualan belum tentu "tidak laku". Kolom <b>Nol Beruntun</b> =
+          jumlah kunjungan terbaru berturut-turut yang tidak ada penjualan.
+        </div>
+      )}
 
       {/* Title Banner */}
       <div style={{ background:T.green, borderRadius:10, padding:"12px 18px", marginBottom:14,
         display:"flex", justifyContent:"space-between", alignItems:"center" }}>
         <div style={{ color:"#fff", fontWeight:800, fontSize:15 }}>{activeTitle}</div>
         <div style={{ color:"rgba(255,255,255,.8)", fontSize:12 }}>
-          {activeData.length} kelompok · {fmt(totalKunjungan)} {mode==="harian"?"toko":"kunjungan"}
+          {activeData.length} {mode==="ranking"?"toko":"kelompok"} · {fmt(totalKunjungan)} {mode==="harian"?"toko":"kunjungan"}{mode==="ranking" ? ` · ${fmt(rankingTanpaPenjualan)} tanpa penjualan` : ""}
         </div>
       </div>
 

@@ -4,7 +4,7 @@ import { Dashboard } from "../../features/dashboard/Dashboard";
 import { useAnalytics } from "../../hooks/useAnalytics";
 import { exportExcel } from "../../lib/exportUtils";
 import { loadAppConfig } from "../../config/appConfig";
-import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash } from "../../lib/format";
+import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash, tglLokal } from "../../lib/format";
 import { T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
@@ -37,11 +37,11 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
   const [editConfig, setEditConfig] = useState(false);
   const [cfgDraft, setCfgDraft] = useState(config);
   // ✅ PERSISTEN: filter periode tetap sama setelah refresh / app dibuka ulang.
-  const [filterBulan, setFilterBulan] = usePersistedState("bagihasil.filterBulan", () => new Date().toISOString().slice(0,7));
+  const [filterBulan, setFilterBulan] = usePersistedState("bagihasil.filterBulan", () => tglLokal().slice(0,7));
   const [filterTahun, setFilterTahun] = usePersistedState("bagihasil.filterTahun", () => String(new Date().getFullYear()));
   const [periodeMode, setPeriodeMode] = usePersistedState("bagihasil.periodeMode", "bulanan"); // bulanan | tahunan | kustom
-  const [filterStart, setFilterStart] = usePersistedState("bagihasil.filterStart", () => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10));
-  const [filterEnd, setFilterEnd] = usePersistedState("bagihasil.filterEnd", () => new Date().toISOString().slice(0,10));
+  const [filterStart, setFilterStart] = usePersistedState("bagihasil.filterStart", () => tglLokal(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [filterEnd, setFilterEnd] = usePersistedState("bagihasil.filterEnd", () => tglLokal());
   const [showDetail, setShowDetail] = useState(false);
   const [modalPihak, setModalPihak] = useState(null);
   const [formPihak, setFormPihak] = useState({});
@@ -114,7 +114,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
   }
   function cairkanKeKas(p) {
     const kasId = genUniqueId("KAS");
-    const kasRec = { id: kasId, tanggal: new Date().toISOString().slice(0,10), tipe:"keluar",
+    const kasRec = { id: kasId, tanggal: tglLokal(), tipe:"keluar",
       kategori:"Pencairan Bagi Hasil", nominal: p.nominal, keterangan: `Bagi hasil ${p.nama} — ${PERIODE_LABELS[periodeMode]}` };
     addRecord("kasTransaksi", kasRec);
     // ✅ FIX BUG (audit lanjutan): sebelumnya fungsi ini menulis kasTransaksi
@@ -140,7 +140,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
       }
     }
     addRecord("distribusiLog", { id: genUniqueId("DIST"), periodeKey, periodeLabel: PERIODE_LABELS[periodeMode],
-      pihakId: p.id, pihakNama: p.nama, nominal: p.nominal, tanggal: new Date().toISOString().slice(0,10), kasTransaksiId: kasId });
+      pihakId: p.id, pihakNama: p.nama, nominal: p.nominal, tanggal: tglLokal(), kasTransaksiId: kasId });
   }
   function batalkanPencairan(log) {
     if (!confirm(`Batalkan pencairan "${log.pihakNama}" & hapus entri Kas terkait?`)) return;
@@ -705,7 +705,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
           const produkArr = db.produk||[];
           for (let i=11; i>=0; i--) {
             const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
-            const key = d.toISOString().slice(0,7);
+            const key = tglLokal(d).slice(0,7);
             const label = d.toLocaleDateString("id-ID", { month:"short", year:"2-digit" });
             const rows = kontrol.filter(k=>k.tanggal?.startsWith(key));
             const luarRows = (penjualanLuar||[]).filter(pl=>pl.tanggal?.startsWith(key));

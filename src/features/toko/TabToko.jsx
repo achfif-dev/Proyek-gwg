@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, Table } from "../../components/ui";
-import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput } from "../../lib/format";
+import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput, tglLokal } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
 import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
@@ -227,7 +227,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // kenapa itu penting).
       const counter = String(nextKodeCounter(db.toko)).padStart(3,"0");
       const newId = genUniqueId("T");
-      const today = new Date().toISOString().slice(0,10);
+      const today = tglLokal();
       const tanggalMasuk = form.status === "Baru" ? (form.tanggalMasuk || today) : (form.tanggalMasuk || null);
       // ✅ Riwayat status: catat status awal toko sejak didaftarkan, supaya
       // Rekap Siklus Wilayah bisa tahu persis toko ini sudah "Aktif"/"Baru"
@@ -238,12 +238,12 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // Jika status diubah ke Baru dan belum ada tanggalMasuk, isi sekarang
       const existing = (db.toko||[]).find(t=>t.id===form.id);
       const tanggalMasuk = form.tanggalMasuk || (form.status === "Baru" && !existing?.tanggalMasuk
-        ? new Date().toISOString().slice(0,10) : existing?.tanggalMasuk || null);
+        ? tglLokal() : existing?.tanggalMasuk || null);
       // ✅ Kalau status BENAR-BENAR berubah lewat form edit ini, catat ke
       // riwayat status (tanggal = hari ini, karena form umum ini tidak
       // punya kolom tanggal khusus — untuk mengisi tanggal pasti yang bisa
       // digeser mundur, gunakan modal "🏷️ Edit Status Toko" di tab Kontrol).
-      const today = new Date().toISOString().slice(0,10);
+      const today = tglLokal();
       const statusHistory = (form.status && existing && form.status !== existing.status)
         ? appendStatusHistory(existing.statusHistory, form.status, today, "Diubah lewat Master Toko")
         : (existing?.statusHistory || undefined);
@@ -351,7 +351,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       return;
     }
 
-    const today = new Date().toISOString().slice(0,10);
+    const today = tglLokal();
     const status = isSalesRestricted ? "menunggu" : "disetujui";
     const autoApproveAt = isSalesRestricted ? (Date.now() + 24*60*60*1000) : null;
     const catatan = `Koreksi manual stok awal toko "${t.nama}" lewat Update Stok Awal (Tab Toko).`;
@@ -463,7 +463,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       const newId = genUniqueId("T");
       const prefix = "GW-"+ruteObj.nama.slice(0,3).toUpperCase()+"-";
       const counter = String(seqForKode).padStart(3,"0");
-      const today = new Date().toISOString().slice(0,10);
+      const today = tglLokal();
       const tanggalMasukImport = status === "Baru" ? today : null;
       // Baca stok produk dari kolom Excel jika ada (Stok: <nama produk>)
       const stokFromExcel = {};
@@ -752,7 +752,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
               <Input label="Status" value={form.status} onChange={v=>f("status",v)}
                 options={[{value:"Aktif",label:"Aktif"},{value:"Non-Aktif",label:"Non-Aktif"},{value:"Baru",label:"Baru (trial)"}]} />
               {form.status === "Baru" && (
-                <Input label="Tanggal Masuk (Baru)" value={form.tanggalMasuk||new Date().toISOString().slice(0,10)}
+                <Input label="Tanggal Masuk (Baru)" value={form.tanggalMasuk||tglLokal()}
                   onChange={v=>f("tanggalMasuk",v)} type="date"
                   hint="Dipakai untuk auto-upgrade ke Aktif setelah 30 hari" />
               )}

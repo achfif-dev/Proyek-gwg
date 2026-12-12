@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { naturalCompare, sortProdukByUrutan } from "../lib/format";
+import { naturalCompare, sortProdukByUrutan, tglLokal } from "../lib/format";
 import { hitungHppPeriode, periodeBounds, hitungJumlahBulanPeriode, hitungAmortisasiPeriode, migrasiBebanUsahaLama, hitungDanaCadanganPeriode } from "../lib/neracaHelpers";
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -178,7 +178,7 @@ export function useAnalytics(db) {
     // menu Backup & Restore → Muat Tahun Lain), kontrolArr bisa memuat lebih
     // dari 1 tahun sekaligus — asumsi "YTD tahun berjalan" di sini jadi
     // kurang presisi untuk kasus itu (edge case, bukan penggunaan default).
-    const todayYmd = new Date().toISOString().slice(0,10);
+    const todayYmd = tglLokal();
     const boundsYtd = periodeBounds("tahunan", null, String(new Date().getFullYear()), null, todayYmd);
     boundsYtd.end = todayYmd; // potong di hari ini, bukan 31 Des (belum lewat)
     const jumlahBulanYtd = hitungJumlahBulanPeriode(boundsYtd);

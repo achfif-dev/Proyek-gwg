@@ -13,6 +13,7 @@ import { isSuperAdminEmail } from "../config/superAdmin";
 import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile } from "../lib/googleDrive";
 import { downloadJSON } from "../lib/fileSave";
 import { ambilSnapshotServer, simpanBackupCloud, daftarBackupMeta, ambilIsiBackup, jalankanReset, jalankanRestore, snapshotKosong } from "../lib/backupRestore";
+import { tglLokal } from "../lib/format";
 
 // [TB-DIAG] Logging sementara untuk melacak kenapa record tutupBuku hilang. Filter Console dengan "[TB]".
 const TB = (...a) => { try { console.log("[TB]", new Date().toISOString().slice(11, 23), ...a); } catch { /* noop */ } };
@@ -1376,7 +1377,7 @@ export function useDB(user) {
     try { if (localStorage.getItem("gwg.autoBackup") === "0") return; } catch { return; }
     let today;
     try {
-      today = new Date().toISOString().slice(0, 10);
+      today = tglLokal();
       if (localStorage.getItem("gwg_last_autobackup") === today) return;
     } catch { return; }
     // Backup baru berjalan setelah aplikasi tenang: tunggu 60 dtk, layar terlihat,

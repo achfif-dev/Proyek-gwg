@@ -3,7 +3,7 @@ import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, 
 import { TabToko } from "../../features/toko/TabToko";
 import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
-import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput } from "../../lib/format";
+import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput, tglLokal } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, appendStatusHistory, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
@@ -565,7 +565,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // digeser mundur kalau pencatatannya baru dilakukan belakangan) — dipakai
   // untuk riwayat status toko, supaya Rekap Siklus Wilayah bisa tahu persis
   // toko ini ditarik pada tanggal berapa (bukan cuma "hari ini disimpan").
-  const [tanggalPenarikan, setTanggalPenarikan] = useState(() => new Date().toISOString().slice(0,10));
+  const [tanggalPenarikan, setTanggalPenarikan] = useState(() => tglLokal());
   // ✅ BARU: Modal Edit Status Toko — ubah Aktif/Baru/Non-Aktif langsung dari TabKontrol
   const [editStatusModal, setEditStatusModal] = useState(null); // { toko } | null
   const [editStatusValue, setEditStatusValue] = useState(""); // "Aktif" | "Baru" | "Non-Aktif"
@@ -574,7 +574,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // kalau perubahannya baru dicatat belakangan) — dipakai untuk riwayat
   // status toko, supaya Rekap Siklus Wilayah bisa merekonstruksi status
   // toko secara akurat pada tanggal berapa pun di masa lalu.
-  const [editStatusTanggal, setEditStatusTanggal] = useState(() => new Date().toISOString().slice(0,10));
+  const [editStatusTanggal, setEditStatusTanggal] = useState(() => tglLokal());
   // ✅ Modal Tambah Toko Cepat dari Kontrol
   const [tambahTokoModal, setTambahTokoModal] = useState(false);
   const [tambahTokoForm, setTambahTokoForm] = useState({ nama:"", ruteId:"", status:"Aktif", catatan:"" });
@@ -1033,7 +1033,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (diagnostikMode === "never") return cakupanDiagnostik.belumPernah;
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - Number(diagnostikRentangHari || 30));
-    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    const cutoffStr = tglLokal(cutoff);
     const tokoRelevan = (db.toko || []).filter(t => t.status === "Aktif" || t.status === "Baru");
     return tokoRelevan.filter(t => {
       if (isTokoBaruSiklusBerjalan(t)) return false;
@@ -1158,7 +1158,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   }
 
   function openPenyesuaian(tokoId) {
-    const today = new Date().toISOString().slice(0,10);
+    const today = tglLokal();
     const initial = { tokoId: tokoId||"", tanggal: today, jenis:"Tambah", catatan:"", dicatatOleh:"" };
     produkAktif.forEach(p => { initial[`jumlah_${p.id}`] = 0; });
     setPenyesuaianForm(initial);
@@ -1245,7 +1245,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // saat siklus kontrol wilayah tsb selesai — bukan cuma "mengambang" tanpa
   // wilayah seperti sebelumnya.
   function openLuarRute() {
-    const today = new Date().toISOString().slice(0,10);
+    const today = tglLokal();
     const initial = { tanggal:today, keterangan:"", dicatatOleh:"", wilayahId: filter.wilayahId||"", ruteId: filter.ruteId||"" };
     const widAwal = initial.wilayahId || (isSalesRestricted ? salesWilayahId : "");
     if (widAwal) initial.dicatatOleh = salesPerWilayah[widAwal]?.utama || "";
@@ -1302,7 +1302,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   , [form, produkAktif]);
 
   function openAdd() {
-    const today = new Date().toISOString().slice(0,10);
+    const today = tglLokal();
     const initial = { tokoId:"", tanggal:today, catatanStatus:"", catatan:"",
       // ✅ BARU: nominal uang yang benar-benar disetor toko saat kunjungan
       // ini. Kosong (bukan 0) di awal supaya tidak keliru terbaca "toko
@@ -1562,7 +1562,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // tabrakan massal sebelumnya).
     const counter = String(nextKodeCounter(db.toko)).padStart(3,"0");
     const newId = genUniqueId("T");
-    const today = new Date().toISOString().slice(0,10);
+    const today = tglLokal();
     const tanggalMasuk = status === "Baru" ? today : null;
     // ✅ Produk yang dititip + stok awalnya langsung tersimpan sejak toko
     // dibuat — dulu harus ditambah manual belakangan lewat Penyesuaian
@@ -1600,7 +1600,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const stokInit = {};
     produkAktif.forEach(p => { stokInit[p.id] = 0; });
     setStokPenarikan(stokInit);
-    setTanggalPenarikan(new Date().toISOString().slice(0,10));
+    setTanggalPenarikan(tglLokal());
     setTokoStatusModal({ toko });
   }
 
@@ -1610,7 +1610,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // ✅ Tanggal PASTI penarikan (bisa digeser mundur oleh admin di modal),
     // dipakai baik untuk Penyesuaian Stok maupun riwayat status toko —
     // fallback ke hari ini kalau kosong.
-    const tanggalPasti = tanggalPenarikan || new Date().toISOString().slice(0,10);
+    const tanggalPasti = tanggalPenarikan || tglLokal();
 
     // ✅ WORKFLOW PERSETUJUAN (Sales): jangan sentuh Master Toko sama sekali —
     // simpan sebagai pengajuan "menunggu" di koleksi terpisah "penarikanToko".
@@ -1699,7 +1699,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (isSalesRestricted) { alert("Ubah status toko hanya bisa dilakukan oleh Admin/Manajer."); return; }
     setEditStatusValue(toko.status || "Aktif");
     setEditStatusCatatan("");
-    setEditStatusTanggal(new Date().toISOString().slice(0,10));
+    setEditStatusTanggal(tglLokal());
     setEditStatusModal({ toko });
   }
 
@@ -1708,7 +1708,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (!editStatusModal) return;
     const { toko } = editStatusModal;
     if (!editStatusValue) return alert("Pilih status toko terlebih dahulu.");
-    const tanggalPasti = editStatusTanggal || new Date().toISOString().slice(0,10);
+    const tanggalPasti = editStatusTanggal || tglLokal();
     const updates = { status: editStatusValue,
       // ✅ Riwayat status dengan tanggal PASTI yang dipilih admin — dipakai
       // Rekap → Siklus Wilayah untuk merekonstruksi status toko secara akurat.
@@ -3436,7 +3436,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           ? <Badge color={T.green}>{entries.length}x kontrol</Badge>
                           : <Badge color={T.orange} bg={T.orangeLt}>Belum dikontrol</Badge>}
                         <Btn size="sm" icon={Icon.add} onClick={()=>{
-                          const today = new Date().toISOString().slice(0,10);
+                          const today = tglLokal();
                           const initial = { tokoId:toko.id, tanggal:today, catatanStatus:"", catatan:"" };
                           produkAktif.forEach(p => {
                             initial[`stok_${p.id}`] = toko[`stok_${p.id}`]||0;

@@ -1,3 +1,4 @@
+import { tglLokal } from "./format";
 export const LIST_TABLES = ["wilayah", "rute", "toko", "produk", "kontrol", "pengguna", "penyesuaian", "penjualanLuar",
   // ✅ FIX BUG SINKRONISASI: "penarikanToko" (pengajuan Tarik/Non-Aktifkan
   // Toko dari Sales) sebelumnya TIDAK ada di LIST_TABLES ini, padahal dipakai
@@ -217,7 +218,7 @@ export function statusTokoPadaTanggal(toko, tanggal) {
 // tidak berubah sama sekali.
 export function autoUpgradeBaruToAktif(db, updateRecord) {
   const today = new Date();
-  const todayStr = today.toISOString().slice(0,10);
+  const todayStr = tglLokal(today);
   const thirtyDaysAgo = new Date(today);
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 

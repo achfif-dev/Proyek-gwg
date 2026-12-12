@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 import { saveWorkbookNative } from "./fileSave";
 import { CATATAN_STATUS } from "../theme/tokens";
 import { loadAppConfig } from "../config/appConfig";
-import { sortProdukByUrutan } from "./format";
+import { sortProdukByUrutan, tglLokal } from "./format";
 
 const BRAND_NAME = loadAppConfig().brand.companyName;
 
@@ -51,7 +51,7 @@ export async function downloadKontrolTemplate(db) {
     const header = ["Toko*", "Tanggal* (YYYY-MM-DD)", "Status Kunjungan", "Catatan",
       ...produkAktif.flatMap(p=>[`Stok Awal: ${p.nama}`, `Terjual: ${p.nama}`, `Bonus: ${p.nama}`])];
     const sample = [(db.toko||[]).find(t=>t.status==="Aktif")?.nama || "Toko Barokah",
-      new Date().toISOString().slice(0,10), "", "",
+      tglLokal(), "", "",
       ...produkAktif.flatMap(()=>[0,0,0])];
     const ws = XLSX.utils.aoa_to_sheet([header, sample]);
     ws["!cols"] = header.map(h=>({ wch: Math.max(String(h).length+2, 14) }));

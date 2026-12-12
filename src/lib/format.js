@@ -114,3 +114,12 @@ export function sortProdukByUrutan(arr) {
     .sort((a,b) => a.eff - b.eff || a.i - b.i)
     .map(x => x.p);
 }
+
+// Tanggal LOKAL perangkat "YYYY-MM-DD" (tanpa argumen = hari ini).
+// JANGAN pakai new Date().toISOString().slice(0,10) untuk tanggal bisnis: itu tanggal UTC, jadi di WIB
+// (UTC+7) pada pukul 00:00-06:59 hasilnya masih "kemarin", dan new Date(y, m, 1).toISOString() jatuh
+// ke akhir bulan LALU. Untuk bulan: tglLokal().slice(0, 7).
+export function tglLokal(d = new Date()) {
+  const p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
