@@ -22,6 +22,18 @@ dan toko yang **paling banyak penjualannya**.
 - Kartu ringkasan Tutup / Tidak Terjual / Bermasalah di mode Ranking dulu selalu 0; sekarang terisi.
 - Urutan seri (angka sama) sekarang stabil (metrik lain → nama alami), bukan acak.
 
+## Status kunjungan otomatis berubah saat ada penjualan (Kontrol)
+Kasus: toko A tutup saat didatangi, lalu dikunjungi lagi di hari yang sama (mis. saat pulang) dan ternyata
+buka. Hasil kontrol yang lama cukup DIEDIT (tidak input baru), dan status tidak perlu diubah manual lagi:
+- Di form Tambah/Edit Kontrol, begitu kolom **Terjual** diisi > 0, status "Toko Tutup" atau "Tidak Terjual"
+  otomatis menjadi "Terjual" (kosong) dan muncul pemberitahuan hijau. "Bermasalah" dan "Isi Manual" tidak disentuh.
+- Jaring pengaman saat simpan: status Tutup/Tidak Terjual tidak akan tersimpan bila ada produk terjual.
+- Data lama yang kadung berstatus Tutup/Tidak Terjual padahal ada penjualan kini dihitung sebagai Terjual
+  normal di Rekap/Ranking (normalisasi di `useAnalytics`); data di database tidak diubah.
+- Kebalikannya (toko ternyata buka tetapi tidak ada yang terjual) tidak bisa dideteksi dari angka, karena
+  entri Tutup pun terjual 0; tetap pilih "Tidak Terjual" (satu klik). Kolom Terjual tetap 0 = status wajib dipilih.
+- File: `src/lib/statusKunjungan.js` (baru), `TabKontrol.jsx`, `useAnalytics.js`, `tests/status-kunjungan.test.mjs` (baru).
+
 ## Perbaikan zona waktu di seluruh aplikasi (tanggal UTC → tanggal lokal)
 Pola `new Date().toISOString().slice(0,10)` memberi tanggal **UTC**: di WIB (UTC+7) pukul 00:00–06:59 hasilnya
 masih "kemarin", dan `new Date(y, m, 1).toISOString()` jatuh ke akhir bulan LALU. Semua pemakaian untuk

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { naturalCompare, sortProdukByUrutan, tglLokal } from "../lib/format";
+import { statusSetelahPenjualan } from "../lib/statusKunjungan";
 import { hitungHppPeriode, periodeBounds, hitungJumlahBulanPeriode, hitungAmortisasiPeriode, migrasiBebanUsahaLama, hitungDanaCadanganPeriode } from "../lib/neracaHelpers";
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -102,7 +103,8 @@ export function useAnalytics(db) {
       const wilayah = rute ? (wilayahById.get(rute.wilayahId) || null) : null;
       if (wilayah) bump(wilayahAgg, wilayah.id, totalRev, totalTerjual);
       if (rute) bump(ruteAgg, rute.id, totalRev, totalTerjual);
-      return { ...k, totalRev, totalTerjual, totalStok, totalBonus, status, toko, rute, wilayah,
+      // Data lama: status "Tutup"/"Tidak Terjual" padahal ada yang terjual → dihitung sebagai Terjual normal.
+      return { ...k, catatanStatus: statusSetelahPenjualan(k.catatanStatus, totalTerjual > 0), totalRev, totalTerjual, totalStok, totalBonus, status, toko, rute, wilayah,
         tokoNama: toko?.nama||"?", ruteNama: rute?.nama||"?", wilayahNama: wilayah?.nama||"?",
         ruteId: rute?.id||"", wilayahId: wilayah?.id||"" };
     });

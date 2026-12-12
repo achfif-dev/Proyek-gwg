@@ -3,6 +3,7 @@ import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, 
 import { TabToko } from "../../features/toko/TabToko";
 import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
+import { statusSetelahPenjualan } from "../../lib/statusKunjungan";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput, tglLokal } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, appendStatusHistory, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
@@ -580,6 +581,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   const [tambahTokoForm, setTambahTokoForm] = useState({ nama:"", ruteId:"", status:"Aktif", catatan:"" });
   const ttf = (k,v) => setTambahTokoForm(p=>({...p,[k]:v}));
   const f = (k,v) => setForm(p=>({...p,[k]:v}));
+  // Pemberitahuan kalau status kunjungan diubah otomatis (Tutup/Tidak Terjual → Terjual) karena ada penjualan.
+  const [infoStatusOtomatis, setInfoStatusOtomatis] = useState("");
   // ✅ Penyesuaian Stok lapangan (di luar siklus kontrol rutin): Tambah / Kurang / Tarik Sebagian
   const [penyesuaianModal, setPenyesuaianModal] = useState(false);
   const [penyesuaianForm, setPenyesuaianForm] = useState(null); // null saat tertutup
@@ -1301,6 +1304,18 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     produkAktif.some(p => Number(form[`terjual_${p.id}`]||0) > 0)
   , [form, produkAktif]);
 
+  // ✅ Toko yang semula "Tutup"/"Tidak Terjual" lalu dikunjungi lagi di hari yang sama dan ternyata
+  // ada yang terjual: hasil kontrol lama cukup DIEDIT (bukan input baru). Begitu kolom Terjual terisi,
+  // status kunjungan otomatis kembali ke "Terjual" (tanpa catatan status) — tidak perlu diubah manual.
+  useEffect(() => {
+    if (modal !== "add" && modal !== "edit") return;
+    const baru = statusSetelahPenjualan(form.catatanStatus, adaTerjual);
+    if (baru === (form.catatanStatus || "")) return;
+    const lama = CATATAN_STATUS[form.catatanStatus]?.label || form.catatanStatus;
+    setForm(p => ({ ...p, catatanStatus: baru }));
+    setInfoStatusOtomatis(`Status kunjungan otomatis diubah dari "${lama}" menjadi "Terjual" karena ada produk yang terjual.`);
+  }, [modal, adaTerjual, form.catatanStatus]);
+
   function openAdd() {
     const today = tglLokal();
     const initial = { tokoId:"", tanggal:today, catatanStatus:"", catatan:"",
@@ -1325,6 +1340,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // ✅ FIX: untuk Sales, wilayah modal SELALU dipaksa ke wilayahnya sendiri
     // (jangan ikut apa adanya filter.wilayahId, jaga-jaga kalau kosong/berubah).
     setModalFilter({ wilayahId: isSalesRestricted ? salesWilayahId : (filter.wilayahId||""), ruteId: filter.ruteId||"" });
+    setInfoStatusOtomatis("");
     setModal("add");
   }
 
@@ -1354,6 +1370,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     });
     setForm(initial);
     setModalFilter({ wilayahId: row.wilayahId||"", ruteId: row.ruteId||"" });
+    setInfoStatusOtomatis("");
     setModal("edit");
   }
 
@@ -1435,6 +1452,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const d = form.tanggal;
     const [y,m] = d.split("-");
     const payload = { ...form };
+    // Jaring pengaman: status Tutup/Tidak Terjual tidak boleh tersimpan bila ada produk terjual.
+    payload.catatanStatus = statusSetelahPenjualan(form.catatanStatus, adaTerjual);
     // Rute/wilayah TIDAK disimpan di record kontrol (lihat catatan di `enriched`): selalu
     // dihitung dari rute toko saat ini. Buang field turunan ini supaya tidak tersimpan basi.
     delete payload.ruteId;
@@ -4138,6 +4157,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 : <Badge color={T.gray400} bg={T.gray100}>Opsional — untuk catatan tambahan</Badge>
               }
             </div>
+
+            {infoStatusOtomatis && (
+              <div style={{ marginBottom:8, padding:"8px 12px", borderRadius:8, background:T.greenLt, border:`1px solid ${T.green}`,
+                fontSize:12, color:T.green, fontWeight:600 }}>
+                {infoStatusOtomatis}
+              </div>
+            )}
 
             {/* Saat ada penjualan: tombol "Tidak perlu catatan" sebagai default */}
             {adaTerjual && (
