@@ -715,7 +715,7 @@ npm test      # node --import ./tests/register.mjs --test tests/*.test.mjs  (but
 
 ## 21. Firebase Rules & Dokumen Pendukung
 
-**Firebase Rules** — folder `firebase-rules/` berisi versi bertahap (v10 → v14, v17, lalu v18). File terbaru di repo: `database_rules_v18_analitik_toko.json` (= v17 + node `_config/analitikToko`: baca semua pengguna login, tulis Admin/Manajer, nilai dibatasi). **Publikasikan v18 sebelum memakai pengaturan kartu "Perlu Perhatian"**; tanpa itu kartu tetap jalan dengan nilai bawaan, hanya penyimpanan pengaturannya yang ditolak. Rules aktif di Firebase Console **harus dicek manual** agar sesuai versi yang diharapkan kode; sebagian catatan perubahan mewajibkan publish Rules baru *sebelum* deploy kode.
+**Firebase Rules** — folder `firebase-rules/` berisi versi bertahap (v10 → v14, v17, lalu v18). File terbaru di repo: `database_rules_v24_multi_wilayah_sales.json` (lihat `CHANGES-multi-wilayah-sales.md`). Riwayat v18: `database_rules_v18_analitik_toko.json` (= v17 + node `_config/analitikToko`: baca semua pengguna login, tulis Admin/Manajer, nilai dibatasi). **Publikasikan v18 sebelum memakai pengaturan kartu "Perlu Perhatian"**; tanpa itu kartu tetap jalan dengan nilai bawaan, hanya penyimpanan pengaturannya yang ditolak. Rules aktif di Firebase Console **harus dicek manual** agar sesuai versi yang diharapkan kode; sebagian catatan perubahan mewajibkan publish Rules baru *sebelum* deploy kode.
 
 **Dokumen pendukung:**
 

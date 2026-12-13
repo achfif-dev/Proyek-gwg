@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, Btn, Card, ExportMenu, StatCard, Table } from "../../components/ui";
 import { Dashboard } from "../../features/dashboard/Dashboard";
 import { TabKontrol } from "../../features/kontrol/TabKontrol";
@@ -6,13 +6,19 @@ import { autoUpgradeBaruToAktif } from "../../lib/dataHelpers";
 import { fmt, fmtRp, naturalCompare, sortProdukByUrutan, fmtDash, fmtRpDash, tglLokal } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, statusTokoPadaTanggal } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
+import { namaWilayah } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
 import { ringkasanUangKontrol } from "../../lib/tagihanLamaHelpers";
 import { hitungRankingToko, batasPeriodeRanking, labelPeriodeRanking } from "../../lib/rankingToko";
 
-function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears }) {
-  const isSalesRestricted = !!salesWilayahId;
+function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears }) {
+  const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
+  const bolehWilayah = useCallback(
+    (wilayahId) => !isSalesRestricted || salesWilayahIds.includes(wilayahId),
+    [isSalesRestricted, salesWilayahIds]);
+  const wilayahDefault = isSalesRestricted && salesWilayahIds.length === 1 ? salesWilayahIds[0] : "";
+  const bisaPilihWilayah = !isSalesRestricted || salesWilayahIds.length > 1;
   // ✅ Cari Toko: cek cepat kalau curiga ada kesalahan input kontrol, lalu
   // langsung koreksi tanpa pindah ke Tab Kontrol — cukup ketik nama/kode toko
   // di sini, panel akan menampilkan Tab Kontrol (fitur & hak akses yang sama
@@ -21,7 +27,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   // localStorage supaya tetap sama setelah refresh / app dibuka ulang.
   const [cariTokoQuery, setCariTokoQuery] = usePersistedState("rekap.cariTokoQuery", "");
   const [mode, setMode] = usePersistedState("rekap.mode", "bulanan"); // harian | bulanan | kuartal | tahunan
-  const [filterWilayah, setFilterWilayah] = usePersistedState("rekap.filterWilayah", salesWilayahId||""); // "" = semua
+  const [filterWilayah, setFilterWilayah] = usePersistedState("rekap.filterWilayah", wilayahDefault); // "" = semua
   const [filterBulan, setFilterBulan] = usePersistedState("rekap.filterBulan", () => tglLokal().slice(0,7));
   const [filterTahun, setFilterTahun] = usePersistedState("rekap.filterTahun", () => String(new Date().getFullYear()));
   const [filterKuartal, setFilterKuartal] = usePersistedState("rekap.filterKuartal", "1"); // "1"|"2"|"3"|"4"
@@ -46,7 +52,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   // berikutnya (tidak pas batas kalender), supaya progres 1 wilayah tetap
   // bisa dipantau utuh dari rute pertama sampai rute terakhir dalam 1
   // putaran, bukan terpotong batas bulan.
-  const [filterSiklusWilayahs, setFilterSiklusWilayahs] = usePersistedState("rekap.filterSiklusWilayahs", salesWilayahId?[salesWilayahId]:[]);
+  const [filterSiklusWilayahs, setFilterSiklusWilayahs] = usePersistedState("rekap.filterSiklusWilayahs", isSalesRestricted?salesWilayahIds:[]);
   // ✅ Rentang tanggal siklus PER WILAYAH — bukan 1 rentang global untuk
   // semua wilayah yang digabung. Format: { [wilayahId]: { start, end } }.
   // Alasan: kalau 2+ wilayah digabung tapi jumlah/kecepatan siklusnya beda
@@ -62,30 +68,44 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   // Bulanan/Kuartal/Tahunan — tinggal pilih tipe periodenya di sini.
   const [perputaranPeriodeType, setPerputaranPeriodeType] = usePersistedState("rekap.perputaranPeriodeType", "bulanan"); // bulanan|kuartal|tahunan
 
-  // ✅ Kunci ulang filter wilayah ke wilayah Sales kalau status pembatasan
-  // berubah — sama alasannya seperti di TabKontrol: nilai yang dipulihkan
-  // dari localStorage bisa saja "sisa" dari sesi Admin di perangkat yang
-  // sama, jadi wilayahId tidak boleh dipercaya mentah-mentah untuk akun
-  // Sales yang seharusnya terkunci ke satu wilayah.
+  // ✅ Nilai tersimpan bisa "sisa" sesi Admin di perangkat yang sama, atau wilayah Sales baru
+  // diubah Admin — kembalikan pilihan ke dalam wilayah tugasnya (datanya sendiri sudah disaring).
   useEffect(() => {
     if (!isSalesRestricted) return;
-    if (filterWilayah !== salesWilayahId) setFilterWilayah(salesWilayahId);
-    if (!(filterSiklusWilayahs.length === 1 && filterSiklusWilayahs[0] === salesWilayahId)) {
-      setFilterSiklusWilayahs([salesWilayahId]);
+    if (wilayahDefault ? filterWilayah !== wilayahDefault : (filterWilayah && !bolehWilayah(filterWilayah))) {
+      setFilterWilayah(wilayahDefault);
+      setFilterRute("");
+    }
+    const boleh = filterSiklusWilayahs.filter(bolehWilayah);
+    if (wilayahDefault || !boleh.length) {
+      if (boleh.join() !== salesWilayahIds.join()) setFilterSiklusWilayahs(salesWilayahIds);
+    } else if (boleh.length !== filterSiklusWilayahs.length) {
+      setFilterSiklusWilayahs(boleh);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSalesRestricted, salesWilayahId]);
+  }, [isSalesRestricted, salesWilayahIds]);
+
+  // Data yang boleh dilihat (Admin/Manajer: semuanya).
+  const ruteScope = useMemo(() => (db.rute||[]).filter(r => bolehWilayah(r.wilayahId)), [db.rute, bolehWilayah]);
+  const tokoScope = useMemo(() => {
+    if (!isSalesRestricted) return db.toko||[];
+    const ids = new Set(ruteScope.map(r => r.id));
+    return (db.toko||[]).filter(t => ids.has(t.ruteId));
+  }, [db.toko, ruteScope, isSalesRestricted]);
+  const luarScope = useMemo(
+    () => (analytics.penjualanLuar||[]).filter(pl => bolehWilayah(pl.wilayahId)),
+    [analytics.penjualanLuar, bolehWilayah]);
 
   const produkAktif = useMemo(() => sortProdukByUrutan((db.produk||[]).filter(p=>p.aktif!==false)), [db.produk]);
-  const wilayahOpts = (db.wilayah||[]).map(w=>({ value:w.id, label:w.nama }));
+  const wilayahOpts = (db.wilayah||[]).filter(w=>bolehWilayah(w.id)).map(w=>({ value:w.id, label:w.nama }));
   const ruteOpts = useMemo(() => {
     const rutes = filterWilayah
-      ? (db.rute||[]).filter(r=>r.wilayahId===filterWilayah)
-      : (db.rute||[]);
+      ? ruteScope.filter(r=>r.wilayahId===filterWilayah)
+      : ruteScope;
     // Urutkan alami (BKLU1, BKLU2, ..., BKLU14 — bukan urutan input asli
     // atau abjad teks biasa yang salah taruh BKLU10 sebelum BKLU2).
     return [...rutes].sort((a,b)=>naturalCompare(a.nama, b.nama)).map(r=>({ value:r.id, label:r.nama }));
-  }, [db.rute, filterWilayah]);
+  }, [ruteScope, filterWilayah]);
 
   const tahunList = useMemo(() => {
     const years = new Set();
@@ -96,7 +116,9 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   }, [db.kontrol]);
 
   // Enrich kontrol dengan info wilayah/rute
-  const enrichKontrol = useMemo(() => analytics.kontrol, [analytics.kontrol]);
+  const enrichKontrol = useMemo(
+    () => isSalesRestricted ? analytics.kontrol.filter(k => bolehWilayah(k.wilayahId)) : analytics.kontrol,
+    [analytics.kontrol, isSalesRestricted, bolehWilayah]);
 
   // ✅ Pecah SELURUH histori tanggal kontrol jadi beberapa SEGMEN SIKLUS
   // (putaran) terpisah, PER WILAYAH — pakai algoritma & konstanta yang SAMA
@@ -286,7 +308,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     // ✅ Gabungkan Penjualan Luar Rute yang sudah dikaitkan ke rute (ruteId
     // terisi) ke grup rute yang sesuai. Sisa (ruteId kosong) ditampung untuk
     // jadi baris generik "🛣️ Penjualan Luar Rute" di bawah.
-    const luarRowsAll = (analytics.penjualanLuar||[]).filter(pl =>
+    const luarRowsAll = luarScope.filter(pl =>
       pl.tanggal === filterTanggal && (!filterWilayah || pl.wilayahId === filterWilayah)
     );
     const luarSisa = mergeLuarRuteToByRute(byRute, luarRowsAll, filterRute);
@@ -347,7 +369,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       });
     }
     return hasil;
-  }, [enrichKontrol, filterTanggal, filterWilayah, filterRute, produkAktif, analytics.penjualanLuar]);
+  }, [enrichKontrol, filterTanggal, filterWilayah, filterRute, produkAktif, luarScope]);
 
   // ─── SIKLUS PER WILAYAH (rentang bebas, dari rute pertama s/d terakhir) ───
   // ✅ Sekarang bisa MENGGABUNGKAN siklus dari beberapa wilayah sekaligus
@@ -381,7 +403,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     // siklus ini lebih awal, lalu gabungkan yang sudah punya ruteId ke grup
     // rute yang bersangkutan — supaya revenue & pcs-nya ikut masuk ke rute
     // yang sebenarnya, bukan cuma jadi baris generik per wilayah di bawah.
-    const luarRowsAll = (analytics.penjualanLuar||[]).filter(pl => {
+    const luarRowsAll = luarScope.filter(pl => {
       if (!activeWilayahs.includes(pl.wilayahId)) return false;
       const r = filterSiklusRanges[pl.wilayahId];
       return pl.tanggal >= r.start && pl.tanggal <= r.end;
@@ -426,7 +448,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     }
 
     return hasil;
-  }, [enrichKontrol, filterSiklusWilayahs, filterSiklusRanges, produkAktif, analytics.penjualanLuar]);
+  }, [enrichKontrol, filterSiklusWilayahs, filterSiklusRanges, produkAktif, luarScope]);
 
   // ─── PERPUTARAN STOK (Terjual periode ÷ Stok Beredar saat ini) ───
   const perputaranStok = useMemo(() => {
@@ -434,7 +456,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     let rowsPeriode, luarRowsPeriode;
     if (perputaranPeriodeType === "bulanan") {
       rowsPeriode = enrichKontrol.filter(k => k.tanggal?.startsWith(filterBulan));
-      luarRowsPeriode = (analytics.penjualanLuar||[]).filter(pl => pl.tanggal?.startsWith(filterBulan));
+      luarRowsPeriode = luarScope.filter(pl => pl.tanggal?.startsWith(filterBulan));
     } else if (perputaranPeriodeType === "kuartal") {
       const KUARTAL_MONTHS_LOCAL = { "1":["01","02","03"], "2":["04","05","06"], "3":["07","08","09"], "4":["10","11","12"] };
       const months = KUARTAL_MONTHS_LOCAL[filterKuartal] || [];
@@ -443,14 +465,14 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
         const [y,m] = k.tanggal.split("-");
         return y===filterTahun && months.includes(m);
       });
-      luarRowsPeriode = (analytics.penjualanLuar||[]).filter(pl => {
+      luarRowsPeriode = luarScope.filter(pl => {
         if (!pl.tanggal) return false;
         const [y,m] = pl.tanggal.split("-");
         return y===filterTahun && months.includes(m);
       });
     } else {
       rowsPeriode = enrichKontrol.filter(k => k.tanggal?.startsWith(filterTahun));
-      luarRowsPeriode = (analytics.penjualanLuar||[]).filter(pl => pl.tanggal?.startsWith(filterTahun));
+      luarRowsPeriode = luarScope.filter(pl => pl.tanggal?.startsWith(filterTahun));
     }
     const terjualByRute = {};
     rowsPeriode.forEach(k => {
@@ -486,7 +508,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     // Perputaran Stok jadi digelembungkan secara tidak akurat (pembilang naik,
     // penyebut tidak). Disamakan cakupan status-nya di sini.
     const stokByRute = {};
-    (db.toko||[]).filter(t=>t.status==="Aktif"||t.status==="Baru").forEach(t => {
+    tokoScope.filter(t=>t.status==="Aktif"||t.status==="Baru").forEach(t => {
       const key = t.ruteId || "NORUTE";
       if (!stokByRute[key]) stokByRute[key] = {};
       produkAktif.forEach(p => {
@@ -500,7 +522,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       const stok = stokByRute[r.id] || {};
       const terjual = terjualByRute[r.id] || {};
       return { ruteId:r.id, ruteNama:r.nama, wilayahId:r.wilayahId, wilayahNama:w?.nama||"—", stok, terjual };
-    }).filter(r => !isSalesRestricted || r.wilayahId===salesWilayahId)
+    }).filter(r => bolehWilayah(r.wilayahId))
       .sort((a,b) => a.wilayahNama.localeCompare(b.wilayahNama,"id",{sensitivity:"base"}) || naturalCompare(a.ruteNama,b.ruteNama));
 
     // ✅ FIX SINKRONISASI: toko/kontrol yang TIDAK punya rute (ruteId kosong —
@@ -543,7 +565,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     });
 
     return { ruteRows, wilayahRows, total };
-  }, [enrichKontrol, db.toko, db.rute, db.wilayah, produkAktif, perputaranPeriodeType, filterBulan, filterKuartal, filterTahun, isSalesRestricted, salesWilayahId, analytics.penjualanLuar]);
+  }, [enrichKontrol, db.toko, db.rute, db.wilayah, produkAktif, perputaranPeriodeType, filterBulan, filterKuartal, filterTahun, isSalesRestricted, bolehWilayah, tokoScope, luarScope]);
 
   // ─── BULANAN PER WILAYAH ───
   const rekapBulanan = useMemo(() => {
@@ -562,7 +584,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       // ✅ Gabungkan Penjualan Luar Rute wilayah ini di bulan ini yang sudah
       // punya ruteId ke grup rute yang bersangkutan; sisanya (ruteId kosong)
       // tetap jadi baris generik seperti sebelumnya.
-      const luarRowsAll = (analytics.penjualanLuar||[]).filter(pl => pl.wilayahId===filterWilayah && pl.tanggal?.startsWith(filterBulan));
+      const luarRowsAll = luarScope.filter(pl => pl.wilayahId===filterWilayah && pl.tanggal?.startsWith(filterBulan));
       const luarSisa = mergeLuarRuteToByRute(byRute, luarRowsAll);
       const result = Object.values(byRute).map(g => {
         const sp = sumProduk(g.rows);
@@ -590,11 +612,11 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
         const sp = sumProduk(g.rows);
         return { ...g, jumlahKunjungan:g.rows.length, totalRev:g.rows.reduce((s,k)=>s+k.totalRev,0), totalBonus:g.rows.reduce((s,k)=>s+(k.totalBonus||0),0), ...sp, ...hitungStatusKunjungan(g.rows) };
       });
-      const luarRows = (analytics.penjualanLuar||[]).filter(pl => pl.tanggal?.startsWith(filterBulan));
+      const luarRows = luarScope.filter(pl => pl.tanggal?.startsWith(filterBulan));
       if (luarRows.length) result.push(luarRuteRow(luarRows));
       return result;
     }
-  }, [enrichKontrol, filterBulan, filterWilayah, produkAktif, analytics.penjualanLuar]);
+  }, [enrichKontrol, filterBulan, filterWilayah, produkAktif, luarScope]);
 
   // ─── KUARTAL ───
   const KUARTAL_MONTHS = { "1":["01","02","03"], "2":["04","05","06"], "3":["07","08","09"], "4":["10","11","12"] };
@@ -619,7 +641,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
         });
         // ✅ Gabungkan Penjualan Luar Rute wilayah ini di bulan ini yang sudah
         // punya ruteId ke grup rute yang bersangkutan.
-        const luarRowsAll = (analytics.penjualanLuar||[]).filter(pl => pl.wilayahId===filterWilayah && pl.tanggal?.startsWith(`${filterTahun}-${m}`));
+        const luarRowsAll = luarScope.filter(pl => pl.wilayahId===filterWilayah && pl.tanggal?.startsWith(`${filterTahun}-${m}`));
         const luarSisa = mergeLuarRuteToByRute(byRute, luarRowsAll);
         const bulanRows = Object.values(byRute).map(g => {
           const sp = sumProduk(g.rows);
@@ -650,12 +672,12 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
           const sp = sumProduk(g.rows);
           result.push({ ...g, jumlahKunjungan:g.rows.length, totalRev:g.rows.reduce((s,k)=>s+k.totalRev,0), totalBonus:g.rows.reduce((s,k)=>s+(k.totalBonus||0),0), ...sp, ...hitungStatusKunjungan(g.rows) });
         });
-        const luarRows = (analytics.penjualanLuar||[]).filter(pl => pl.tanggal?.startsWith(`${filterTahun}-${m}`));
+        const luarRows = luarScope.filter(pl => pl.tanggal?.startsWith(`${filterTahun}-${m}`));
         if (luarRows.length) result.push(luarRuteRow(luarRows, { bulan:`${filterTahun}-${m}` }));
       });
       return result;
     }
-  }, [enrichKontrol, filterKuartal, filterTahun, filterWilayah, produkAktif, analytics.penjualanLuar]);
+  }, [enrichKontrol, filterKuartal, filterTahun, filterWilayah, produkAktif, luarScope]);
 
   // ─── TAHUNAN ───
   const rekapTahunan = useMemo(() => {
@@ -668,7 +690,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       const result = [];
       ALL_MONTHS.forEach(m => {
         const mRows = rows.filter(k=>k.tanggal.startsWith(`${filterTahun}-${m}`));
-        const luarRows = (analytics.penjualanLuar||[]).filter(pl => pl.wilayahId===filterWilayah && pl.tanggal?.startsWith(`${filterTahun}-${m}`));
+        const luarRows = luarScope.filter(pl => pl.wilayahId===filterWilayah && pl.tanggal?.startsWith(`${filterTahun}-${m}`));
         if (mRows.length===0 && luarRows.length===0) return;
         const byRute = {};
         mRows.forEach(k => {
@@ -695,7 +717,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       const result = [];
       ALL_MONTHS.forEach(m => {
         const mRows = rows.filter(k=>k.tanggal.startsWith(`${filterTahun}-${m}`));
-        const luarRows = (analytics.penjualanLuar||[]).filter(pl => pl.tanggal?.startsWith(`${filterTahun}-${m}`));
+        const luarRows = luarScope.filter(pl => pl.tanggal?.startsWith(`${filterTahun}-${m}`));
         if (mRows.length===0 && luarRows.length===0) return;
         const byWil = {};
         mRows.forEach(k => {
@@ -711,7 +733,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       });
       return result;
     }
-  }, [enrichKontrol, filterTahun, filterWilayah, produkAktif, analytics.penjualanLuar]);
+  }, [enrichKontrol, filterTahun, filterWilayah, produkAktif, luarScope]);
   // (dependency analytics.penjualanLuar sudah ada di atas — dipertahankan)
 
   // ─── RANKING TOKO — Terlaris / tidak laku, dengan filter kunjungan & penjualan ───
@@ -725,7 +747,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   );
   const rankingByJumlah = useMemo(() => hitungRankingToko({
     kontrol: enrichKontrol,
-    toko: db.toko, rute: db.rute, wilayah: db.wilayah,
+    toko: tokoScope, rute: ruteScope, wilayah: db.wilayah,
     produkIds: produkAktif.map(p => p.id),
     filterWilayah,
     periode: rankingPeriode,
@@ -734,7 +756,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     penjualanOp: rankingPenjualanOp, penjualanN: rankingPenjualanN,
     sertakanTanpaKunjungan: rankingSertakanNol,
     urut: rankingSortBy, arah: rankingSortDir,
-  }), [enrichKontrol, db.toko, db.rute, db.wilayah, produkAktif, filterWilayah, rankingPeriode,
+  }), [enrichKontrol, tokoScope, ruteScope, db.wilayah, produkAktif, filterWilayah, rankingPeriode,
       rankingHitung, rankingKunjunganOp, rankingKunjunganN, rankingPenjualanOp, rankingPenjualanN,
       rankingSertakanNol, rankingSortBy, rankingSortDir]);
   const rankingTanpaPenjualan = useMemo(() => rankingByJumlah.filter(r => r.totalTerjual === 0).length, [rankingByJumlah]);
@@ -1006,7 +1028,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
   // (bukan kejadian yang terikat tanggal), jadi ditampilkan sebagai satu
   // angka ringkasan, bukan pecahan per baris wilayah/rute.
   const totalTokoDitarik = useMemo(() => {
-    return (db.toko||[]).filter(t => {
+    return tokoScope.filter(t => {
       if (t.status !== "Non-Aktif") return false;
       if (filterRute) return t.ruteId === filterRute;
       if (filterWilayah) {
@@ -1015,7 +1037,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
       }
       return true;
     }).length;
-  }, [db.toko, db.rute, filterWilayah, filterRute]);
+  }, [tokoScope, db.rute, filterWilayah, filterRute]);
 
   // ─── RINGKASAN TOKO khusus mode "Siklus Wilayah" ───
   // Angka tambahan yang diminta muncul di bagian Ringkasan hasil ekspor
@@ -1051,11 +1073,11 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     if (!activeWilayahs.length) {
       return { totalToko:0, aktifSaatSiklus:0, ditarikSaatSiklus:0, aktifSiklusBerikutnya:0, adaTanpaRiwayat:false };
     }
-    const ruteList = (db.rute||[]).filter(r=>activeWilayahs.includes(r.wilayahId));
+    const ruteList = ruteScope.filter(r=>activeWilayahs.includes(r.wilayahId));
     const ruteIdsWilayah = new Set(ruteList.map(r=>r.id));
     const ruteWilayahMap = {};
     ruteList.forEach(r => { ruteWilayahMap[r.id] = r.wilayahId; });
-    const tokoWilayah = (db.toko||[]).filter(t=>ruteIdsWilayah.has(t.ruteId));
+    const tokoWilayah = tokoScope.filter(t=>ruteIdsWilayah.has(t.ruteId));
     const totalToko = tokoWilayah.length;
 
     // (2) Toko unik yang benar-benar dikunjungi selama rentang siklus MILIK
@@ -1094,7 +1116,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
     const adaTanpaRiwayat = tokoWilayah.some(t => !Array.isArray(t.statusHistory) || t.statusHistory.length===0);
 
     return { totalToko, aktifSaatSiklus: tokoIdsDikunjungi.size, ditarikSaatSiklus, aktifSiklusBerikutnya, adaTanpaRiwayat };
-  }, [db.rute, db.toko, enrichKontrol, filterSiklusWilayahs, filterSiklusRanges]);
+  }, [ruteScope, tokoScope, enrichKontrol, filterSiklusWilayahs, filterSiklusRanges]);
 
   // ─── RENDER HARIAN DETAIL (per toko dalam rute) ───
   function PerputaranDetail() {
@@ -1175,7 +1197,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
             ))}
           </div>
         </Card>
-        {!isSalesRestricted && <TabelPerputaran title={<><Icon.wilayah size={14} style={{verticalAlign:"-2px", marginRight:5}}/>Per Wilayah</>} rows={wilayahRows} labelKey="wilayahId" labelNama="Wilayah" />}
+        {bisaPilihWilayah && <TabelPerputaran title={<><Icon.wilayah size={14} style={{verticalAlign:"-2px", marginRight:5}}/>Per Wilayah</>} rows={wilayahRows} labelKey="wilayahId" labelNama="Wilayah" />}
         <TabelPerputaran title={<><Icon.rute size={14} style={{verticalAlign:"-2px", marginRight:5}}/>Per Rute</>} rows={ruteRows} labelKey="ruteId" labelNama="Rute" />
       </div>
     );
@@ -1434,7 +1456,7 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
               updateRecord={updateRecord}
               deleteRecord={deleteRecord}
               save={save}
-              salesWilayahId={salesWilayahId}
+              salesWilayahIds={salesWilayahIds}
               isManajer={isManajer}
               initialQuery={cariTokoQuery}
               dataStillSyncing={dataStillSyncing}
@@ -1471,17 +1493,17 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
         
         {/* Filter Wilayah — disembunyikan untuk Sales yang wilayahnya terkunci,
             dan untuk mode Siklus (yang punya field wilayah sendiri di bawah) */}
-        {mode==="siklus" ? null : isSalesRestricted ? (
+        {mode==="siklus" ? null : !bisaPilihWilayah ? (
           <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
             padding:"8px 14px", fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8, flex:1, minWidth:160 }}>
-            <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Wilayah: <b>{(db.wilayah||[]).find(w=>w.id===salesWilayahId)?.nama || salesWilayahId}</b>
+            <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "Belum diatur — hubungi Admin"}</b>
           </div>
         ) : (
           <div style={{ minWidth:160, flex:1 }}>
             <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Wilayah</div>
             <select value={filterWilayah} onChange={e=>{ setFilterWilayah(e.target.value); setFilterRute(""); }}
               style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
-              <option value="">Semua Wilayah</option>
+              <option value="">{isSalesRestricted ? "Semua wilayahku" : "Semua Wilayah"}</option>
               {wilayahOpts.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
@@ -1496,10 +1518,10 @@ function TabRekapImpl({ db, analytics, salesWilayahId, addRecord, updateRecord, 
             dengan wilayah lain yang siklusnya lebih sedikit. */}
         {mode==="siklus" && (
           <>
-            {isSalesRestricted ? (
+            {!bisaPilihWilayah ? (
               <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
                 padding:"8px 14px", fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8, flex:1, minWidth:160 }}>
-                <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Wilayah: <b>{(db.wilayah||[]).find(w=>w.id===salesWilayahId)?.nama || salesWilayahId}</b>
+                <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "Belum diatur — hubungi Admin"}</b>
               </div>
             ) : (
               <div style={{ minWidth:220, flex:2 }}>

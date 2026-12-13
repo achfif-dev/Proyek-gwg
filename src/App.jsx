@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
+import { wilayahPengguna } from "./lib/wilayahAkses";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { T } from "./theme/tokens";
@@ -42,6 +43,8 @@ import { Icon } from "./theme/icons.jsx";
 // tab yang tidak pernah diakses (karena role) tidak akan pernah ter-download
 // sama sekali, dan tab yang boleh diakses dimuat paralel di background
 // (bukan memblokir render pertama), bukan lagi bagian dari 1 bundle raksasa.
+// Tab Toko tidak punya mode "semua wilayah" untuk non-Manajer.
+const TANPA_WILAYAH = [];
 const TabWilayah   = lazy(() => import("./features/wilayah/TabWilayah").then(m => ({ default: m.TabWilayah })));
 const TabRute      = lazy(() => import("./features/rute/TabRute").then(m => ({ default: m.TabRute })));
 const TabToko      = lazy(() => import("./features/toko/TabToko").then(m => ({ default: m.TabToko })));
@@ -836,6 +839,13 @@ export default function GWGSuperApp() {
     : (currentUserRecord?.role || "Viewer"); // default Viewer (paling aman) jika tidak ditemukan & tidak darurat
   const isAdmin = userRole === "Admin";
   const isManajer = userRole === "Manajer" || isAdmin;
+  // Wilayah yang boleh dilihat: null = semua (Admin/Manajer, dan Viewer tanpa wilayah); Sales selalu
+  // dibatasi ke daftar wilayahnya, [] = belum diatur. Di-memo karena dipakai sebagai props tab ber-React.memo.
+  const salesWilayahIds = useMemo(() => {
+    if (isManajer) return null;
+    const ids = wilayahPengguna(currentUserRecord);
+    return userRole === "Sales" || ids.length ? ids : null;
+  }, [isManajer, userRole, currentUserRecord]);
   const isViewer = userRole === "Viewer"; // Viewer: hanya bisa melihat, tidak bisa mengubah data apa pun
   const isUserSuperAdmin = isSuperAdminEmail(user?.email);
 
@@ -1037,8 +1047,8 @@ export default function GWGSuperApp() {
               <div className="gw-header-revenue" style={{ display:"flex", alignItems:"center", gap:5, background:"rgba(255,255,255,.12)", borderRadius:T.radiusMd, padding:"6px 14px", fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, whiteSpace:"nowrap" }}
                 title={dataStillSyncing ? "Data kontrol masih disinkronkan di latar belakang — angka ini bisa masih bertambah" : undefined}>
                 <Icon.wallet size={14} strokeWidth={2} /> <span className="gw-hide-xs">Rev: </span>{revSembunyi ? "Rp ••••••" : fmtRp(
-                  (!isManajer && currentUserRecord?.wilayahId)
-                    ? analytics.perWilayah.filter(w=>w.id===currentUserRecord.wilayahId).reduce((s,w)=>s+w.rev,0)
+                  salesWilayahIds
+                    ? analytics.perWilayah.filter(w=>salesWilayahIds.includes(w.id)).reduce((s,w)=>s+w.rev,0)
                     : analytics.totalRev
                 )}
                 {dataStillSyncing && <span style={{ marginLeft:5, display:"inline-block", width:6, height:6, borderRadius:"50%", background:"#FCD34D", animation:"gw-pulse 1.2s ease-in-out infinite" }} />}
@@ -1262,7 +1272,7 @@ export default function GWGSuperApp() {
             mengingat tab mana yang aktif lintas refresh, yang ini menjaga
             state DI DALAM tiap tab tetap utuh saat pindah-pindah tab. */}
         <div style={{ display: activeTab==="dashboard" ? "block" : "none" }}>
-          <Dashboard db={db} analytics={analytics} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} />
+          <Dashboard db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} />
         </div>
         {/* ✅ CODE-SPLITTING: 1 Suspense boundary membungkus semua tab yang
             di-lazy-load. Tab yang gagal lolos canAccessTab() tidak pernah
@@ -1280,7 +1290,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("toko",     { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="toko" ? "block" : "none" }}>
-              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} bolehPindahRuteToko={!!currentUserRecord?.bolehPindahRuteToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} createdBy={user?.email || null} />
+              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds || TANPA_WILAYAH} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} bolehPindahRuteToko={!!currentUserRecord?.bolehPindahRuteToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} createdBy={user?.email || null} />
             </div>
           )}
           {canAccessTab("produk",   { isAdmin, isManajer }) && (
@@ -1290,14 +1300,14 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("kontrol",  { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="kontrol" ? "block" : "none" }}>
-              <TabKontrol   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""}
+              <TabKontrol   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds}
                 isManajer={isManajer} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} dataStillSyncing={dataStillSyncing}
                 postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} />
             </div>
           )}
           {canAccessTab("rekap",    { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="rekap" ? "block" : "none" }}>
-              <TabRekap     db={db} analytics={analytics} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""}
+              <TabRekap     db={db} analytics={analytics} salesWilayahIds={salesWilayahIds}
                 addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} isManajer={isManajer} dataStillSyncing={dataStillSyncing}
                 archivedKontrolYears={archivedKontrolYears} />
             </div>
