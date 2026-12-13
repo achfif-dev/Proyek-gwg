@@ -34,10 +34,13 @@ const WA_GAYA_STATUS = {
   manual:  { waGaya: "tebalmiring", waKet: "Isi Manual" },
 };
 
-function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko }) {
+function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko }) {
   const isSalesRestricted = !!salesWilayahId; // true jika Sales dengan wilayah spesifik
   // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (sama dengan Master Toko).
   const bisaUbahFotoToko = !isSalesRestricted || !!bolehFotoToko;
+  // Tambah toko cepat: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehTambahToko),
+  // dan hanya ke rute di wilayah tugasnya dengan status Aktif/Baru (rules v23).
+  const bisaTambahToko = !isSalesRestricted || !!bolehTambahToko;
   const [fotoTokoBaru, setFotoTokoBaru] = useState(null); // File mentah, terpisah dari tambahTokoForm
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({ tokoId:"", tanggal:"", catatanStatus:"", catatan:"" });
@@ -1588,8 +1591,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const { nama, ruteId, status, catatan, produkIds } = tambahTokoForm;
     if (!nama || !ruteId) return alert("Nama & Rute wajib diisi");
     const ruteObj = (db.rute||[]).find(r=>r.id===ruteId);
-    if (isSalesRestricted && ruteObj?.wilayahId !== salesWilayahId) {
-      return alert("Sebagai Sales, kamu hanya boleh menambahkan toko di wilayahmu sendiri.");
+    if (isSalesRestricted) {
+      if (!bolehTambahToko) return alert("Kamu tidak punya izin menambah toko. Hubungi Admin.");
+      if (!ruteObj || ruteObj.wilayahId !== salesWilayahId) {
+        return alert("Sebagai Sales, kamu hanya boleh menambahkan toko di wilayahmu sendiri.");
+      }
+      if (status !== "Aktif" && status !== "Baru") return alert("Status awal toko harus Aktif atau Baru.");
     }
     const isDup = (db.toko||[]).some(t =>
       t.nama.toLowerCase().trim() === nama.toLowerCase().trim() && t.ruteId === ruteId
@@ -1615,7 +1622,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // Kontrol/Penyesuaian Stok, supaya representasi produkIds ↔ produk_<id>
     // selalu konsisten di satu tempat, tidak diduplikasi manual di sini.
     const payload = { id:newId, nama, ruteId, status, catatan, kode:prefix+counter, tanggalMasuk,
-      produkIds: produkIds||[], ...buildProdukFlagUpdates(produkIds||[]) };
+      produkIds: produkIds||[], ...buildProdukFlagUpdates(produkIds||[]),
+      ...(createdBy ? { dibuatOleh: createdBy } : {}) };
     produkAktif.forEach(p => {
       payload[`stok_${p.id}`] = (produkIds||[]).includes(p.id) ? Number(tambahTokoForm[`stok_${p.id}`]||0) : 0;
     });
@@ -2990,12 +2998,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             onClick={()=>setViewMode(v=>v==="table"?"monthly":"table")}>
             {viewMode==="table"?<><Icon.map size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/>View per Rute</>:<><Icon.kontrol size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/>View Tabel</>}
           </Btn>
-          <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>{
+          {bisaTambahToko && <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>{
             // Pre-fill rute dari filter aktif jika ada
             setTambahTokoForm({ nama:"", ruteId:filter.ruteId||"", status:"Aktif", catatan:"", produkIds:[] });
             setFotoTokoBaru(null);
             setTambahTokoModal(true);
-          }} icon={Icon.toko}>Tambah Toko</Btn>
+          }} icon={Icon.toko}>Tambah Toko</Btn>}
           <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>openPenyesuaian("")} icon={Icon.wrench}>Penyesuaian Stok</Btn>
           <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={openLuarRute} icon={Icon.rute}>Penjualan Luar Rute</Btn>
         </div>
@@ -3034,7 +3042,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               placeholder="Cari rute / wilayah..." />
             <Input label="Status Awal" value={tambahTokoForm.status}
               onChange={v=>ttf("status",v)}
-              options={[{value:"Aktif",label:"Aktif"},{value:"Baru",label:"Baru (trial)"},{value:"Non-Aktif",label:"Non-Aktif"}]} />
+              options={isSalesRestricted
+                ? [{value:"Aktif",label:"Aktif"},{value:"Baru",label:"Baru (trial)"}]
+                : [{value:"Aktif",label:"Aktif"},{value:"Baru",label:"Baru (trial)"},{value:"Non-Aktif",label:"Non-Aktif"}]} />
             <div style={{ marginBottom:14 }}>
               <div style={{ fontSize:12, fontWeight:600, color:T.gray600, marginBottom:8 }}>
                 Produk yang Dititipkan (opsional — bisa diisi belakangan lewat Penyesuaian Stok):

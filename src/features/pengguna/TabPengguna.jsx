@@ -12,7 +12,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
   // "Aktif" (sedang dipakai) atau "Diam" (terhubung tapi tidak sedang dipakai) per baris.
   const presenceByEmail = new Map((activeUsers||[]).filter(a => a.email).map(a => [a.email.toLowerCase(), a]));
   const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false });
+  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false });
   const f = (k,v) => setForm(p=>({...p,[k]:v}));
   const ROLE_C = { Admin:T.red, Manajer:T.purple, Sales:T.green, Viewer:T.gray600 };
 
@@ -42,7 +42,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
 
   const jumlahAdmin = (db.pengguna||[]).filter(p => p.role === "Admin").length;
 
-  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false }); setModal("add"); }
+  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false }); setModal("add"); }
   function openEdit(row) {
     // SUPER ADMIN: baris ini terkunci total dari UI — tidak ada Admin lain
     // (atau siapapun) yang bisa mengubah role/email-nya lewat tab Pengguna.
@@ -89,7 +89,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     // manual TIDAK PERNAH ditemukan rules dan ditolak untuk semua akses.
     const idBenar = "U_" + encodeEmailKey(emailBaru);
     // Izin foto toko hanya bermakna untuk Sales; role lain selalu false (dan rules hanya mengizinkan Admin menyetel true).
-    const dataBaris = { ...form, email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko };
+    const dataBaris = { ...form, email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko };
     if (modal === "add") {
       addRecord("pengguna", { ...dataBaris, id: idBenar });
     } else if (form.id === idBenar) {
@@ -97,7 +97,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     } else {
       // Email diubah, atau baris lama ber-ID acak → pindahkan ke ID yang benar.
       if (!pindahIdPengguna) return alert("Fitur pemindahan ID belum tersedia.");
-      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId ?? "", bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko });
+      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId ?? "", bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko });
       if (!hasil.ok) return alert("Gagal menyimpan: " + hasil.message);
     }
     setModal(null);
@@ -120,7 +120,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     let berhasil = 0; const gagal = [];
     for (const row of perluDiperbaiki) {
       const emailNorm = row.email.trim().toLowerCase();
-      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}) });
+      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}) });
       if (hasil.ok) berhasil++; else gagal.push(`${row.email}: ${hasil.message}`);
     }
     setMemperbaiki(false);
@@ -266,6 +266,13 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
               <input type="checkbox" checked={!!form.bolehPindahRuteToko} onChange={e=>f("bolehPindahRuteToko", e.target.checked)} style={{ marginTop:3 }} />
               <span><b>Boleh memindah toko ke rute lain</b> di Master Toko
                 <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Hanya toko di wilayahnya, dan hanya ke rute di wilayahnya sendiri. Status, produk, dan stok tidak ikut terbuka.</span></span>
+            </label>
+          )}
+          {form.role === "Sales" && (
+            <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, margin:"4px 0 12px", cursor:"pointer" }}>
+              <input type="checkbox" checked={!!form.bolehTambahToko} onChange={e=>f("bolehTambahToko", e.target.checked)} style={{ marginTop:3 }} />
+              <span><b>Boleh menambah toko baru</b> di tab Toko dan Kontrol
+                <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Hanya ke rute di wilayah tugasnya sendiri, dengan status Aktif/Baru. Mengubah/menghapus toko yang sudah ada tetap lewat izin lain atau Admin.</span></span>
             </label>
           )}
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>

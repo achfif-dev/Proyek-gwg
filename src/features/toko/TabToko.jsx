@@ -12,13 +12,16 @@ import { fotoAktif, tambahFotoTokoAntrean } from "../../lib/fotoKunjungan";
 // ✅ CODE-SPLITTING: autoUpgradeBaruToAktif() dipindah ke src/lib/dataHelpers.js
 // supaya App.jsx bisa memanggilnya tanpa memuat komponen TabToko yang berat.
 
-function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko, bolehPindahRuteToko }) {
+function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko, bolehPindahRuteToko, bolehTambahToko, createdBy }) {
   // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehFotoToko).
   const bisaUbahFoto = !isSalesRestricted || !!bolehFotoToko;
   // Ubah data toko oleh Sales: hanya jika Admin memberi izin (pengguna.bolehUbahNamaToko / bolehPindahRuteToko).
   // Modal kecil ini HANYA menulis field yang diizinkan (nama dan/atau ruteId) — rules v21/v22 tidak membuka
   // field lain untuk Sales, dan rute tujuan wajib di wilayah kerjanya. Admin/Manajer tetap lewat Edit Toko.
   const bisaEditSales = !!bolehUbahNamaToko || !!bolehPindahRuteToko;
+  // Tambah toko baru: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehTambahToko),
+  // dan HANYA ke rute di wilayah tugasnya (rules v23 menolak selain itu). Sales tidak bisa membuat toko Non-Aktif.
+  const bisaTambahToko = !isSalesRestricted || !!bolehTambahToko;
   const [salesModal, setSalesModal] = useState(null); // { id, nama, ruteId, namaBaru, ruteBaru }
   function openUbahSales(row) { setSalesModal({ id: row.id, nama: row.nama, ruteId: row.ruteId, namaBaru: row.nama, ruteBaru: row.ruteId }); }
   const ruteOptsSales = useMemo(() => [...(db.rute||[])]
@@ -209,8 +212,9 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   , [produkAktif]);
 
   function openAdd() {
+    if (isSalesRestricted && !bisaTambahToko) return; // jaga-jaga: tombol memang tidak tampil tanpa izin
     setForm({ nama:"", ruteId:"", status:"Aktif", produkIds:[], catatan:"" });
-    setFormWilayahId("");
+    setFormWilayahId(isSalesRestricted ? salesWilayahId : "");
     setFotoTokoBaru(null);
     setModal("add");
   }
@@ -225,6 +229,14 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   }
   function submit() {
     if (!form.nama || !form.ruteId) return alert("Nama & Rute wajib diisi");
+    if (isSalesRestricted) {
+      // Sales: hanya boleh MENAMBAH (bukan edit penuh) dan hanya ke rute di wilayah tugasnya.
+      // Server (rules v23) menolak selain itu; cek ini supaya pesannya jelas, bukan "tidak ada izin".
+      if (modal !== "add" || !bolehTambahToko) return alert("Kamu tidak punya izin menambah toko. Hubungi Admin.");
+      const ruteSales = (db.rute||[]).find(r=>r.id===form.ruteId);
+      if (!ruteSales || ruteSales.wilayahId !== salesWilayahId) return alert("Sebagai Sales, kamu hanya boleh menambahkan toko di rute wilayahmu sendiri.");
+      if (form.status !== "Aktif" && form.status !== "Baru") return alert("Status awal toko harus Aktif atau Baru.");
+    }
     // Validasi duplikat toko: nama toko yang sama (tidak case-sensitive) DI
     // DALAM rute yang sama dengan data yang sudah ada tidak boleh disimpan.
     const isDup = (db.toko||[]).some(t =>
@@ -277,7 +289,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // Rekap Siklus Wilayah bisa tahu persis toko ini sudah "Aktif"/"Baru"
       // sejak tanggal berapa (bukan cuma status terkini).
       const statusHistory = appendStatusHistory([], form.status || "Aktif", tanggalMasuk || today, "Toko didaftarkan");
-      addRecord("toko", { ...form, ...produkFlags, ...stokFlags, id:newId, kode:prefix+counter, tanggalMasuk, statusHistory });
+      addRecord("toko", { ...form, ...produkFlags, ...stokFlags, id:newId, kode:prefix+counter, tanggalMasuk, statusHistory, ...(createdBy ? { dibuatOleh: createdBy } : {}) });
       // Foto toko baru → antrean foto (kompres, simpan lokal, upload saat online). Toko sudah tersimpan;
       // kalau foto gagal disiapkan, data toko tetap aman dan foto bisa ditambah lewat kolom "Foto".
       if (fotoTokoBaru && bisaUbahFoto && fotoAktif()) {
@@ -604,13 +616,13 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           {!isSalesRestricted && <ImportMenu label="Import Toko" onTemplate={()=>downloadTokoTemplate(db)} onParseRows={importTokoFromRows} />}
           <ExportMenu data={data} columns={cols} title="Data Toko" filename="toko" />
           {!isSalesRestricted && <Btn variant="secondary" onClick={scanDuplicateKode} icon={Icon.refresh} title="Alat sekali-pakai: cari & perbaiki toko yang kebagian kode tampilan yang sama (bug lama, sudah diperbaiki untuk data baru)">Perbaiki Kode Duplikat</Btn>}
-          {!isSalesRestricted && <Btn onClick={openAdd} icon={Icon.add}>Tambah Toko</Btn>}
+          {bisaTambahToko && <Btn onClick={openAdd} icon={Icon.add}>Tambah Toko</Btn>}
         </div>
       </div>
       {isSalesRestricted && (
         <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
           padding:"8px 14px", fontSize:12, color:T.green, marginBottom:12 }}>
-          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Menampilkan toko di wilayah kamu saja. Kamu bisa {[bolehUbahNamaToko && "mengubah nama toko", bolehPindahRuteToko && "memindah toko ke rute lain di wilayahmu", bisaUbahFoto && "mengelola foto toko"].filter(Boolean).join(", ") || "melihat data toko"}; perubahan
+          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Menampilkan toko di wilayah kamu saja. Kamu bisa {[bolehUbahNamaToko && "mengubah nama toko", bolehPindahRuteToko && "memindah toko ke rute lain di wilayahmu", bolehTambahToko && "menambah toko baru di wilayahmu", bisaUbahFoto && "mengelola foto toko"].filter(Boolean).join(", ") || "melihat data toko"}; perubahan
           status/produk perlu Admin atau Manajer, dan koreksi stok lewat pengajuan.
         </div>
       )}
@@ -795,20 +807,25 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           {isSalesRestricted && (
             <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
               padding:"8px 12px", fontSize:12, color:T.green, marginBottom:12 }}>
-              <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Sebagai Sales, kamu cuma bisa memperbaiki <b>Nama Toko</b> dan <b>Rute</b>. Perubahan
-              lain (status, produk, stok) perlu dilakukan Admin/Manajer.
+              <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> {modal==="add"
+                ? <>Toko baru hanya bisa ditambahkan ke <b>rute di wilayah tugasmu</b>, dengan status Aktif atau Baru. Mengubah toko yang sudah ada perlu izin lain atau Admin/Manajer.</>
+                : <>Sebagai Sales, kamu cuma bisa memperbaiki <b>Nama Toko</b> dan <b>Rute</b>. Perubahan lain (status, produk, stok) perlu dilakukan Admin/Manajer.</>}
             </div>
           )}
           <Input label="Nama Toko" value={form.nama} onChange={v=>f("nama",v)} required placeholder="cth: Toko Barokah" />
-          <SearchableSelect label="Filter Wilayah (opsional)" value={formWilayahId}
-            onChange={v=>{ setFormWilayahId(v); f("ruteId",""); }}
-            options={wilayahOpts} placeholder="Pilih wilayah untuk filter rute..." />
-          <SearchableSelect label="Rute" value={form.ruteId} onChange={v=>f("ruteId",v)} options={ruteOptsFiltered} required placeholder={formWilayahId ? "Pilih rute..." : "Cari rute / wilayah..."} />
-          {modal==="add" && <FotoTokoBaruInput file={fotoTokoBaru} setFile={setFotoTokoBaru} bisaUbah={bisaUbahFoto} />}
           {!isSalesRestricted && (
+            <SearchableSelect label="Filter Wilayah (opsional)" value={formWilayahId}
+              onChange={v=>{ setFormWilayahId(v); f("ruteId",""); }}
+              options={wilayahOpts} placeholder="Pilih wilayah untuk filter rute..." />
+          )}
+          <SearchableSelect label="Rute" value={form.ruteId} onChange={v=>f("ruteId",v)} options={isSalesRestricted ? ruteOptsSales : ruteOptsFiltered} required placeholder={isSalesRestricted ? "Pilih rute di wilayahmu..." : (formWilayahId ? "Pilih rute..." : "Cari rute / wilayah...")} />
+          {modal==="add" && <FotoTokoBaruInput file={fotoTokoBaru} setFile={setFotoTokoBaru} bisaUbah={bisaUbahFoto} />}
+          {(!isSalesRestricted || modal==="add") && (
             <>
               <Input label="Status" value={form.status} onChange={v=>f("status",v)}
-                options={[{value:"Aktif",label:"Aktif"},{value:"Non-Aktif",label:"Non-Aktif"},{value:"Baru",label:"Baru (trial)"}]} />
+                options={isSalesRestricted
+                  ? [{value:"Aktif",label:"Aktif"},{value:"Baru",label:"Baru (trial)"}]
+                  : [{value:"Aktif",label:"Aktif"},{value:"Non-Aktif",label:"Non-Aktif"},{value:"Baru",label:"Baru (trial)"}]} />
               {form.status === "Baru" && (
                 <Input label="Tanggal Masuk (Baru)" value={form.tanggalMasuk||tglLokal()}
                   onChange={v=>f("tanggalMasuk",v)} type="date"
