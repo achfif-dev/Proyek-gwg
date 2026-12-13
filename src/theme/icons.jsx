@@ -26,7 +26,7 @@ import {
   Gift, Medal, Trophy, Award, Flame, Inbox, Eraser, Siren, Leaf, Rocket,
   DoorOpen, LayoutDashboard, Users, Palette, ShieldAlert, SkipForward, Undo2, Sparkles,
   Hourglass, Landmark, Scale, Receipt, Percent, Boxes, Calculator, ListChecks, PiggyBank,
-  FileSpreadsheet,
+  FileSpreadsheet, Camera,
 } from "lucide-react";
 
 export const Icon = {
@@ -82,6 +82,7 @@ export const Icon = {
   files: Files,
   archive: Database,
   image: Image,
+  camera: Camera,
   download: Download,
   upload: Upload,
   arrowUp: ArrowUp,
