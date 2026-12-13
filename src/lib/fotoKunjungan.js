@@ -95,13 +95,25 @@ export async function kompresFoto(file, { sisiMaks = 1280, kualitas = 0.72 } = {
   return blob;
 }
 
+// Lokasi & label di Media Library. Akun Cloudinary mode "dynamic folder" TIDAK membuat folder dari
+// garis miring di public_id (semua file menumpuk di root), jadi folder dikirim terpisah lewat
+// `asset_folder`. Public ID TIDAK diubah, sehingga foto lama tetap terbuka. `tags` bekerja di kedua mode:
+// di Media Library filter tag "foto-kontrol" (atau "kontrol-2026-12" per bulan) lalu hapus sekaligus.
+export function metaFotoKontrol(kontrolId) {
+  const bulan = bersihkan(String(kontrolId).slice(0, 7)); // YYYY-MM dari awalan id kontrol
+  return { assetFolder: `${FOLDER}/kontrol/${bulan}`, tags: `foto-kontrol,kontrol-${bulan}` };
+}
+export const metaFotoToko = () => ({ assetFolder: `${FOLDER}/master-toko`, tags: "foto-toko-master" });
+
 // ── Upload ke Cloudinary (unsigned) ─────────────────────────────────────
-export async function unggahKeCloudinary(blob, publicId) {
+export async function unggahKeCloudinary(blob, publicId, meta = null, tanpaAssetFolder = false) {
   if (!fotoAktif()) throw new Error("Cloudinary belum dikonfigurasi");
   const fd = new FormData();
   fd.append("file", blob, "foto.jpg");
   fd.append("upload_preset", UPLOAD_PRESET);
   fd.append("public_id", publicId);
+  if (meta?.tags) fd.append("tags", meta.tags);
+  if (meta?.assetFolder && !tanpaAssetFolder) fd.append("asset_folder", meta.assetFolder);
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 60000) : null;
   try {
@@ -111,6 +123,8 @@ export async function unggahKeCloudinary(blob, publicId) {
     try { const j = await res.json(); pesan = j?.error?.message || pesan; } catch { /* abaikan */ }
     // Upload sebelumnya sebenarnya sudah masuk tapi balasannya hilang → anggap sukses.
     if (/already exists/i.test(pesan)) return { ok: true };
+    // Akun/preset lama menolak `asset_folder` → ulangi sekali tanpa parameter itu (tags tetap dikirim).
+    if (meta?.assetFolder && !tanpaAssetFolder && /asset_folder/i.test(pesan)) return unggahKeCloudinary(blob, publicId, meta, true);
     // 4xx selain 408/429 = permanen (preset salah, file ditolak) — jangan diulang terus.
     const permanen = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
     return { ok: false, permanen, pesan };
@@ -196,7 +210,7 @@ export async function prosesAntreanFoto(handler) {
       const h = isToko ? handler.toko : handler.kontrol;
       if (!h.ada(it.refId)) continue; // record belum sampai/dimuat — tunggu putaran berikut
       const pid = isToko ? publicIdFotoToko(it.refId, it.token) : publicIdFoto(it.refId, it.slot, it.token);
-      const r = await unggahKeCloudinary(it.blob, pid);
+      const r = await unggahKeCloudinary(it.blob, pid, isToko ? metaFotoToko() : metaFotoKontrol(it.refId));
       if (r.ok) {
         // Item bisa saja dibatalkan (foto dihapus) selagi upload berjalan → jangan tulis token yatim.
         const masihAda = (await daftarAntreanFoto()).some(x => x.key === it.key && x.token === it.token);
