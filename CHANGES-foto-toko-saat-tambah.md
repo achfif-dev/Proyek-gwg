@@ -33,3 +33,14 @@ atau Sales dengan `bolehFotoToko`). Menghapus = `fotoToko` di data toko di-null-
 yang masih antre dibatalkan (`hapusAntreanFotoToko`). Upload yang sedang berjalan saat dihapus tidak lagi
 menulis token (dicek ulang sebelum `tulis`). Tidak perlu rules baru. File di Cloudinary tidak terhapus
 (upload unsigned tidak boleh menghapus) — hanya tidak ditampilkan lagi.
+
+# Izin Sales pindah rute toko (rules v22)
+
+Flag baru `pengguna.bolehPindahRuteToko` (diset Admin di Tab Pengguna, hanya untuk Sales).
+- firebase-rules/database_rules_v22_pindah_rute_sales.json (turunan v21 — GANTIKAN v21 saat publish):
+  Sales boleh menulis `toko/{id}/ruteId` hanya bila flag true, toko saat ini di wilayahnya, DAN rute tujuan
+  ada serta berada di wilayahnya. `ruteId` divalidasi string 1–100 karakter. Flag true hanya bisa disetel Admin.
+- TabToko: modal Sales jadi "Ubah Data Toko" — field nama muncul bila `bolehUbahNamaToko`, pilihan rute
+  (hanya rute di wilayahnya) muncul bila `bolehPindahRuteToko`; hanya field yang berubah yang dikirim.
+  Cek duplikat nama+rute tujuan dan konfirmasi sebelum memindah.
+- TabPengguna: checkbox izin; ikut terbawa saat pindah ID pengguna. Tes: tests/rules-pindah-rute-sales.test.mjs.

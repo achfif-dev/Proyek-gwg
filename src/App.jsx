@@ -1280,7 +1280,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("toko",     { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="toko" ? "block" : "none" }}>
-              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} />
+              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} bolehPindahRuteToko={!!currentUserRecord?.bolehPindahRuteToko} />
             </div>
           )}
           {canAccessTab("produk",   { isAdmin, isManajer }) && (
