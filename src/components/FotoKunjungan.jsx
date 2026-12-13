@@ -83,7 +83,7 @@ export function FotoKunjunganInput({ draft, setDraft, record, kontrolId }) {
 // Foto yang sudah dihapus manual di Cloudinary (gambar gagal dimuat) tampil sebagai kotak "dihapus",
 // bukan gambar rusak. Admin/Manajer (`bisaLepas` + `onLepas(rec, [field])`) bisa melepas token foto
 // satu per satu atau semuanya — hanya mengosongkan field di RTDB, file di Cloudinary tidak tersentuh.
-export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas }) {
+export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas, ukuran = 72 }) {
   const [antre, setAntre] = useState([]);
   const [buka, setBuka] = useState(null);
   const [rusak, setRusak] = useState({}); // { [slotKey+token]: true }
@@ -111,7 +111,7 @@ export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
         {ada.map(s => rusak[idRusak(s)] ? (
           <div key={s.key} style={{ textAlign: "center" }}>
-            <div style={{ ...kotak, width: 72, height: 72, borderStyle: "dashed", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: T.gray600, padding: 4, boxSizing: "border-box", lineHeight: 1.2 }}>Foto sudah dihapus</div>
+            <div style={{ ...kotak, width: ukuran, height: ukuran, borderStyle: "dashed", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: T.gray600, padding: 4, boxSizing: "border-box", lineHeight: 1.2 }}>Foto sudah dihapus</div>
             <div style={{ fontSize: 10.5, color: T.gray600 }}>{s.label.replace("Foto ", "")}</div>
             {bisaLepas && onLepas && <button type="button" onClick={() => onLepas(rec, [fieldFoto(s.key)])}
               style={{ fontSize: 10.5, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 0 }}>Bersihkan</button>}
@@ -121,7 +121,7 @@ export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas }) {
             style={{ padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "center" }}>
             <img src={urlThumb(rec.id, s.key, rec[fieldFoto(s.key)])} alt={s.label} loading="lazy"
               onError={() => setRusak(p => ({ ...p, [idRusak(s)]: true }))}
-              style={{ ...kotak, width: 72, height: 72 }} />
+              style={{ ...kotak, width: ukuran, height: ukuran }} />
             <div style={{ fontSize: 10.5, color: T.gray600 }}>{s.label.replace("Foto ", "")}</div>
           </button>
         ))}
