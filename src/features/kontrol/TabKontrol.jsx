@@ -2153,6 +2153,11 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         </div>
       );
     }},
+    // Foto kunjungan (thumbnail kecil, ketuk untuk layar penuh). Kosong bila kontrol tak punya foto.
+    ...(fotoAktif() ? [{ key:"foto", label:"Foto", render:(_,row)=>
+      SLOT_KEYS.some(sl=>row[fieldFoto(sl)])
+        ? <FotoKunjunganGaleri rec={row} ukuran={48} bisaLepas={!isSalesRestricted} onLepas={lepasFotoKontrol} />
+        : <span style={{ color:T.gray400 }}>-</span> }] : []),
     { key:"wilayahNama",  label:"Wilayah",    render:v=><Badge color={T.green}>{v}</Badge> },
     { key:"ruteNama",     label:"Rute",       render:v=><Badge color={T.teal}>{v}</Badge> },
     { key:"tanggal",      label:"Tanggal" },
