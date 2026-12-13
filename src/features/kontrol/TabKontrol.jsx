@@ -20,7 +20,7 @@ import { hariIniLokal } from "../../lib/analitikToko";
 import { urutkanKontrol, bangunIndeksKontrol, saringKontrol, indeksKontrolPerToko, hitungTokoPerRute, ringkasanPerTanggal, hitungRingkasanProduk } from "../../lib/kontrolFilter";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
 import { FotoKunjunganInput, FotoKunjunganGaleri, FotoTokoBaruInput } from "../../components/FotoKunjungan";
-import { tambahFotoAntrean, tambahFotoTokoAntrean, fotoAktif, SLOT_KEYS } from "../../lib/fotoKunjungan";
+import { tambahFotoAntrean, tambahFotoTokoAntrean, fotoAktif, SLOT_KEYS, fieldFoto } from "../../lib/fotoKunjungan";
 
 // Array kosong BERSAMA (stabil antar render) supaya useMemo yang bergantung padanya tidak
 // dianggap berubah tiap render.
@@ -60,6 +60,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // Foto kunjungan (File mentah) sengaja state TERPISAH: `submit()` mem-spread `{...form}` ke record RTDB,
   // jadi File tidak boleh ikut tersimpan di `form`.
   const [fotoDraft, setFotoDraft] = useState({});
+  const [bersihFotoModal, setBersihFotoModal] = useState(false); // Admin/Manajer: lepas token foto kontrol per bulan
+  const [bersihFotoBulan, setBersihFotoBulan] = useState("");
   // Jika Sales dengan wilayah terkunci, filter modal otomatis menggunakan wilayah Sales
   const [modalFilter, setModalFilter] = useState({ wilayahId: wilayahDefault, ruteId:"" });
   // Filter tambahan di dropdown Toko modal Kontrol: kalau aktif, cuma
@@ -403,6 +405,44 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   }
   function kembalikanTagihanLama(rec) {
     terapkanDeltaPiutang(hitungDeltaTagihanLama(ctxTagihan(), rec, { hapus: true }).delta);
+  }
+
+  // ── Lepas token foto kontrol (Admin/Manajer) ──
+  // Hanya mengosongkan field foto_* di RTDB (per-field, tidak menimpa field lain). File di Cloudinary
+  // tidak tersentuh — hapus manual di Cloudinary bila ingin membebaskan storage. Bulan yang sudah
+  // Tutup Buku dilewati karena rules menolak tulisan ke periode terkunci.
+  function lepasFotoKontrol(rec, fields) {
+    if (isSalesRestricted) return;
+    if (isPeriodeTerkunci(db.tutupBuku || [], rec.tanggal)) {
+      alert("Periode kontrol ini sudah Tutup Buku, foto tidak bisa dilepas. Buka kunci periode dulu.");
+      return;
+    }
+    const upd = {};
+    fields.forEach(f => { if (rec[f]) upd[f] = null; });
+    if (Object.keys(upd).length) updateRecord("kontrol", rec.id, upd);
+  }
+  const ringkasanFotoPerBulan = useMemo(() => {
+    const m = {};
+    (db.kontrol || []).forEach(k => {
+      const n = SLOT_KEYS.filter(sl => k[fieldFoto(sl)]).length;
+      if (!n || !k.tanggal) return;
+      const b = String(k.tanggal).slice(0, 7);
+      (m[b] = m[b] || { kontrol: 0, foto: 0, terkunci: isPeriodeTerkunci(db.tutupBuku || [], k.tanggal) });
+      m[b].kontrol += 1; m[b].foto += n;
+    });
+    return Object.entries(m).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [db.kontrol, db.tutupBuku]);
+  function lepasFotoBulan() {
+    const info = ringkasanFotoPerBulan.find(([b]) => b === bersihFotoBulan)?.[1];
+    if (!info) return;
+    if (info.terkunci) return alert("Bulan ini sudah Tutup Buku, foto tidak bisa dilepas.");
+    if (!window.confirm(`Lepas ${info.foto} foto dari ${info.kontrol} kontrol bulan ${bersihFotoBulan}?\n\nHanya menghapus tampilannya di aplikasi. File di Cloudinary tidak ikut terhapus.`)) return;
+    (db.kontrol || []).filter(k => String(k.tanggal || "").startsWith(bersihFotoBulan)).forEach(k => {
+      const upd = {};
+      SLOT_KEYS.forEach(sl => { if (k[fieldFoto(sl)]) upd[fieldFoto(sl)] = null; });
+      if (Object.keys(upd).length) updateRecord("kontrol", k.id, upd);
+    });
+    setBersihFotoBulan(""); setBersihFotoModal(false);
   }
 
   function setujuiKontrolPengajuan(id) {
@@ -2378,7 +2418,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           Catatan sales: {k.catatan}
                         </div>
                       )}
-                      <FotoKunjunganGaleri rec={k} />
+                      <FotoKunjunganGaleri rec={k} bisaLepas={!isSalesRestricted} onLepas={lepasFotoKontrol} />
                     </div>
                   );
                 })}
@@ -3004,6 +3044,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           }} icon={Icon.toko}>Tambah Toko</Btn>}
           <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>openPenyesuaian("")} icon={Icon.wrench}>Penyesuaian Stok</Btn>
           <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={openLuarRute} icon={Icon.rute}>Penjualan Luar Rute</Btn>
+          {!isSalesRestricted && fotoAktif() && ringkasanFotoPerBulan.length > 0 && (
+            <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>setBersihFotoModal(true)} icon={Icon.delete}>Bersihkan Foto Kontrol</Btn>
+          )}
         </div>
 
         {/* ✅ "Tambah Kontrol" tetap jadi tombol utama (hijau, aksi paling
@@ -3011,6 +3054,32 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             lebar layar, senada dengan gaya tombol utama di tab lain. */}
         <Btn onClick={openAdd} icon={Icon.add} style={{ width:"100%", justifyContent:"center", padding:"12px 20px", fontSize:14 }}>Tambah Kontrol</Btn>
       </div>
+
+      {/* Modal Bersihkan Foto Kontrol (Admin/Manajer) */}
+      {bersihFotoModal && !isSalesRestricted && (
+        <Modal title="Bersihkan Foto Kontrol" onClose={()=>{ setBersihFotoModal(false); setBersihFotoBulan(""); }} width={460}>
+          <div style={{ fontSize:12.5, color:T.gray600, lineHeight:1.5, marginBottom:12 }}>
+            Melepas foto dari kontrol satu bulan penuh. Ini <b>hanya menghapus tampilan di aplikasi</b> (token foto di database).
+            File di Cloudinary tidak ikut terhapus — untuk membebaskan storage, hapus juga di Cloudinary
+            (Media Library → cari <b>YYYY-MM</b>, mis. 2026-11 → pilih semua → Delete).
+            Foto yang sudah dihapus di Cloudinary tetap aman: aplikasi menampilkannya sebagai "Foto sudah dihapus".
+          </div>
+          <div style={{ display:"flex", flexDirection:"column", gap:6, maxHeight:280, overflowY:"auto" }}>
+            {ringkasanFotoPerBulan.map(([b, i]) => (
+              <label key={b} style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 10px", borderRadius:8, cursor:i.terkunci?"not-allowed":"pointer",
+                border:`1px solid ${bersihFotoBulan===b ? T.green : T.gray200}`, background: i.terkunci ? T.gray50 : "#fff", opacity: i.terkunci ? 0.6 : 1 }}>
+                <input type="radio" name="bersihFotoBulan" disabled={i.terkunci} checked={bersihFotoBulan===b} onChange={()=>setBersihFotoBulan(b)} />
+                <span style={{ fontWeight:700 }}>{b}</span>
+                <span style={{ fontSize:12, color:T.gray600 }}>{i.foto} foto · {i.kontrol} kontrol{i.terkunci ? " · Tutup Buku" : ""}</span>
+              </label>
+            ))}
+          </div>
+          <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:14 }}>
+            <Btn variant="secondary" onClick={()=>{ setBersihFotoModal(false); setBersihFotoBulan(""); }}>Batal</Btn>
+            <Btn variant="danger" disabled={!bersihFotoBulan} onClick={lepasFotoBulan}>Lepas Foto Bulan Ini</Btn>
+          </div>
+        </Modal>
+      )}
 
       {/* Modal Tambah Toko Cepat */}
       {tambahTokoModal && (() => {
@@ -3550,8 +3619,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                               const cs = e.catatanStatus ? (CATATAN_STATUS[e.catatanStatus]||CATATAN_STATUS.manual) : null;
                               const pendingKontrol = e.status === "menunggu";
                               const ditolakKontrol = e.status === "ditolak";
+                              const adaFotoRiwayat = fotoAktif() && SLOT_KEYS.some(sl => e[fieldFoto(sl)]);
                               return (
-                                <tr key={e.id} style={{ background: pendingKontrol ? "#FFFBEB" : (cs?cs.bg:T.white), borderTop:`1px solid ${T.gray100}` }}>
+                                <React.Fragment key={e.id}>
+                                <tr style={{ background: pendingKontrol ? "#FFFBEB" : (cs?cs.bg:T.white), borderTop:`1px solid ${T.gray100}` }}>
                                   <td style={{ padding:"6px 10px", fontWeight:600 }}>{e.tanggal}</td>
                                   {produkAktif.map(p=>(
                                     <td key={p.id} style={{ padding:"6px 10px", textAlign:"center" }}>
@@ -3596,6 +3667,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                                     </div>
                                   </td>
                                 </tr>
+                                {adaFotoRiwayat && (
+                                  <tr style={{ background: pendingKontrol ? "#FFFBEB" : (cs?cs.bg:T.white) }}>
+                                    <td colSpan={produkAktif.length + 5} style={{ padding:"0 10px 8px" }}>
+                                      <FotoKunjunganGaleri rec={e} bisaLepas={!isSalesRestricted} onLepas={lepasFotoKontrol} />
+                                    </td>
+                                  </tr>
+                                )}
+                                </React.Fragment>
                               );
                             })}
                           </tbody>
