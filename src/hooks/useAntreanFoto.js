@@ -1,0 +1,31 @@
+import { useEffect, useRef } from "react";
+import { fotoAktif, prosesAntreanFoto, langgananAntreanFoto } from "../lib/fotoKunjungan";
+
+// Menjalankan antrean upload foto kunjungan di LEVEL APP (bukan di dalam TabKontrol),
+// supaya foto tetap terkirim walau Sales sudah pindah tab / menutup modal.
+// Pemicu: mount, event "online", item baru masuk antrean, dan jaring pengaman tiap 30 dtk.
+export function useAntreanFoto({ db, updateRecord, aktif }) {
+  const dbRef = useRef(db);
+  dbRef.current = db;
+  const updRef = useRef(updateRecord);
+  updRef.current = updateRecord;
+
+  useEffect(() => {
+    if (!aktif || !fotoAktif()) return undefined;
+    const jalan = () => prosesAntreanFoto({
+      kontrol: {
+        ada: (id) => (dbRef.current.kontrol || []).some(k => k.id === id),
+        tulis: (id, field, token) => updRef.current("kontrol", id, { [field]: token }),
+      },
+      toko: {
+        ada: (id) => (dbRef.current.toko || []).some(t => t.id === id),
+        tulis: (id, field, token) => updRef.current("toko", id, { [field]: token }),
+      },
+    }).catch(() => { /* gagal = tetap di antrean, dicoba lagi */ });
+    jalan();
+    const t = setInterval(jalan, 30000);
+    window.addEventListener("online", jalan);
+    const lepas = langgananAntreanFoto(jalan);
+    return () => { clearInterval(t); window.removeEventListener("online", jalan); lepas(); };
+  }, [aktif]);
+}

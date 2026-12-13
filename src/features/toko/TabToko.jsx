@@ -6,11 +6,16 @@ import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
+import { FotoTokoModal } from "../../components/FotoKunjungan";
+import { fotoAktif } from "../../lib/fotoKunjungan";
 
 // ✅ CODE-SPLITTING: autoUpgradeBaruToAktif() dipindah ke src/lib/dataHelpers.js
 // supaya App.jsx bisa memanggilnya tanpa memuat komponen TabToko yang berat.
 
-function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted }) {
+function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted, bolehFotoToko }) {
+  // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehFotoToko).
+  const bisaUbahFoto = !isSalesRestricted || !!bolehFotoToko;
+  const [fotoModalId, setFotoModalId] = useState(null);
   const [modal, setModal] = useState(null);
   const [stokModal, setStokModal] = useState(null);
   const [form, setForm] = useState({ nama:"", ruteId:"", status:"Aktif", produkIds:[], catatan:"" });
@@ -533,6 +538,12 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     { key:"tanggalMasuk", label:"Tgl Masuk", render:(v,row)=> row.status==="Baru" && v
       ? <span style={{ fontSize:11, color:T.blue }}>{v}</span>
       : <span style={{ color:T.gray400 }}>—</span> },
+    ...(fotoAktif() ? [{ key:"fotoToko", label:"Foto", render:(v,row)=>(
+      <button type="button" onClick={()=>setFotoModalId(row.id)}
+        style={{ border:"none", background:"none", cursor:"pointer", padding:0, fontSize:12, color: v ? T.green : T.gray400 }}
+        title={v ? "Lihat / ganti foto toko" : (bisaUbahFoto ? "Tambah foto toko" : "Belum ada foto")}>
+        {v ? "📷 Ada" : (bisaUbahFoto ? "＋ Foto" : "—")}
+      </button>) }] : []),
     ...produkAktif.map(p=>({ key:`produk_${p.id}`, label:p.nama, render:v=><span>{v?<Icon.checkCircle size={14} strokeWidth={2} color={T.green}/>:"—"}</span> })),
   ];
 
@@ -885,6 +896,10 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
             <Btn onClick={submitPindahRuteMassal}>Pindahkan {selectedIds.length} Toko</Btn>
           </div>
         </Modal>
+      )}
+      {fotoModalId && (
+        <FotoTokoModal toko={(db.toko||[]).find(t=>t.id===fotoModalId) || { id:fotoModalId, nama:"" }}
+          bisaUbah={bisaUbahFoto} onClose={()=>setFotoModalId(null)} />
       )}
     </div>
   );

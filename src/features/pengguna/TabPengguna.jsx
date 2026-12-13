@@ -12,7 +12,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
   // "Aktif" (sedang dipakai) atau "Diam" (terhubung tapi tidak sedang dipakai) per baris.
   const presenceByEmail = new Map((activeUsers||[]).filter(a => a.email).map(a => [a.email.toLowerCase(), a]));
   const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"" });
+  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false });
   const f = (k,v) => setForm(p=>({...p,[k]:v}));
   const ROLE_C = { Admin:T.red, Manajer:T.purple, Sales:T.green, Viewer:T.gray600 };
 
@@ -42,7 +42,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
 
   const jumlahAdmin = (db.pengguna||[]).filter(p => p.role === "Admin").length;
 
-  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"" }); setModal("add"); }
+  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false }); setModal("add"); }
   function openEdit(row) {
     // SUPER ADMIN: baris ini terkunci total dari UI — tidak ada Admin lain
     // (atau siapapun) yang bisa mengubah role/email-nya lewat tab Pengguna.
@@ -88,7 +88,8 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     // sebelumnya form ini memakai ID acak sehingga pengguna yang ditambah
     // manual TIDAK PERNAH ditemukan rules dan ditolak untuk semua akses.
     const idBenar = "U_" + encodeEmailKey(emailBaru);
-    const dataBaris = { ...form, email: emailBaru };
+    // Izin foto toko hanya bermakna untuk Sales; role lain selalu false (dan rules hanya mengizinkan Admin menyetel true).
+    const dataBaris = { ...form, email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko };
     if (modal === "add") {
       addRecord("pengguna", { ...dataBaris, id: idBenar });
     } else if (form.id === idBenar) {
@@ -96,7 +97,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     } else {
       // Email diubah, atau baris lama ber-ID acak → pindahkan ke ID yang benar.
       if (!pindahIdPengguna) return alert("Fitur pemindahan ID belum tersedia.");
-      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId ?? "" });
+      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId ?? "", bolehFotoToko: !!dataBaris.bolehFotoToko });
       if (!hasil.ok) return alert("Gagal menyimpan: " + hasil.message);
     }
     setModal(null);
@@ -119,7 +120,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     let berhasil = 0; const gagal = [];
     for (const row of perluDiperbaiki) {
       const emailNorm = row.email.trim().toLowerCase();
-      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "" });
+      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}) });
       if (hasil.ok) berhasil++; else gagal.push(`${row.email}: ${hasil.message}`);
     }
     setMemperbaiki(false);
@@ -246,6 +247,13 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           <Input label="Role" value={form.role} onChange={v=>f("role",v)}
             options={["Admin","Manajer","Sales","Viewer"].map(r=>({ value:r, label:r }))} />
           <Input label="Wilayah Tugas" value={form.wilayahId} onChange={v=>f("wilayahId",v)} options={wilayahOpts} />
+          {form.role === "Sales" && (
+            <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, margin:"4px 0 12px", cursor:"pointer" }}>
+              <input type="checkbox" checked={!!form.bolehFotoToko} onChange={e=>f("bolehFotoToko", e.target.checked)} style={{ marginTop:3 }} />
+              <span><b>Boleh menambah/mengganti foto toko</b> di Master Toko
+                <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Hanya foto toko di wilayahnya sendiri. Tidak membuka akses ubah data toko lainnya.</span></span>
+            </label>
+          )}
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>
             <Btn variant="secondary" onClick={()=>setModal(null)}>Batal</Btn>
             <Btn onClick={submit}>{modal==="add"?"Simpan":"Update"}</Btn>

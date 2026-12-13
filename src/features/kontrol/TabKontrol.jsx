@@ -18,6 +18,8 @@ import { usePersistedState } from "../../hooks/usePersistedState";
 import { hariIniLokal } from "../../lib/analitikToko";
 import { urutkanKontrol, bangunIndeksKontrol, saringKontrol, indeksKontrolPerToko, hitungTokoPerRute, ringkasanPerTanggal, hitungRingkasanProduk } from "../../lib/kontrolFilter";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
+import { FotoKunjunganInput, FotoKunjunganGaleri } from "../../components/FotoKunjungan";
+import { tambahFotoAntrean, SLOT_KEYS } from "../../lib/fotoKunjungan";
 
 // Array kosong BERSAMA (stabil antar render) supaya useMemo yang bergantung padanya tidak
 // dianggap berubah tiap render.
@@ -36,6 +38,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   const isSalesRestricted = !!salesWilayahId; // true jika Sales dengan wilayah spesifik
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({ tokoId:"", tanggal:"", catatanStatus:"", catatan:"" });
+  // Foto kunjungan (File mentah) sengaja state TERPISAH: `submit()` mem-spread `{...form}` ke record RTDB,
+  // jadi File tidak boleh ikut tersimpan di `form`.
+  const [fotoDraft, setFotoDraft] = useState({});
   // Jika Sales dengan wilayah terkunci, filter modal otomatis menggunakan wilayah Sales
   const [modalFilter, setModalFilter] = useState({ wilayahId: salesWilayahId||"", ruteId:"" });
   // Filter tambahan di dropdown Toko modal Kontrol: kalau aktif, cuma
@@ -1316,6 +1321,19 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     setInfoStatusOtomatis(`Status kunjungan otomatis diubah dari "${lama}" menjadi "Terjual" karena ada produk yang terjual.`);
   }, [modal, adaTerjual, form.catatanStatus]);
 
+  // Foto draft → kompres → antrean lokal (IndexedDB). Upload ke Cloudinary & penulisan token ke
+  // record dikerjakan useAntreanFoto di level App (tahan offline / pindah tab).
+  async function antrekanFoto(kontrolId) {
+    const slots = SLOT_KEYS.filter(k => fotoDraft[k]);
+    if (!slots.length) return;
+    const gagal = [];
+    for (const slot of slots) {
+      try { await tambahFotoAntrean({ kontrolId, slot, file: fotoDraft[slot] }); }
+      catch (e) { gagal.push(`${slot}: ${e?.message || "gagal"}`); }
+    }
+    if (gagal.length) alert(`Kontrol tersimpan, tetapi sebagian foto gagal disiapkan (${gagal.join("; ")}). Buka Edit kontrol untuk mengambil ulang.`);
+  }
+
   function openAdd() {
     const today = tglLokal();
     const initial = { tokoId:"", tanggal:today, catatanStatus:"", catatan:"",
@@ -1337,6 +1355,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       initial[`ditarik_${p.id}`] = false;
     });
     setForm(initial);
+    setFotoDraft({});
     // ✅ FIX: untuk Sales, wilayah modal SELALU dipaksa ke wilayahnya sendiri
     // (jangan ikut apa adanya filter.wilayahId, jaga-jaga kalau kosong/berubah).
     setModalFilter({ wilayahId: isSalesRestricted ? salesWilayahId : (filter.wilayahId||""), ruteId: filter.ruteId||"" });
@@ -1369,6 +1388,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       if (initial[`ditarik_${p.id}`] === undefined) initial[`ditarik_${p.id}`] = false;
     });
     setForm(initial);
+    setFotoDraft({});
     setModalFilter({ wilayahId: row.wilayahId||"", ruteId: row.ruteId||"" });
     setInfoStatusOtomatis("");
     setModal("edit");
@@ -1508,6 +1528,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       // harus mengajukan permintaan hapus yang ditinjau Admin/Manajer (entri lama).
       const newEntry = { ...payload, ...approvalFields, id:`${y}-${m}-${form.tokoId}-${uniqueSuffix}`, createdAt: Date.now(), ...(createdBy ? { createdBy } : {}) };
       addRecord("kontrol", newEntry);
+      antrekanFoto(newEntry.id);
       // Sinkron stok master Toko pakai daftar kontrol + entri baru (db.kontrol di closure belum update).
       // recalcTokoStok sendiri sudah mengabaikan entri status "menunggu"/"ditolak",
       // jadi aman dipanggil selalu — baseline stok Master Toko baru berubah
@@ -1529,6 +1550,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     } else {
       const updatedPayload = { ...payload, ...approvalFields };
       updateRecord("kontrol", form.id, updatedPayload);
+      antrekanFoto(form.id);
       // Sinkron stok master Toko: ganti entri lama dengan payload terbaru sebelum dihitung ulang
       const updatedList = (db.kontrol||[]).map(k => k.id===form.id ? { ...k, ...updatedPayload } : k);
       recalcTokoStok(form.tokoId, updatedList);
@@ -1541,6 +1563,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       }
     }
     setModal(null);
+    setFotoDraft({});
     if (sisaTagihanTakTeralokasi > 0) {
       alert(`Kontrol tersimpan. Tagihan lama ${fmtRp(sisaTagihanTakTeralokasi)} MELEBIHI total piutang toko ini yang masih berjalan, jadi bagian itu tidak mengurangi piutang mana pun (tetap dihitung sebagai uang diterima). Cek kembali nominalnya kalau tidak sesuai.`);
     }
@@ -2337,6 +2360,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           Catatan sales: {k.catatan}
                         </div>
                       )}
+                      <FotoKunjunganGaleri rec={k} />
                     </div>
                   );
                 })}
@@ -4227,6 +4251,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               </div>
             )}
           </div>
+
+          <FotoKunjunganInput draft={fotoDraft} setDraft={setFotoDraft} record={modal==="edit" ? form : null} kontrolId={modal==="edit" ? form.id : ""} />
 
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>
             <Btn variant="secondary" onClick={()=>setModal(null)}>Batal</Btn>

@@ -12,6 +12,7 @@ import { SUPER_ADMIN_EMAIL, isSuperAdminEmail, SUPER_ADMIN_CANONICAL_ID } from "
 import { TABS, canAccessTab, getInitialActiveTab, ACTIVE_TAB_SESSION_KEY, SALES_ALLOWED_TABS } from "./config/tabs";
 import { useAuth } from "./hooks/useAuth";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
+import { useAntreanFoto } from "./hooks/useAntreanFoto";
 import { useFirebaseConnected } from "./hooks/useFirebaseConnected";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { useAppResumeReload } from "./hooks/useAppResumeReload";
@@ -862,6 +863,8 @@ export default function GWGSuperApp() {
   // sia-sia. isViewer sengaja jadi dependency karena guard-nya bergantung itu.
   const addRecord    = useCallback((...args) => { if (isViewer) return tolakViewer(); return rawAddRecord(...args); }, [isViewer, tolakViewer, rawAddRecord]);
   const updateRecord = useCallback((...args) => { if (isViewer) return tolakViewer(); return rawUpdateRecord(...args); }, [isViewer, tolakViewer, rawUpdateRecord]);
+  // Upload foto kunjungan (Cloudinary) berjalan di level app — lihat src/lib/fotoKunjungan.js
+  useAntreanFoto({ db, updateRecord: rawUpdateRecord, aktif: !!user && cloudLoaded && !isViewer });
   const deleteRecord = useCallback((...args) => { if (isViewer) return tolakViewer(); return rawDeleteRecord(...args); }, [isViewer, tolakViewer, rawDeleteRecord]);
   const save         = useCallback((...args) => { if (isViewer) return tolakViewer(); return rawSave(...args); }, [isViewer, tolakViewer, rawSave]);
   const resetDB       = useCallback((...args) => { if (isViewer) return tolakViewer(); return rawResetDB(...args); }, [isViewer, tolakViewer, rawResetDB]);
@@ -1277,7 +1280,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("toko",     { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="toko" ? "block" : "none" }}>
-              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} />
+              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} />
             </div>
           )}
           {canAccessTab("produk",   { isAdmin, isManajer }) && (
