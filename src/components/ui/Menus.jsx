@@ -280,7 +280,7 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
                       if (!/cancel|dismiss/i.test(String(e?.message || e))) alert("Gagal membagikan: " + (e?.message || e));
                     }
                   }}>
-                  {waBagian.terkirim.includes(i) ? "✓ " : ""}Kirim {i + 1}/{waBagian.bagian.length} — no. {b.dari}–{b.sampai}{b.byte > WA_AMAN_KIRIM ? " ⚠" : ""}
+                  {waBagian.terkirim.includes(i) ? <Icon.check size={12} strokeWidth={2.4} style={{ verticalAlign: "-2px", marginRight: 3 }} /> : null}Kirim {i + 1}/{waBagian.bagian.length} — no. {b.dari}–{b.sampai}{b.byte > WA_AMAN_KIRIM ? <Icon.warning size={12} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginLeft: 4 }} /> : null}
                 </Btn>
                 <Btn variant="secondary" onClick={async () => {
                     const ok = await salinTeks(b.teks);

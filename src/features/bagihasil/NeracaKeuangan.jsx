@@ -664,7 +664,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
             <StatCard label="Biaya Amortisasi" value={fmtRp(akuntansi.biayaAmortisasi)} icon={Icon.calculator} color={T.orange} sub={`${amortisasiPeriode.detail.filter(d=>d.bulanOverlap>0).length} aset aktif`} />
             <StatCard label="Saldo Kas Sistem (terkini)" value={fmtRp(kasLedgerTerkini.saldoAkhir)} icon={Icon.landmark} color={T.blue} sub="saldo awal + kas masuk − kas keluar" />
             <StatCard label="Laba Kotor Riil (HPP)" value={fmtRp(hppPeriode.labaKotorRiil)} icon={Icon.calculator} color={T.gold}
-              sub={hppPeriode.adaYangBelumIsi ? "⚠ ada produk belum diisi HPP" : "Pendapatan − HPP produk terjual"} />
+              sub={hppPeriode.adaYangBelumIsi ? "Perhatian: ada produk belum diisi HPP" : "Pendapatan − HPP produk terjual"} />
           </div>
           <Card style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.gray700, marginBottom: 10 }}>Rumus yang dipakai</div>
@@ -744,7 +744,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                       <span title="Auto-link dari pelunasan Hutang/Piutang — kategori & tipe terkunci saat diedit di sini"
                         style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 99,
                           color: "#2563eb", background: "#dbeafe" }}>
-                        🔗 H/P
+                        <Icon.link size={11} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />H/P
                       </span>
                     )}
                   </span>
@@ -766,7 +766,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
             <Modal title={kasForm.id ? "Edit Transaksi Kas" : "Catat Transaksi Kas"} onClose={() => setKasForm(null)} width={440}>
               {kasForm.hutangPiutangId && (
                 <div style={{ marginBottom: 12, padding: "10px 14px", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 8 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#2563eb" }}>🔗 Transaksi ini auto-link dari pelunasan Hutang/Piutang.</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#2563eb" }}><Icon.link size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Transaksi ini auto-link dari pelunasan Hutang/Piutang.</span>
                   <div style={{ fontSize: 11.5, color: T.gray600, marginTop: 3 }}>
                     Tipe & Kategori dikunci supaya jurnalnya tetap konsisten dengan akun spesifik Hutang/Piutang terkait.
                     Kalau nominal diubah di sini, saldo terbayar Hutang/Piutang-nya akan ikut disesuaikan otomatis.
@@ -1474,7 +1474,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               </div>
             ) : bulanIniSudahTertutup ? (
               <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 8, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}>✓ Periode {bulanIniKey} sudah ditutup buku</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Periode {bulanIniKey} sudah ditutup buku</span>
                 <Btn size="sm" variant="secondary" onClick={() => bukaKunciBulan(bulanIniKey)}>Buka Kunci</Btn>
               </div>
             ) : (
@@ -1564,7 +1564,7 @@ function NeracaVersiJurnal({ db }) {
     <Card style={{ marginTop: 16, border: `1.5px dashed ${T.gray300}` }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }} onClick={() => setExpanded(e => !e)}>
         <div style={{ fontSize: 13, fontWeight: 800, color: T.gray700 }}>
-          🧪 Neraca (versi Jurnal) — Perbandingan
+          <Icon.produk size={14} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Neraca (versi Jurnal) — Perbandingan
         </div>
         <Btn size="sm" onClick={(e) => { e.stopPropagation(); setExpanded(x => !x); }}>{expanded ? "Sembunyikan" : "Tampilkan"}</Btn>
       </div>
@@ -1578,7 +1578,7 @@ function NeracaVersiJurnal({ db }) {
           <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: ringkasan.balance ? T.greenLt : T.orangeLt,
             border: `1.5px solid ${ringkasan.balance ? T.green : T.orange}55`, borderRadius: 8, marginBottom: 14 }}>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: ringkasan.balance ? T.green : T.orange }}>
-              {ringkasan.balance ? "✓ Balance — Aset = Kewajiban + Ekuitas + Laba Berjalan" : "⚠️ TIDAK BALANCE — ada kesalahan jurnal"}
+              {ringkasan.balance ? <><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Balance — Aset = Kewajiban + Ekuitas + Laba Berjalan</> : <><Icon.warning size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />TIDAK BALANCE — ada kesalahan jurnal</>}
             </span>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: ringkasan.balance ? T.green : T.orange }}>
               Selisih: {fmtRp(ringkasan.selisih)}
@@ -1606,7 +1606,7 @@ function NeracaVersiJurnal({ db }) {
             </div>
           ))}
           <div style={{ fontSize: 10.5, color: T.gray400, marginTop: 4 }}>
-            ⚠️ Pendapatan & Beban di atas belum pernah "ditutup" (closing entry) ke Laba Ditahan — jadi
+            <Icon.warning size={12} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Pendapatan & Beban di atas belum pernah "ditutup" (closing entry) ke Laba Ditahan — jadi
             saldonya adalah akumulasi SEJAK AWAL PEMAKAIAN, bukan cuma periode berjalan.
           </div>
         </div>
@@ -1718,7 +1718,7 @@ function JurnalPembukaForm({ db, postJurnal, voidJurnal, createdBy }) {
         {existing ? (
           <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}>✓ Jurnal Pembuka sudah diposting ({existing.tanggal})</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Jurnal Pembuka sudah diposting ({existing.tanggal})</span>
               <Btn size="sm" variant="secondary" onClick={batalkan}>Batalkan</Btn>
             </div>
             {existing.keterangan && <div style={{ fontSize: 12, color: T.gray600, marginBottom: 8 }}>{existing.keterangan}</div>}
@@ -1762,7 +1762,7 @@ function JurnalPembukaForm({ db, postJurnal, voidJurnal, createdBy }) {
             <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: selisih === 0 ? T.greenLt : T.orangeLt,
               border: `1.5px solid ${selisih === 0 ? T.green : T.orange}55`, borderRadius: 8, marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: selisih === 0 ? T.green : T.orange }}>
-                {selisih === 0 ? "✓ Balance" : `⚠️ Belum balance — selisih ${fmtRp(selisih)}`}
+                {selisih === 0 ? <><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Balance</> : <><Icon.warning size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Belum balance — selisih {fmtRp(selisih)}</>}
               </span>
               <span style={{ fontSize: 12, color: T.gray600 }}>Aset: {fmtRp(totalDebit)} · Kewajiban+Ekuitas: {fmtRp(totalKredit)}</span>
             </div>
