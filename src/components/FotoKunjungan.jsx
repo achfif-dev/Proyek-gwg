@@ -80,9 +80,13 @@ export function FotoKunjunganInput({ draft, setDraft, record, kontrolId }) {
 }
 
 // Thumbnail di detail kontrol + lightbox. Menampilkan "menunggu dikirim" kalau masih di antrean lokal.
-export function FotoKunjunganGaleri({ rec }) {
+// Foto yang sudah dihapus manual di Cloudinary (gambar gagal dimuat) tampil sebagai kotak "dihapus",
+// bukan gambar rusak. Admin/Manajer (`bisaLepas` + `onLepas(rec, [field])`) bisa melepas token foto
+// satu per satu atau semuanya — hanya mengosongkan field di RTDB, file di Cloudinary tidak tersentuh.
+export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas }) {
   const [antre, setAntre] = useState([]);
   const [buka, setBuka] = useState(null);
+  const [rusak, setRusak] = useState({}); // { [slotKey+token]: true }
   useEffect(() => {
     let hidup = true;
     const muat = () => daftarAntreanFoto().then(a => { if (hidup) setAntre(a.filter(x => x.jenis === "kontrol" && x.refId === rec.id)); });
@@ -93,17 +97,38 @@ export function FotoKunjunganGaleri({ rec }) {
   if (!fotoAktif()) return null;
   const ada = SLOT_FOTO.filter(s => rec[fieldFoto(s.key)]);
   if (!ada.length && !antre.length) return null;
+  const idRusak = (s) => `${s.key}:${rec[fieldFoto(s.key)]}`;
+  const lepasSatu = (s) => {
+    if (!window.confirm(`Lepas ${s.label.toLowerCase()} dari kontrol ini?\n\nHanya menghapus tampilannya di aplikasi. File di Cloudinary tidak ikut terhapus.`)) return;
+    onLepas(rec, [fieldFoto(s.key)]); setBuka(null);
+  };
+  const lepasSemua = () => {
+    if (!window.confirm(`Lepas ${ada.length} foto dari kontrol ini?\n\nHanya menghapus tampilannya di aplikasi. File di Cloudinary tidak ikut terhapus.`)) return;
+    onLepas(rec, ada.map(s => fieldFoto(s.key))); setBuka(null);
+  };
   return (
     <div style={{ marginTop: 8 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-        {ada.map(s => (
+        {ada.map(s => rusak[idRusak(s)] ? (
+          <div key={s.key} style={{ textAlign: "center" }}>
+            <div style={{ ...kotak, width: 72, height: 72, borderStyle: "dashed", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: T.gray600, padding: 4, boxSizing: "border-box", lineHeight: 1.2 }}>Foto sudah dihapus</div>
+            <div style={{ fontSize: 10.5, color: T.gray600 }}>{s.label.replace("Foto ", "")}</div>
+            {bisaLepas && onLepas && <button type="button" onClick={() => onLepas(rec, [fieldFoto(s.key)])}
+              style={{ fontSize: 10.5, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 0 }}>Bersihkan</button>}
+          </div>
+        ) : (
           <button key={s.key} type="button" onClick={() => setBuka({ s, token: rec[fieldFoto(s.key)] })}
             style={{ padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "center" }}>
             <img src={urlThumb(rec.id, s.key, rec[fieldFoto(s.key)])} alt={s.label} loading="lazy"
+              onError={() => setRusak(p => ({ ...p, [idRusak(s)]: true }))}
               style={{ ...kotak, width: 72, height: 72 }} />
             <div style={{ fontSize: 10.5, color: T.gray600 }}>{s.label.replace("Foto ", "")}</div>
           </button>
         ))}
+        {bisaLepas && onLepas && ada.length > 1 && (
+          <button type="button" onClick={lepasSemua}
+            style={{ fontSize: 11, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: "0 4px 14px" }}>Lepas semua</button>
+        )}
       </div>
       {antre.length > 0 && (
         <div style={{ fontSize: 11.5, color: "#92400E", marginTop: 4 }}>
@@ -114,8 +139,15 @@ export function FotoKunjunganGaleri({ rec }) {
         <div onClick={() => setBuka(null)} role="dialog" aria-label={buka.s.label}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.85)", zIndex: 10000, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <img src={urlPenuh(rec.id, buka.s.key, buka.token)} alt={buka.s.label}
+            onError={() => { setRusak(p => ({ ...p, [idRusak(buka.s)]: true })); setBuka(null); }}
             style={{ maxWidth: "100%", maxHeight: "85vh", borderRadius: 8 }} />
           <div style={{ color: "#fff", fontSize: 13, marginTop: 10 }}>{buka.s.label} — ketuk untuk menutup</div>
+          {bisaLepas && onLepas && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); lepasSatu(buka.s); }}
+              style={{ marginTop: 12, fontSize: 13, color: "#fff", background: "#DC2626", border: "none", borderRadius: 8, padding: "8px 16px", cursor: "pointer" }}>
+              Lepas foto ini
+            </button>
+          )}
         </div>
       )}
     </div>
