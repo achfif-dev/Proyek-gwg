@@ -6,6 +6,7 @@ import {
   daftarAntreanFoto, langgananAntreanFoto,
 } from "../lib/fotoKunjungan";
 import { Btn, Modal } from "./ui";
+import { Icon } from "../theme/icons.jsx";
 
 // Pratinjau lokal dari File draft; object URL dilepas saat file berganti/unmount.
 function usePratinjau(file) {
@@ -25,12 +26,12 @@ const kotak = { width: 96, height: 96, borderRadius: 10, objectFit: "cover", bor
 // kalau build diset VITE_FOTO_WAJIB_KAMERA=true.
 function TombolAmbil({ onFile, tampilGaleri = !WAJIB_KAMERA }) {
   const kam = useRef(null), gal = useRef(null);
-  const kecil = { fontSize: 11, padding: "3px 8px", borderRadius: 6, border: `1px solid ${T.gray200}`, background: "#fff", color: T.gray800, cursor: "pointer" };
+  const kecil = { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, padding: "3px 8px", borderRadius: 6, border: `1px solid ${T.gray200}`, background: "#fff", color: T.gray800, cursor: "pointer" };
   const ambil = (e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; };
   return (
     <div style={{ display: "flex", gap: 4 }}>
-      <button type="button" style={kecil} onClick={() => kam.current?.click()}>Kamera</button>
-      {tampilGaleri && <button type="button" style={kecil} onClick={() => gal.current?.click()}>Galeri</button>}
+      <button type="button" style={kecil} onClick={() => kam.current?.click()}><Icon.camera size={12} strokeWidth={2} />Kamera</button>
+      {tampilGaleri && <button type="button" style={kecil} onClick={() => gal.current?.click()}><Icon.image size={12} strokeWidth={2} />Galeri</button>}
       <input ref={kam} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={ambil} />
       <input ref={gal} type="file" accept="image/*" style={{ display: "none" }} onChange={ambil} />
     </div>
@@ -45,7 +46,7 @@ function SlotInput({ slot, file, tokenAda, kontrolId, onPilih, onHapus }) {
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, width: 104 }}>
       {gambar
         ? <img src={gambar} alt={slot.label} style={kotak} />
-        : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}>📷</div>}
+        : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}><Icon.camera size={28} strokeWidth={1.6} /></div>}
       <TombolAmbil onFile={(f) => onPilih(slot.key, f)} />
       <div style={{ fontSize: 12, fontWeight: 600, textAlign: "center", color: T.gray800 }}>{slot.label}</div>
       <div style={{ fontSize: 10.5, color: T.gray600, textAlign: "center", lineHeight: 1.2 }}>
@@ -132,7 +133,7 @@ export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas, ukuran = 
       </div>
       {antre.length > 0 && (
         <div style={{ fontSize: 11.5, color: "#92400E", marginTop: 4 }}>
-          ⏳ {antre.length} foto menunggu dikirim{antre.some(a => a.error) ? ` (percobaan ulang otomatis — ${antre.find(a => a.error).error})` : ""}
+          <Icon.hourglass size={12} strokeWidth={2} style={{ verticalAlign: "-2px" }} /> {antre.length} foto menunggu dikirim{antre.some(a => a.error) ? ` (percobaan ulang otomatis — ${antre.find(a => a.error).error})` : ""}
         </div>
       )}
       {buka && (
@@ -168,7 +169,7 @@ export function FotoTokoBaruInput({ file, setFile, bisaUbah = true }) {
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         {pratinjau
           ? <img src={pratinjau} alt="Foto toko" style={kotak} />
-          : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}>📷</div>}
+          : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}><Icon.camera size={28} strokeWidth={1.6} /></div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <TombolAmbil onFile={setFile} />
           <div style={{ fontSize: 11, color: T.gray600, lineHeight: 1.3 }}>
@@ -227,9 +228,9 @@ export function FotoTokoModal({ toko, bisaUbah, onClose, updateRecord }) {
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
             {gambar
               ? <img src={gambar} alt={toko.nama} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 10, border: `1px solid ${T.gray200}` }} />
-              : <div style={{ ...kotak, width: 160, height: 160, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 40 }}>📷</div>}
+              : <div style={{ ...kotak, width: 160, height: 160, display: "flex", alignItems: "center", justifyContent: "center", color: T.gray400 || "#9CA3AF" }}><Icon.camera size={44} strokeWidth={1.5} /></div>}
           </div>
-          {antre && <div style={{ fontSize: 11.5, color: "#92400E", textAlign: "center", marginBottom: 8 }}>⏳ Foto baru menunggu dikirim (otomatis saat online)</div>}
+          {antre && <div style={{ fontSize: 11.5, color: "#92400E", textAlign: "center", marginBottom: 8 }}><Icon.hourglass size={12} strokeWidth={2} style={{ verticalAlign: "-2px" }} /> Foto baru menunggu dikirim (otomatis saat online)</div>}
           {!gambar && !bisaUbah && <div style={{ fontSize: 12, color: T.gray600, textAlign: "center" }}>Belum ada foto untuk toko ini.</div>}
           {bisaUbah ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>

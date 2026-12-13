@@ -603,7 +603,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       <button type="button" onClick={()=>setFotoModalId(row.id)}
         style={{ border:"none", background:"none", cursor:"pointer", padding:0, fontSize:12, color: v ? T.green : T.gray400 }}
         title={v ? "Lihat / ganti foto toko" : (bisaUbahFoto ? "Tambah foto toko" : "Belum ada foto")}>
-        {v ? "📷 Ada" : (bisaUbahFoto ? "＋ Foto" : "—")}
+        {v ? <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Icon.camera size={14} strokeWidth={2} />Ada</span> : (bisaUbahFoto ? <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Icon.add size={13} strokeWidth={2.2} />Foto</span> : "—")}
       </button>) }] : []),
     ...produkAktif.map(p=>({ key:`produk_${p.id}`, label:p.nama, render:v=><span>{v?<Icon.checkCircle size={14} strokeWidth={2} color={T.green}/>:"—"}</span> })),
   ];
