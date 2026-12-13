@@ -3,6 +3,7 @@ import { Badge, Btn, Card, ExportMenu, Input, Modal, Table } from "../../compone
 import { SUPER_ADMIN_CANONICAL_ID, SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "../../config/superAdmin";
 import { Dashboard } from "../../features/dashboard/Dashboard";
 import { encodeEmailKey } from "../../lib/dataHelpers";
+import { fieldWilayah, namaWilayah, wilayahPengguna } from "../../lib/wilayahAkses";
 import { teksDiam } from "../../lib/presenceHelpers";
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
@@ -89,7 +90,10 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     // manual TIDAK PERNAH ditemukan rules dan ditolak untuk semua akses.
     const idBenar = "U_" + encodeEmailKey(emailBaru);
     // Izin foto toko hanya bermakna untuk Sales; role lain selalu false (dan rules hanya mengizinkan Admin menyetel true).
-    const dataBaris = { ...form, email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko };
+    const wilayahTugas = wilayahPengguna(form);
+    if (form.role === "Sales" && !wilayahTugas.length
+      && !window.confirm("Sales ini belum diberi wilayah, jadi tidak akan melihat toko maupun data apa pun. Tetap simpan?")) return;
+    const dataBaris = { ...form, ...fieldWilayah(wilayahTugas), email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko };
     if (modal === "add") {
       addRecord("pengguna", { ...dataBaris, id: idBenar });
     } else if (form.id === idBenar) {
@@ -97,7 +101,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     } else {
       // Email diubah, atau baris lama ber-ID acak → pindahkan ke ID yang benar.
       if (!pindahIdPengguna) return alert("Fitur pemindahan ID belum tersedia.");
-      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId ?? "", bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko });
+      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId, ...(dataBaris.wilayahIds ? { wilayahIds: dataBaris.wilayahIds } : {}), bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko });
       if (!hasil.ok) return alert("Gagal menyimpan: " + hasil.message);
     }
     setModal(null);
@@ -120,7 +124,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     let berhasil = 0; const gagal = [];
     for (const row of perluDiperbaiki) {
       const emailNorm = row.email.trim().toLowerCase();
-      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}) });
+      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.wilayahIds ? { wilayahIds: row.wilayahIds } : {}), ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}) });
       if (hasil.ok) berhasil++; else gagal.push(`${row.email}: ${hasil.message}`);
     }
     setMemperbaiki(false);
@@ -139,7 +143,12 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     deleteRecord("pengguna", id);
   }
 
-  const wilayahOpts = [{ value:"", label:"Semua Wilayah" }, ...(db.wilayah||[]).map(w=>({ value:w.id, label:w.nama }))];
+  const wilayahList = [...(db.wilayah||[])].sort((a,b) => String(a.nama).localeCompare(String(b.nama), "id", { numeric:true }));
+  const wilayahForm = wilayahPengguna(form);
+  function toggleWilayah(id, aktif) {
+    const ids = aktif ? [...wilayahForm, id] : wilayahForm.filter(x => x !== id);
+    setForm(p => ({ ...p, ...fieldWilayah(ids) }));
+  }
 
   const cols = [
     { key:"id",    label:"ID",    render:v=><code style={{ fontSize:11 }}>{v}</code> },
@@ -168,7 +177,11 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           {isSuperAdminEmail(row?.email) && <Badge color={T.gold}><Icon.crown size={10} strokeWidth={2.5} style={{verticalAlign:"-1px", marginRight:2}}/>Super Admin</Badge>}
         </span>
       ) },
-    { key:"wilayahId", label:"Wilayah", render:v=>v?<Badge color={T.green}>{(db.wilayah||[]).find(w=>w.id===v)?.nama||v}</Badge>:<span style={{ color:T.gray400 }}>Semua</span> },
+    { key:"wilayahId", label:"Wilayah", render:(v,row)=>{
+        const ids = wilayahPengguna(row);
+        if (!ids.length) return <span style={{ color: row.role==="Sales" ? T.red : T.gray400 }}>{row.role==="Sales" ? "Belum diatur" : "Semua"}</span>;
+        return <span style={{ display:"inline-flex", flexWrap:"wrap", gap:4 }}>{ids.map(id => <Badge key={id} color={T.green}>{namaWilayah([id], db.wilayah)}</Badge>)}</span>;
+      } },
   ];
 
   return (
@@ -179,7 +192,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           <div style={{ fontSize:12, color:T.gray400 }}>{(db.pengguna||[]).length} pengguna terdaftar</div>
         </div>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-          <ExportMenu data={db.pengguna||[]} columns={cols} title="Data Pengguna" filename="pengguna" />
+          <ExportMenu data={(db.pengguna||[]).map(p => ({ ...p, wilayahId: namaWilayah(wilayahPengguna(p), db.wilayah) }))} columns={cols} title="Data Pengguna" filename="pengguna" />
           <Btn variant="secondary" onClick={openBlockedModal} icon={Icon.ban}>Email Diblokir</Btn>
           <Btn onClick={openAdd} icon={Icon.add}>Tambah Pengguna</Btn>
         </div>
@@ -246,7 +259,27 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           <Input label="Email" value={form.email} onChange={v=>f("email",v)} type="email" required />
           <Input label="Role" value={form.role} onChange={v=>f("role",v)}
             options={["Admin","Manajer","Sales","Viewer"].map(r=>({ value:r, label:r }))} />
-          <Input label="Wilayah Tugas" value={form.wilayahId} onChange={v=>f("wilayahId",v)} options={wilayahOpts} />
+          {(form.role === "Sales" || form.role === "Viewer") && (
+            <div style={{ marginBottom:14 }}>
+              <div style={{ fontSize:12, fontWeight:600, color:T.gray600, marginBottom:4 }}>Wilayah Tugas (boleh lebih dari satu)</div>
+              <div style={{ fontSize:11.5, color:T.gray600, marginBottom:8 }}>
+                {form.role === "Sales" ? "Sales hanya melihat dan mengisi data di wilayah yang dicentang." : "Kosongkan agar Viewer melihat semua wilayah."}
+              </div>
+              <div style={{ display:"flex", flexWrap:"wrap", gap:6, maxHeight:180, overflowY:"auto" }}>
+                {wilayahList.map(w => {
+                  const aktif = wilayahForm.includes(w.id);
+                  return (
+                    <label key={w.id} style={{ display:"flex", alignItems:"center", gap:6, padding:"6px 10px", cursor:"pointer",
+                      border:`1.5px solid ${aktif?T.green:T.gray200}`, background:aktif?T.greenLt:T.white, borderRadius:8, fontSize:13 }}>
+                      <input type="checkbox" checked={aktif} onChange={e=>toggleWilayah(w.id, e.target.checked)} style={{ accentColor:T.green }} />
+                      {w.nama}
+                    </label>
+                  );
+                })}
+                {!wilayahList.length && <span style={{ fontSize:12, color:T.gray400 }}>Belum ada data wilayah.</span>}
+              </div>
+            </div>
+          )}
           {form.role === "Sales" && (
             <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, margin:"4px 0 12px", cursor:"pointer" }}>
               <input type="checkbox" checked={!!form.bolehFotoToko} onChange={e=>f("bolehFotoToko", e.target.checked)} style={{ marginTop:3 }} />

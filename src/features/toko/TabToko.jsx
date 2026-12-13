@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, Table } from "../../components/ui";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput, tglLokal } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
 import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
+import { namaWilayah } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
 import { FotoTokoModal, FotoTokoBaruInput } from "../../components/FotoKunjungan";
@@ -12,7 +13,7 @@ import { fotoAktif, tambahFotoTokoAntrean } from "../../lib/fotoKunjungan";
 // ✅ CODE-SPLITTING: autoUpgradeBaruToAktif() dipindah ke src/lib/dataHelpers.js
 // supaya App.jsx bisa memanggilnya tanpa memuat komponen TabToko yang berat.
 
-function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko, bolehPindahRuteToko, bolehTambahToko, createdBy }) {
+function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko, bolehPindahRuteToko, bolehTambahToko, createdBy }) {
   // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehFotoToko).
   const bisaUbahFoto = !isSalesRestricted || !!bolehFotoToko;
   // Ubah data toko oleh Sales: hanya jika Admin memberi izin (pengguna.bolehUbahNamaToko / bolehPindahRuteToko).
@@ -22,12 +23,12 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   // Tambah toko baru: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehTambahToko),
   // dan HANYA ke rute di wilayah tugasnya (rules v23 menolak selain itu). Sales tidak bisa membuat toko Non-Aktif.
   const bisaTambahToko = !isSalesRestricted || !!bolehTambahToko;
+  // Sales boleh memegang beberapa wilayah; di luar itu toko/rute/wilayah tidak ditampilkan sama sekali.
+  const bolehWilayah = useCallback(
+    (wilayahId) => !isSalesRestricted || salesWilayahIds.includes(wilayahId),
+    [isSalesRestricted, salesWilayahIds]);
   const [salesModal, setSalesModal] = useState(null); // { id, nama, ruteId, namaBaru, ruteBaru }
   function openUbahSales(row) { setSalesModal({ id: row.id, nama: row.nama, ruteId: row.ruteId, namaBaru: row.nama, ruteBaru: row.ruteId }); }
-  const ruteOptsSales = useMemo(() => [...(db.rute||[])]
-    .filter(r => r.wilayahId === salesWilayahId)
-    .sort((a,b) => naturalCompare(a.nama||"", b.nama||""))
-    .map(r => ({ value:r.id, label:r.nama })), [db.rute, salesWilayahId]);
   function submitUbahSales() {
     const m = salesModal;
     const patch = {};
@@ -39,7 +40,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     }
     if (bolehPindahRuteToko && m.ruteBaru && m.ruteBaru !== m.ruteId) {
       const ruteTujuan = (db.rute||[]).find(r => r.id === m.ruteBaru);
-      if (!ruteTujuan || ruteTujuan.wilayahId !== salesWilayahId) return alert("Rute tujuan harus di wilayah kerjamu.");
+      if (!ruteTujuan || !bolehWilayah(ruteTujuan.wilayahId)) return alert("Rute tujuan harus di wilayah kerjamu.");
       patch.ruteId = m.ruteBaru;
     }
     if (!Object.keys(patch).length) { setSalesModal(null); return; }
@@ -65,17 +66,20 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   const [filter, setFilter] = usePersistedState("toko.filter", { q:"", ruteId:"", wilayahId:"", status:"", produkId:"", riwayat:"" });
   // Filter untuk panel Daftar Stok Produk
   const [stokFilter, setStokFilter] = usePersistedState("toko.stokFilter", { q:"", ruteId:"", wilayahId:"", produkId:"" });
-  // ✅ Nilai wilayahId yang tersimpan bisa saja "sisa" dari sesi Admin
-  // sebelumnya di perangkat yang sama — untuk Sales, kosongkan filter
-  // wilayah supaya dropdown tidak menampilkan pilihan yang sebenarnya
-  // tidak relevan (data intinya sudah aman terkunci di query `filtered`
-  // di bawah, ini murni supaya tampilan filter tidak membingungkan).
+  // ✅ Filter yang tersimpan bisa "sisa" sesi Admin di perangkat yang sama, atau wilayah Sales
+  // sudah diubah Admin — kosongkan pilihan di luar wilayahnya supaya tabel tidak kosong tanpa sebab.
   React.useEffect(() => {
     if (!isSalesRestricted) return;
-    if (filter.wilayahId && filter.wilayahId !== salesWilayahId) setFilter(f => ({ ...f, wilayahId: "" }));
-    if (stokFilter.wilayahId && stokFilter.wilayahId !== salesWilayahId) setStokFilter(f => ({ ...f, wilayahId: "" }));
+    const bersihkan = (f) => {
+      const rute = f.ruteId ? (db.rute||[]).find(r => r.id === f.ruteId) : null;
+      const wilayahSalah = f.wilayahId && !bolehWilayah(f.wilayahId);
+      const ruteSalah = rute && !bolehWilayah(rute.wilayahId);
+      return wilayahSalah || ruteSalah ? { ...f, ...(wilayahSalah ? { wilayahId:"" } : {}), ruteId:"" } : f;
+    };
+    setFilter(bersihkan);
+    setStokFilter(bersihkan);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSalesRestricted, salesWilayahId]);
+  }, [isSalesRestricted, bolehWilayah, db.rute]);
   const [showStokPanel, setShowStokPanel] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   // ✅ Pindah Rute Massal: migrasi banyak toko sekaligus ke rute lain lewat
@@ -174,7 +178,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
 
   // Urutkan Master Toko berdasarkan abjad Nama Toko sebagai default,
   // agar lebih mudah dicari/diinput meski data terus bertambah.
-  const sorted = useMemo(() => sortByNama(enriched), [enriched]);
+  const sorted = useMemo(() => sortByNama(enriched.filter(t => bolehWilayah(t.wilayahId))), [enriched, bolehWilayah]);
 
   // Riwayat "Bermasalah" per toko: definisi SAMA dengan badge "Pernah Bermasalah" di
   // modal Tambah Kontrol — entri kontrol mana pun (kapan pun) berstatus "masalah".
@@ -193,7 +197,6 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   }, [db.kontrol]);
 
   const data = useMemo(() => sorted.filter(t =>
-    (!isSalesRestricted || t.wilayahId===salesWilayahId) && // Sales cuma boleh lihat/edit toko wilayahnya sendiri
     (!filter.q || t.nama.toLowerCase().includes(filter.q.toLowerCase()) || t.kode?.toLowerCase().includes(filter.q.toLowerCase())) &&
     (!filter.ruteId || t.ruteId===filter.ruteId) &&
     (!filter.wilayahId || t.wilayahId===filter.wilayahId) &&
@@ -201,7 +204,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     (!filter.produkId || t[`produk_${filter.produkId}`]) && // hanya toko yang dititipkan produk ini
     (filter.riwayat !== "bermasalah" || masalahByToko.has(t.id)) && // hanya toko yang pernah berstatus Bermasalah
     (filter.riwayat !== "aman" || !masalahByToko.has(t.id)) // hanya toko yang tidak pernah Bermasalah
-  ), [sorted, filter, isSalesRestricted, salesWilayahId, masalahByToko]);
+  ), [sorted, filter, masalahByToko]);
 
   const produkAktif = useMemo(() => sortProdukByUrutan((db.produk||[]).filter(p=>p.aktif!==false)), [db.produk]);
   // Opsi dropdown untuk filter "Produk" — daftar produk aktif, terurut abjad,
@@ -214,7 +217,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   function openAdd() {
     if (isSalesRestricted && !bisaTambahToko) return; // jaga-jaga: tombol memang tidak tampil tanpa izin
     setForm({ nama:"", ruteId:"", status:"Aktif", produkIds:[], catatan:"" });
-    setFormWilayahId(isSalesRestricted ? salesWilayahId : "");
+    setFormWilayahId("");
     setFotoTokoBaru(null);
     setModal("add");
   }
@@ -234,7 +237,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // Server (rules v23) menolak selain itu; cek ini supaya pesannya jelas, bukan "tidak ada izin".
       if (modal !== "add" || !bolehTambahToko) return alert("Kamu tidak punya izin menambah toko. Hubungi Admin.");
       const ruteSales = (db.rute||[]).find(r=>r.id===form.ruteId);
-      if (!ruteSales || ruteSales.wilayahId !== salesWilayahId) return alert("Sebagai Sales, kamu hanya boleh menambahkan toko di rute wilayahmu sendiri.");
+      if (!ruteSales || !bolehWilayah(ruteSales.wilayahId)) return alert("Sebagai Sales, kamu hanya boleh menambahkan toko di rute wilayahmu sendiri.");
       if (form.status !== "Aktif" && form.status !== "Baru") return alert("Status awal toko harus Aktif atau Baru.");
     }
     // Validasi duplikat toko: nama toko yang sama (tidak case-sensitive) DI
@@ -376,7 +379,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     if (!t) { setStokModal(false); alert("Toko tidak ditemukan — mungkin sudah dihapus. Silakan tutup dan coba lagi."); return; }
     if (isSalesRestricted) {
       const ruteObj = (db.rute||[]).find(r=>r.id===t.ruteId);
-      if (ruteObj?.wilayahId !== salesWilayahId) {
+      if (!bolehWilayah(ruteObj?.wilayahId)) {
         alert("Sebagai Sales, kamu hanya boleh mengoreksi stok toko di wilayahmu sendiri.");
         return;
       }
@@ -452,7 +455,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   // (natural sort, angka di akhir nama diurutkan sebagai angka), agar mudah
   // dicari di dropdown pencarian.
   const ruteOpts = useMemo(() => {
-    const list = (db.rute||[]).map(r => {
+    const list = (db.rute||[]).filter(r => bolehWilayah(r.wilayahId)).map(r => {
       const w = (db.wilayah||[]).find(x=>x.id===r.wilayahId);
       return { value:r.id, label:`${r.nama} (${w?.nama||"?"})`, wilayahNama:w?.nama||"", ruteNama:r.nama, wilayahId:r.wilayahId };
     });
@@ -461,7 +464,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       if (wCompare !== 0) return wCompare;
       return naturalCompare(a.ruteNama, b.ruteNama);
     });
-  }, [db.rute, db.wilayah]);
+  }, [db.rute, db.wilayah, bolehWilayah]);
   // Rute yang difilter sesuai wilayah yang dipilih di form (untuk dropdown form Tambah/Edit Toko)
   const ruteOptsFiltered = useMemo(() =>
     formWilayahId ? ruteOpts.filter(r => r.wilayahId === formWilayahId) : ruteOpts
@@ -473,7 +476,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   const ruteOptsForFilter = useMemo(() =>
     filter.wilayahId ? ruteOpts.filter(r => r.wilayahId === filter.wilayahId) : ruteOpts
   , [ruteOpts, filter.wilayahId]);
-  const wilayahOpts = useMemo(() => sortByNama(db.wilayah).map(w=>({ value:w.id, label:w.nama })), [db.wilayah]);
+  const wilayahOpts = useMemo(() => sortByNama(db.wilayah).filter(w => bolehWilayah(w.id)).map(w=>({ value:w.id, label:w.nama })), [db.wilayah, bolehWilayah]);
 
   // Import Toko dari Excel
   function importTokoFromRows(rows) {
@@ -610,7 +613,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16, flexWrap:"wrap", gap:12 }}>
         <div>
           <div style={{ fontSize:18, fontWeight:700, color:T.gray800, display:"flex", alignItems:"center", gap:7 }}><Icon.toko size={19} strokeWidth={2} /> Master Toko</div>
-          <div style={{ fontSize:12, color:T.gray400 }}>{(db.toko||[]).length} toko · {(db.toko||[]).filter(t=>t.status==="Aktif").length} aktif · terurut abjad</div>
+          <div style={{ fontSize:12, color:T.gray400 }}>{sorted.length} toko · {sorted.filter(t=>t.status==="Aktif").length} aktif · terurut abjad</div>
         </div>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
           {!isSalesRestricted && <ImportMenu label="Import Toko" onTemplate={()=>downloadTokoTemplate(db)} onParseRows={importTokoFromRows} />}
@@ -622,7 +625,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       {isSalesRestricted && (
         <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
           padding:"8px 14px", fontSize:12, color:T.green, marginBottom:12 }}>
-          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Menampilkan toko di wilayah kamu saja. Kamu bisa {[bolehUbahNamaToko && "mengubah nama toko", bolehPindahRuteToko && "memindah toko ke rute lain di wilayahmu", bolehTambahToko && "menambah toko baru di wilayahmu", bisaUbahFoto && "mengelola foto toko"].filter(Boolean).join(", ") || "melihat data toko"}; perubahan
+          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> {salesWilayahIds.length ? <>Menampilkan toko di wilayah kamu saja (<b>{namaWilayah(salesWilayahIds, db.wilayah)}</b>).</> : <>Akunmu belum diberi wilayah tugas — hubungi Admin.</>} Kamu bisa {[bolehUbahNamaToko && "mengubah nama toko", bolehPindahRuteToko && "memindah toko ke rute lain di wilayahmu", bolehTambahToko && "menambah toko baru di wilayahmu", bisaUbahFoto && "mengelola foto toko"].filter(Boolean).join(", ") || "melihat data toko"}; perubahan
           status/produk perlu Admin atau Manajer, dan koreksi stok lewat pengajuan.
         </div>
       )}
@@ -663,7 +666,8 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
             sepenuhnya). Dikunci sama seperti onDelete. */}
         <Table columns={cols} data={data} onEdit={isSalesRestricted ? (bisaEditSales ? openUbahSales : undefined) : openEdit}
           onDelete={isSalesRestricted ? undefined : (id=>{ if(confirm("Hapus toko ini?")) deleteRecord("toko",id); })}
-          selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectAll={toggleSelectAll} />
+          selectedIds={selectedIds}
+          onToggleSelect={isSalesRestricted ? undefined : toggleSelect} onToggleSelectAll={isSalesRestricted ? undefined : toggleSelectAll} />
       </Card>
       {/* Panel Daftar Stok Produk per Toko dengan Filter */}
       <div style={{ marginTop:16 }}>
@@ -818,7 +822,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
               onChange={v=>{ setFormWilayahId(v); f("ruteId",""); }}
               options={wilayahOpts} placeholder="Pilih wilayah untuk filter rute..." />
           )}
-          <SearchableSelect label="Rute" value={form.ruteId} onChange={v=>f("ruteId",v)} options={isSalesRestricted ? ruteOptsSales : ruteOptsFiltered} required placeholder={isSalesRestricted ? "Pilih rute di wilayahmu..." : (formWilayahId ? "Pilih rute..." : "Cari rute / wilayah...")} />
+          <SearchableSelect label="Rute" value={form.ruteId} onChange={v=>f("ruteId",v)} options={isSalesRestricted ? ruteOpts : ruteOptsFiltered} required placeholder={isSalesRestricted ? "Pilih rute di wilayahmu..." : (formWilayahId ? "Pilih rute..." : "Cari rute / wilayah...")} />
           {modal==="add" && <FotoTokoBaruInput file={fotoTokoBaru} setFile={setFotoTokoBaru} bisaUbah={bisaUbahFoto} />}
           {(!isSalesRestricted || modal==="add") && (
             <>
@@ -970,7 +974,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           {bolehPindahRuteToko && (
             <SearchableSelect label="Rute" value={salesModal.ruteBaru}
               onChange={v=>setSalesModal(m=>({ ...m, ruteBaru: v }))}
-              options={ruteOptsSales} placeholder="Pilih rute di wilayahmu..." />
+              options={ruteOpts} placeholder="Pilih rute di wilayahmu..." />
           )}
           <div style={{ fontSize:11.5, color:T.gray600, marginBottom:12 }}>
             Hanya {[bolehUbahNamaToko && "nama", bolehPindahRuteToko && "rute (di wilayah kerjamu)"].filter(Boolean).join(" dan ")} yang berubah.

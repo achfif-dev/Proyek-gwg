@@ -87,7 +87,7 @@ function PanelAtur({ config, adaOverride, simpan, kembalikanBawaan, onTutup }) {
   );
 }
 
-function PerhatianTokoImpl({ db, salesWilayahId, dataStillSyncing, bolehAtur }) {
+function PerhatianTokoImpl({ db, salesWilayahIds, dataStillSyncing, bolehAtur }) {
   const [tab, setTab] = React.useState("restok");
   const [semua, setSemua] = React.useState(false);
   const [atur, setAtur] = React.useState(false);
@@ -96,8 +96,8 @@ function PerhatianTokoImpl({ db, salesWilayahId, dataStillSyncing, bolehAtur }) 
   const hasil = React.useMemo(() => hitungPeringatanToko({
     toko: db.toko, kontrol: db.kontrol, rute: db.rute,
     produk: (db.produk || []).filter((p) => p.aktif !== false),
-    hariIni: hariIniLokal(), wilayahId: salesWilayahId || "", opsi: config,
-  }), [db.toko, db.kontrol, db.rute, db.produk, salesWilayahId, config]);
+    hariIni: hariIniLokal(), wilayahIds: salesWilayahIds, opsi: config,
+  }), [db.toko, db.kontrol, db.rute, db.produk, salesWilayahIds, config]);
 
   const namaRute = React.useMemo(() => new Map((db.rute || []).map((r) => [r.id, r.nama])), [db.rute]);
   const namaWil = React.useMemo(() => new Map((db.wilayah || []).map((w) => [w.id, w.nama])), [db.wilayah]);

@@ -1,3 +1,4 @@
+import { namaWilayah } from "../../lib/wilayahAkses";
 import React from "react";
 import { Badge, Card, ExportMenu, StatCard } from "../../components/ui";
 import { useDB } from "../../hooks/useDB";
@@ -17,8 +18,9 @@ export function MiniBar({ value, max, color }) {
   );
 }
 
-function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehAturPeringatan }) {
-  const isSalesRestricted = !!salesWilayahId;
+function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, bolehAturPeringatan }) {
+  const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
+  const bolehWilayah = (id) => !isSalesRestricted || salesWilayahIds.includes(id);
   // Filter analytics data berdasarkan wilayah Sales (jika berlaku)
   const { totalRev: allRev, labaBersih: allLaba, marginPctGlobal, metodeHppGlobal,
     kontrol: enrichKontrolAll, penjualanLuar: enrichLuarRuteAll, produkStats, bagiHasil } = analytics;
@@ -26,13 +28,10 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
   const perRuteAll = analytics.perRute;
 
   const perWilayah = isSalesRestricted
-    ? perWilayahAll.filter(w => w.id === salesWilayahId)
+    ? perWilayahAll.filter(w => bolehWilayah(w.id))
     : perWilayahAll;
   const perRute = isSalesRestricted
-    ? perRuteAll.filter(r => {
-        const w = (db.wilayah||[]).find(ww=>ww.id===r.wilayahId);
-        return r.wilayahId === salesWilayahId;
-      })
+    ? perRuteAll.filter(r => bolehWilayah(r.wilayahId))
     : perRuteAll;
 
   // Hitung ulang total hanya untuk wilayah yang tampil
@@ -51,8 +50,8 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
   const labaBersih = !isSalesRestricted ? allLaba : (
     metodeHppGlobal === "otomatis"
       ? Math.max(totalRev - hitungHppPeriode({
-          rows: (enrichKontrolAll||[]).filter(k => k.wilayahId === salesWilayahId),
-          luarRows: (enrichLuarRuteAll||[]).filter(pl => pl.wilayahId === salesWilayahId),
+          rows: (enrichKontrolAll||[]).filter(k => bolehWilayah(k.wilayahId)),
+          luarRows: (enrichLuarRuteAll||[]).filter(pl => bolehWilayah(pl.wilayahId)),
         }, db.produk||[]).totalHpp, 0)
       : totalRev * (marginPctGlobal/100)
   );
@@ -60,7 +59,7 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
     ? (db.toko||[]).filter(t => {
         if (t.status !== "Aktif") return false;
         const rute = (db.rute||[]).find(r=>r.id===t.ruteId);
-        return rute?.wilayahId === salesWilayahId;
+        return bolehWilayah(rute?.wilayahId);
       }).length
     : analytics.tokoAktif;
   // ✅ Total toko & jumlah rute juga di-scope ke wilayah Sales — sebelumnya
@@ -70,11 +69,11 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
   const tokoTotalScoped = isSalesRestricted
     ? (db.toko||[]).filter(t => {
         const rute = (db.rute||[]).find(r=>r.id===t.ruteId);
-        return rute?.wilayahId === salesWilayahId;
+        return bolehWilayah(rute?.wilayahId);
       }).length
     : (db.toko||[]).length;
   const ruteTotalScoped = isSalesRestricted
-    ? (db.rute||[]).filter(r=>r.wilayahId===salesWilayahId).length
+    ? (db.rute||[]).filter(r=>bolehWilayah(r.wilayahId)).length
     : (db.rute||[]).length;
   const maxRev = Math.max(...perWilayah.map(w=>w.rev),1);
 
@@ -89,7 +88,7 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
   // rentang tahun yang benar-benar ada di data kontrol yang sedang
   // disumbangkan ke totalRev, supaya selalu sesuai apa pun cakupannya.
   const kontrolUntukRentang = isSalesRestricted
-    ? analytics.kontrol.filter(k => k.wilayahId === salesWilayahId)
+    ? analytics.kontrol.filter(k => bolehWilayah(k.wilayahId))
     : analytics.kontrol;
   const tahunKontrolTermuat = [...new Set(
     kontrolUntukRentang.map(k => k.tanggal?.slice(0,4)).filter(Boolean)
@@ -111,7 +110,7 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
     ? (() => {
         const produkArr = sortProdukByUrutan(db.produk);
         const map = new Map(produkArr.map(p => [p.id, { ...p, terjual:0, rev:0 }]));
-        const luarScoped = (analytics.penjualanLuar||[]).filter(pl => pl.wilayahId === salesWilayahId);
+        const luarScoped = (analytics.penjualanLuar||[]).filter(pl => bolehWilayah(pl.wilayahId));
         [...kontrolUntukRentang, ...luarScoped].forEach(k => {
           produkArr.forEach(p => {
             const terjual = k[`terjual_${p.id}`] || 0;
@@ -159,7 +158,7 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
       {isSalesRestricted && (
         <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:10,
           padding:"10px 16px", marginBottom:14, fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8, fontWeight:600 }}>
-          <Icon.lock size={14} strokeWidth={2} /> Dashboard ini menampilkan data wilayah: <b>{(db.wilayah||[]).find(w=>w.id===salesWilayahId)?.nama || salesWilayahId}</b>
+          <Icon.lock size={14} strokeWidth={2} /> Dashboard ini menampilkan data wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "belum diatur — hubungi Admin"}</b>
         </div>
       )}
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:4 }}>
@@ -183,7 +182,7 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
         <StatCard label="Pengguna"        value={(db.pengguna||[]).length} sub="terdaftar"                       icon={Icon.user} color={T.gray600} />
       </div>
 
-      <PerhatianToko db={db} salesWilayahId={salesWilayahId} dataStillSyncing={dataStillSyncing} bolehAtur={!!bolehAturPeringatan} />
+      <PerhatianToko db={db} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAtur={!!bolehAturPeringatan} />
 
       <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginBottom:16 }}>
         <Card>
@@ -329,7 +328,7 @@ function DashboardImpl({ db, analytics, salesWilayahId, dataStillSyncing, bolehA
           // ✅ Di-scope ke wilayah Sales — sebelumnya menampilkan kontrol
           // terbaru dari SEMUA wilayah, bukan cuma wilayah Sales sendiri.
           const kontrolScoped = isSalesRestricted
-            ? analytics.kontrol.filter(k=>k.wilayahId===salesWilayahId)
+            ? analytics.kontrol.filter(k=>bolehWilayah(k.wilayahId))
             : analytics.kontrol;
           return kontrolScoped.length===0 ? (
           <div style={{ textAlign:"center", color:T.gray400, padding:20 }}>Belum ada data kontrol</div>

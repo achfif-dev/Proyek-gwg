@@ -83,10 +83,11 @@ function hitungLaju(pengukuran, produkId, opsi) {
  * @param {Array}  p.rute        db.rute (untuk menentukan wilayah toko)
  * @param {Array}  p.produk      produk aktif (sudah difilter pemanggil)
  * @param {string} p.hariIni     "YYYY-MM-DD"
- * @param {string} [p.wilayahId] batasi ke satu wilayah (Sales)
+ * @param {string} [p.wilayahId] batasi ke satu wilayah
+ * @param {string[]|null} [p.wilayahIds] batasi ke beberapa wilayah (Sales); [] = tidak ada satu pun
  * @param {object} [p.opsi]      menimpa ANALITIK_DEFAULT
  */
-export function hitungPeringatanToko({ toko, kontrol, rute, produk, hariIni, wilayahId, opsi: opsiIn }) {
+export function hitungPeringatanToko({ toko, kontrol, rute, produk, hariIni, wilayahId, wilayahIds, opsi: opsiIn }) {
   const opsi = { ...ANALITIK_DEFAULT, ...(opsiIn || {}) };
   const ruteWil = new Map((rute || []).map((r) => [r.id, r.wilayahId]));
 
@@ -109,6 +110,7 @@ export function hitungPeringatanToko({ toko, kontrol, rute, produk, hariIni, wil
     if (!t || (t.status !== "Aktif" && t.status !== "Baru")) continue;
     const wil = ruteWil.get(t.ruteId) || "";
     if (wilayahId && wil !== wilayahId) continue;
+    if (wilayahIds && !wilayahIds.includes(wil)) continue;
 
     const visits = perToko.get(t.id);
     if (!visits || visits.length === 0) {

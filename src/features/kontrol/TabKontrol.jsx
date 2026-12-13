@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, StatCard, Table } from "../../components/ui";
 import { TabToko } from "../../features/toko/TabToko";
 import { useDB } from "../../hooks/useDB";
@@ -14,6 +14,7 @@ import {
 import { downloadKontrolTemplate } from "../../lib/importUtils";
 import { bangunBarisJurnalKontrol, bangunBarisJurnalPenjualanLuar } from "../../lib/akuntansiHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
+import { namaWilayah, wilayahPengguna } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { hariIniLokal } from "../../lib/analitikToko";
 import { urutkanKontrol, bangunIndeksKontrol, saringKontrol, indeksKontrolPerToko, hitungTokoPerRute, ringkasanPerTanggal, hitungRingkasanProduk } from "../../lib/kontrolFilter";
@@ -34,8 +35,20 @@ const WA_GAYA_STATUS = {
   manual:  { waGaya: "tebalmiring", waKet: "Isi Manual" },
 };
 
-function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko }) {
-  const isSalesRestricted = !!salesWilayahId; // true jika Sales dengan wilayah spesifik
+function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko }) {
+  const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
+  const bolehWilayah = useCallback(
+    (wilayahId) => !isSalesRestricted || salesWilayahIds.includes(wilayahId),
+    [isSalesRestricted, salesWilayahIds]);
+  // Sales dengan satu wilayah: langsung terpilih & terkunci. Lebih dari satu: bisa memilih di antaranya.
+  const wilayahDefault = isSalesRestricted && salesWilayahIds.length === 1 ? salesWilayahIds[0] : "";
+  const bisaPilihWilayah = !isSalesRestricted || salesWilayahIds.length > 1;
+  const ruteScope = useMemo(() => (db.rute||[]).filter(r => bolehWilayah(r.wilayahId)), [db.rute, bolehWilayah]);
+  const tokoScope = useMemo(() => {
+    if (!isSalesRestricted) return db.toko||[];
+    const ids = new Set(ruteScope.map(r => r.id));
+    return (db.toko||[]).filter(t => ids.has(t.ruteId));
+  }, [db.toko, ruteScope, isSalesRestricted]);
   // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (sama dengan Master Toko).
   const bisaUbahFotoToko = !isSalesRestricted || !!bolehFotoToko;
   // Tambah toko cepat: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehTambahToko),
@@ -48,7 +61,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // jadi File tidak boleh ikut tersimpan di `form`.
   const [fotoDraft, setFotoDraft] = useState({});
   // Jika Sales dengan wilayah terkunci, filter modal otomatis menggunakan wilayah Sales
-  const [modalFilter, setModalFilter] = useState({ wilayahId: salesWilayahId||"", ruteId:"" });
+  const [modalFilter, setModalFilter] = useState({ wilayahId: wilayahDefault, ruteId:"" });
   // Filter tambahan di dropdown Toko modal Kontrol: kalau aktif, cuma
   // tampilkan toko yang punya badge 🔴/🟠 (belum ada kontrol berhasil di
   // siklus berjalan) — mempermudah menyisir toko yang masih perlu dikunjungi.
@@ -67,7 +80,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // Sama seperti di atas, untuk modal Penjualan Luar Rute: "Dicatat Oleh" terisi otomatis
   // dari sales bertugas di wilayah yang dipilih, kecuali admin sudah mengetik sendiri.
   const salesLuarManualRef = useRef(false);
-  const [filterLive, setFilter] = usePersistedState("kontrol.filter", { wilayahId: salesWilayahId||"", ruteId:"", bulan:"", tanggal:"", dari:"", sampai:"", salesPelapor:"", q:initialQuery||"",
+  const [filterLive, setFilter] = usePersistedState("kontrol.filter", { wilayahId: wilayahDefault, ruteId:"", bulan:"", tanggal:"", dari:"", sampai:"", salesPelapor:"", q:initialQuery||"",
     // ✅ Filter "Belum Dikontrol Hari Ini": cek tanggal tertentu (default hari ini),
     // tampilkan hanya toko yang BELUM ada entri kontrol pada tanggal tsb,
     // padahal toko lain di rute yang sama sudah.
@@ -116,18 +129,16 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   const [diagnostikMode, setDiagnostikMode] = usePersistedState("kontrol.diagnostikMode", "never", !embedded); // "never" | "rentang"
   const [diagnostikRentangHari, setDiagnostikRentangHari] = usePersistedState("kontrol.diagnostikRentangHari", 30, !embedded);
 
-  // ✅ Kunci ulang wilayahId filter ke wilayah Sales setiap kali status
-  // pembatasan berubah (mis. filter tersimpan dari sesi login Admin
-  // sebelumnya di perangkat yang sama) — mencegah nilai wilayahId yang
-  // tersimpan di localStorage "membocorkan" pilihan lintas wilayah untuk
-  // akun Sales yang seharusnya terkunci ke satu wilayah saja.
+  // ✅ Pilihan wilayah tersimpan (mis. sisa sesi Admin di perangkat yang sama, atau wilayah
+  // Sales baru diubah Admin) yang di luar wilayah tugas dikembalikan ke default. Datanya sendiri
+  // sudah disaring lewat ruteScope/tokoScope/enriched, ini supaya tampilan filternya konsisten.
   useEffect(() => {
     if (!isSalesRestricted) return;
-    if (filter.wilayahId !== salesWilayahId) setFilter(f => ({ ...f, wilayahId: salesWilayahId }));
-    if (diagnostikFilterWilayahId && diagnostikFilterWilayahId !== salesWilayahId) setDiagnostikFilterWilayahId(salesWilayahId);
-    if (modalFilter.wilayahId !== salesWilayahId) setModalFilter(f => ({ ...f, wilayahId: salesWilayahId }));
+    if (filter.wilayahId && !bolehWilayah(filter.wilayahId)) setFilter(f => ({ ...f, wilayahId: wilayahDefault, ruteId:"" }));
+    if (diagnostikFilterWilayahId && !bolehWilayah(diagnostikFilterWilayahId)) setDiagnostikFilterWilayahId(wilayahDefault);
+    if (modalFilter.wilayahId && !bolehWilayah(modalFilter.wilayahId)) setModalFilter({ wilayahId: wilayahDefault, ruteId:"" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSalesRestricted, salesWilayahId]);
+  }, [isSalesRestricted, bolehWilayah, filter.wilayahId]);
   // ✅ Edit nama toko langsung dari modal Tambah/Edit Kontrol — untuk kasus
   // nama toko ternyata salah ketik dan baru ketahuan saat kunjungan berikutnya.
   // Cuma Manajer/Admin (field master toko, bukan operasional seperti Sales).
@@ -721,7 +732,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   const tokoByIdKontrol = useMemo(() => new Map((db.toko||[]).map(t => [t.id, t])), [db.toko]);
   const ruteByIdKontrol = useMemo(() => new Map((db.rute||[]).map(r => [r.id, r])), [db.rute]);
   const wilayahByIdKontrol = useMemo(() => new Map((db.wilayah||[]).map(w => [w.id, w])), [db.wilayah]);
-  const enriched = useMemo(() => (db.kontrol||[]).map(k => {
+  const enrichedSemua = useMemo(() => (db.kontrol||[]).map(k => {
     const toko = tokoByIdKontrol.get(k.tokoId) || null;
     // Rute & wilayah baris kontrol SELALU mengikuti rute toko SAAT INI (keputusan Ach,
     // 6 Okt 2026): kalau toko dipindah rute, seluruh riwayat kunjungannya ikut pindah di
@@ -744,6 +755,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       wilayahNama:wilayah?.nama||"?", ruteId:rute?.id||"", wilayahId:wilayah?.id||"",
       totalRev, totalBonus, totalTerjual, toko, rute, wilayah };
   }), [db.kontrol, tokoByIdKontrol, ruteByIdKontrol, wilayahByIdKontrol, produkAktif]);
+  const enriched = useMemo(
+    () => isSalesRestricted ? enrichedSemua.filter(k => bolehWilayah(k.wilayahId)) : enrichedSemua,
+    [enrichedSemua, isSalesRestricted, bolehWilayah]);
 
   // Filter: wilayah → rute cascade.
   // Diurutkan per Wilayah (abjad) dahulu, lalu Nama Rute (natural sort) —
@@ -751,8 +765,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // tampil acak sesuai urutan input/insert data mentah.
   const ruteFiltered = useMemo(() => {
     const list = filter.wilayahId
-      ? (db.rute||[]).filter(r=>r.wilayahId===filter.wilayahId)
-      : (db.rute||[]);
+      ? ruteScope.filter(r=>r.wilayahId===filter.wilayahId)
+      : ruteScope;
     return [...list].sort((a,b) => {
       const wA = (db.wilayah||[]).find(w=>w.id===a.wilayahId)?.nama||"";
       const wB = (db.wilayah||[]).find(w=>w.id===b.wilayahId)?.nama||"";
@@ -760,7 +774,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       if (wCompare !== 0) return wCompare;
       return naturalCompare(a.nama||"", b.nama||"");
     });
-  }, [db.rute, db.wilayah, filter.wilayahId]);
+  }, [ruteScope, db.wilayah, filter.wilayahId]);
 
   // ✅ Deteksi "Kunjungan Berulang": toko yang dikunjungi LEBIH DARI 1 KALI
   // dalam siklus (putaran) yang SAMA — baik karena toko tutup saat kunjungan
@@ -839,12 +853,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // — untuk filter dan saran isian di form.
   const salesOpts = useMemo(() => {
     const seen = new Map();
-    (db.kontrol||[]).forEach(k => {
+    enriched.forEach(k => {
       const n = String(k.salesPelapor||"").trim();
       if (n && !seen.has(normTxt(n))) seen.set(normTxt(n), n);
     });
     return [...seen.values()].sort((a,b)=>a.localeCompare(b)).map(n => ({ value:n, label:n }));
-  }, [db.kontrol]);
+  }, [enriched]);
 
   // ✅ Sales yang bertugas per wilayah — supaya kolom/filter Sales Pelapor tidak
   // menampilkan nama sales dari wilayah lain.
@@ -862,9 +876,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       (riwayat[k.wilayahId] ||= []).push({ nama:n, waktu: `${k.tanggal||""}|${String(k.createdAt||0).padStart(15,"0")}` });
     });
     const penggunaSales = {};
-    (db.pengguna||[]).filter(p => p.role === "Sales" && p.wilayahId && String(p.nama||"").trim())
+    (db.pengguna||[]).filter(p => p.role === "Sales" && String(p.nama||"").trim())
       .sort((a,b) => String(a.nama).localeCompare(String(b.nama)))
-      .forEach(p => { (penggunaSales[p.wilayahId] ||= []).push(String(p.nama).replace(/\s+/g," ").trim()); });
+      .forEach(p => wilayahPengguna(p).forEach(wid => { (penggunaSales[wid] ||= []).push(String(p.nama).replace(/\s+/g," ").trim()); }));
     const hasil = {};
     (db.wilayah||[]).forEach(w => {
       const terbaru = [...(riwayat[w.id]||[])].sort((a,b) => b.waktu.localeCompare(a.waktu)).map(r => r.nama);
@@ -904,7 +918,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (filter.q) return [];
     return (db.penjualanLuar||[])
       .filter(pl =>
-        (!isSalesRestricted || pl.wilayahId===salesWilayahId) &&
+        bolehWilayah(pl.wilayahId) &&
         (!filter.wilayahId || pl.wilayahId === filter.wilayahId) &&
         (!filter.ruteId    || pl.ruteId    === filter.ruteId) &&
         (!filter.bulan     || pl.tanggal?.startsWith(filter.bulan)) &&
@@ -922,7 +936,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const ruteNama = (db.rute||[]).find(r=>r.id===pl.ruteId)?.nama || "";
         return { ...pl, totalRev, totalBonus, wilayahNama, ruteNama };
       });
-  }, [db.penjualanLuar, produkAktif, filter.wilayahId, filter.ruteId, filter.bulan, filter.tanggal, filter.dari, filter.sampai, filter.q, isSalesRestricted, salesWilayahId]);
+  }, [db.penjualanLuar, produkAktif, filter.wilayahId, filter.ruteId, filter.bulan, filter.tanggal, filter.dari, filter.sampai, filter.q, bolehWilayah]);
 
   // ✅ FIX SINKRONISASI: Penjualan Luar Rute tidak punya konsep "Status
   // Kunjungan" (Toko Tutup/Tidak Terjual/Bermasalah/Isi Manual), rentang
@@ -969,7 +983,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // berapa pun filter yang sedang aktif di tabel.
   const cakupanDiagnostik = useMemo(() => {
     const controlledIds = new Set((db.kontrol||[]).map(k=>k.tokoId));
-    const tokoRelevan = (db.toko||[]).filter(t => t.status==="Aktif" || t.status==="Baru");
+    const tokoRelevan = tokoScope.filter(t => t.status==="Aktif" || t.status==="Baru");
     // ✅ Toko yang baru diinput SAAT siklus kontrol wilayahnya sedang
     // berjalan belum kebagian giliran kunjungan — jangan ikut ditandai
     // "belum pernah dikontrol" (lihat isTokoBaruSiklusBerjalan di atas).
@@ -1003,15 +1017,15 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       .filter(y => !(loadedKontrolYears||[]).includes(y));
 
     return { totalRelevan: tokoRelevan.length, belumPernah, berstokTanpaKontrol, perWilayahSorted, perRuteSorted, tahunBelumDimuat };
-  }, [db.toko, db.kontrol, db.rute, db.wilayah, produkAktif, availableKontrolYears, loadedKontrolYears, cycleStartPerWilayah]);
+  }, [tokoScope, db.kontrol, db.rute, db.wilayah, produkAktif, availableKontrolYears, loadedKontrolYears, cycleStartPerWilayah]);
 
   // ✅ Rute untuk dropdown filter Diagnostik (dipersempit sesuai Wilayah yang dipilih di filter diagnostik)
   const diagnostikRuteOpts = useMemo(() => {
     const list = diagnostikFilterWilayahId
-      ? (db.rute||[]).filter(r=>r.wilayahId===diagnostikFilterWilayahId)
-      : (db.rute||[]);
+      ? ruteScope.filter(r=>r.wilayahId===diagnostikFilterWilayahId)
+      : ruteScope;
     return list.map(r=>({ value:r.id, label:r.nama }));
-  }, [db.rute, diagnostikFilterWilayahId]);
+  }, [ruteScope, diagnostikFilterWilayahId]);
 
   // ✅ Tanggal entri Kontrol Bulanan PALING BARU per toko (dari seluruh data
   // kontrol yang sudah termuat) — dipakai untuk mode "tidak dikontrol dalam
@@ -1048,14 +1062,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - Number(diagnostikRentangHari || 30));
     const cutoffStr = tglLokal(cutoff);
-    const tokoRelevan = (db.toko || []).filter(t => t.status === "Aktif" || t.status === "Baru");
+    const tokoRelevan = tokoScope.filter(t => t.status === "Aktif" || t.status === "Baru");
     return tokoRelevan.filter(t => {
       if (isTokoBaruSiklusBerjalan(t)) return false;
       const last = lastKontrolByToko[t.id];
       if (last && last.catatanStatus === "masalah") return false;
       return !last || last.tanggal < cutoffStr;
     });
-  }, [diagnostikMode, diagnostikRentangHari, cakupanDiagnostik.belumPernah, db.toko, lastKontrolByToko, cycleStartPerWilayah]);
+  }, [diagnostikMode, diagnostikRentangHari, cakupanDiagnostik.belumPernah, tokoScope, lastKontrolByToko, cycleStartPerWilayah]);
 
   // ✅ Daftar "belum pernah dikontrol" setelah disaring Wilayah/Rute/pencarian —
   // dipakai baik untuk tabel "Lihat Daftar Toko" maupun tombol "Ekspor Excel",
@@ -1081,8 +1095,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     () => (viewMode === "monthly" ? indeksKontrolPerToko(enriched) : null), [viewMode, enriched]);
   const tokoPerRute = useMemo(() => {
     if (viewMode !== "monthly" || !kontrolPerTokoEnriched) return [];
-    return hitungTokoPerRute({ rute: db.rute, wilayah: db.wilayah, toko: db.toko }, kontrolPerTokoEnriched, filter);
-  }, [viewMode, db.rute, db.wilayah, db.toko, filter, kontrolPerTokoEnriched]);
+    return hitungTokoPerRute({ rute: ruteScope, wilayah: db.wilayah, toko: tokoScope }, kontrolPerTokoEnriched, filter);
+  }, [viewMode, ruteScope, db.wilayah, tokoScope, filter, kontrolPerTokoEnriched]);
 
   function getInitialStok(tokoId, produkId) {
     const toko = (db.toko||[]).find(t=>t.id===tokoId);
@@ -1185,7 +1199,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (isSalesRestricted) {
       const tokoObj = (db.toko||[]).find(t=>t.id===pforn.tokoId);
       const ruteObj = tokoObj ? (db.rute||[]).find(r=>r.id===tokoObj.ruteId) : null;
-      if (ruteObj?.wilayahId !== salesWilayahId) {
+      if (!bolehWilayah(ruteObj?.wilayahId)) {
         return alert("Sebagai Sales, kamu hanya boleh mengajukan penyesuaian stok untuk toko di wilayahmu sendiri.");
       }
     }
@@ -1260,8 +1274,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // wilayah seperti sebelumnya.
   function openLuarRute() {
     const today = tglLokal();
-    const initial = { tanggal:today, keterangan:"", dicatatOleh:"", wilayahId: filter.wilayahId||"", ruteId: filter.ruteId||"" };
-    const widAwal = initial.wilayahId || (isSalesRestricted ? salesWilayahId : "");
+    const initial = { tanggal:today, keterangan:"", dicatatOleh:"", wilayahId: filter.wilayahId||wilayahDefault, ruteId: filter.ruteId||"" };
+    const widAwal = initial.wilayahId;
     if (widAwal) initial.dicatatOleh = salesPerWilayah[widAwal]?.utama || "";
     salesLuarManualRef.current = false;
     produkAktif.forEach(p => { initial[`terjual_${p.id}`] = 0; initial[`bonusInput_${p.id}`] = 0; });
@@ -1273,7 +1287,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (!lforn?.tanggal) return alert("Tanggal wajib diisi");
     if (cekTutupBuku(lforn.tanggal)) return;
     if (!lforn?.wilayahId) return alert("Wilayah wajib diisi — penjualan luar rute tetap menjadi tanggung jawab sales di wilayah tugasnya");
-    if (isSalesRestricted && lforn.wilayahId !== salesWilayahId) {
+    if (isSalesRestricted && !bolehWilayah(lforn.wilayahId)) {
       return alert("Sebagai Sales, kamu hanya boleh mencatat penjualan luar rute untuk wilayahmu sendiri.");
     }
     const adaTerjualLuar = produkAktif.some(p => Number(lforn[`terjual_${p.id}`]||0) > 0);
@@ -1351,7 +1365,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       nominalDisetor:"", keteranganSetoran:"",
       // Terisi otomatis sesuai wilayah (Sales: wilayahnya; Admin: wilayah di filter
       // kalau ada, selain itu menyusul begitu toko/wilayah dipilih di modal).
-      salesPelapor: salesPerWilayah[isSalesRestricted ? salesWilayahId : (filter.wilayahId||"")]?.utama || "",
+      salesPelapor: salesPerWilayah[filter.wilayahId||wilayahDefault]?.utama || "",
       tagihanLama:"" };
     salesManualRef.current = false;
     produkAktif.forEach(p => {
@@ -1364,7 +1378,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     setFotoDraft({});
     // ✅ FIX: untuk Sales, wilayah modal SELALU dipaksa ke wilayahnya sendiri
     // (jangan ikut apa adanya filter.wilayahId, jaga-jaga kalau kosong/berubah).
-    setModalFilter({ wilayahId: isSalesRestricted ? salesWilayahId : (filter.wilayahId||""), ruteId: filter.ruteId||"" });
+    setModalFilter({ wilayahId: filter.wilayahId||wilayahDefault, ruteId: filter.ruteId||"" });
     setInfoStatusOtomatis("");
     setModal("add");
   }
@@ -1447,7 +1461,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (isSalesRestricted) {
       const tokoDipilih = (db.toko||[]).find(t=>t.id===form.tokoId);
       const ruteDipilih = tokoDipilih ? (db.rute||[]).find(r=>r.id===tokoDipilih.ruteId) : null;
-      if (!ruteDipilih || ruteDipilih.wilayahId !== salesWilayahId) {
+      if (!ruteDipilih || !bolehWilayah(ruteDipilih.wilayahId)) {
         return alert("Toko ini berada di luar wilayah Anda. Kontrol tidak dapat disimpan.");
       }
     }
@@ -1593,7 +1607,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const ruteObj = (db.rute||[]).find(r=>r.id===ruteId);
     if (isSalesRestricted) {
       if (!bolehTambahToko) return alert("Kamu tidak punya izin menambah toko. Hubungi Admin.");
-      if (!ruteObj || ruteObj.wilayahId !== salesWilayahId) {
+      if (!ruteObj || !bolehWilayah(ruteObj.wilayahId)) {
         return alert("Sebagai Sales, kamu hanya boleh menambahkan toko di wilayahmu sendiri.");
       }
       if (status !== "Aktif" && status !== "Baru") return alert("Status awal toko harus Aktif atau Baru.");
@@ -1810,7 +1824,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   }
 
   const ruteOpts = ruteFiltered.map(r=>({ value:r.id, label:r.nama }));
-  const wilayahOpts = (db.wilayah||[]).map(w=>({ value:w.id, label:w.nama }));
+  const wilayahOpts = (db.wilayah||[]).filter(w=>bolehWilayah(w.id)).map(w=>({ value:w.id, label:w.nama }));
 
   // ✅ Opsi Rute khusus modal Penjualan Luar Rute — ikut cascade dari Wilayah
   // yang dipilih di form itu (sama seperti pola cascade Wilayah → Rute di
@@ -1818,21 +1832,17 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // sebenarnya jadi sumber penjualan luar rute tsb.
   const luarRuteRuteOpts = useMemo(() => {
     const wid = luarRuteForm?.wilayahId;
-    const list = wid ? (db.rute||[]).filter(r=>r.wilayahId===wid) : (db.rute||[]);
+    const list = wid ? ruteScope.filter(r=>r.wilayahId===wid) : ruteScope;
     return [...list]
       .sort((a,b)=>naturalCompare(a.nama||"", b.nama||""))
       .map(r=>({ value:r.id, label:r.nama }));
-  }, [db.rute, luarRuteForm?.wilayahId]);
+  }, [ruteScope, luarRuteForm?.wilayahId]);
 
   // Opsi Rute & Toko di dalam modal Tambah/Edit Kontrol — mengikuti cascade Wilayah → Rute → Toko
   const modalRuteOpts = useMemo(() => {
     let list = modalFilter.wilayahId
-      ? (db.rute||[]).filter(r=>r.wilayahId===modalFilter.wilayahId)
-      : (db.rute||[]);
-    // ✅ FIX: Sales cuma boleh pilih rute di wilayahnya sendiri — sebelumnya
-    // dropdown ini tidak dibatasi sama sekali, sehingga Sales bisa memilih
-    // rute (dan toko) di wilayah manapun lewat modal Tambah Kontrol.
-    if (isSalesRestricted) list = list.filter(r=>r.wilayahId===salesWilayahId);
+      ? ruteScope.filter(r=>r.wilayahId===modalFilter.wilayahId)
+      : ruteScope;
     return [...list].sort((a,b) => {
       const wA = (db.wilayah||[]).find(w=>w.id===a.wilayahId)?.nama||"";
       const wB = (db.wilayah||[]).find(w=>w.id===b.wilayahId)?.nama||"";
@@ -1840,7 +1850,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       if (wCompare !== 0) return wCompare;
       return naturalCompare(a.nama||"", b.nama||"");
     }).map(r=>({ value:r.id, label:r.nama }));
-  }, [db.rute, db.wilayah, modalFilter.wilayahId, isSalesRestricted, salesWilayahId]);
+  }, [ruteScope, db.wilayah, modalFilter.wilayahId]);
 
   // ✅ Rentang siklus per wilayah — pakai algoritma bersama yang SAMA
   // dengan "Siklus Wilayah" di Rekap (lib/dataHelpers.js →
@@ -1906,16 +1916,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
   const modalTokoOpts = useMemo(() => {
     // Tampilkan toko Aktif DAN Baru di dropdown kontrol (jangan tampilkan Non-Aktif)
-    // Label disertai badge status supaya petugas langsung tahu statusnya tanpa buka tab Toko
-    let list = (db.toko||[]).filter(t => t.status === "Aktif" || t.status === "Baru");
-    // ✅ FIX: Sales cuma boleh pilih toko di wilayahnya sendiri, sama seperti
-    // sudah diterapkan di allTokoOpts (Penyesuaian Stok) — sebelumnya dropdown
-    // toko di modal Tambah Kontrol ini tidak ikut dibatasi, jadi Sales bisa
-    // input kontrol untuk toko wilayah lain.
-    if (isSalesRestricted) {
-      const ruteIdsSendiri = new Set((db.rute||[]).filter(r=>r.wilayahId===salesWilayahId).map(r=>r.id));
-      list = list.filter(t=>ruteIdsSendiri.has(t.ruteId));
-    }
+    // Label disertai badge status supaya petugas langsung tahu statusnya tanpa buka tab Toko.
+    // tokoScope: Sales hanya toko di wilayahnya sendiri.
+    let list = tokoScope.filter(t => t.status === "Aktif" || t.status === "Baru");
     if (modalFilter.ruteId) {
       list = list.filter(t=>t.ruteId===modalFilter.ruteId);
     } else if (modalFilter.wilayahId) {
@@ -1958,7 +1961,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         : null;
       return { value:t.id, label: `${t.nama}${statusBadge}${t.kode?` (${t.kode})` :""}`, sudahDikontrol, extraBadge, secondaryBadge };
     });
-  }, [db.toko, db.rute, kontrolByTokoMap, ruteByIdForModal, modalFilter, form.tanggal, form.id, modal, isSalesRestricted, salesWilayahId, siklusRangePerWilayah]);
+  }, [tokoScope, db.rute, kontrolByTokoMap, ruteByIdForModal, modalFilter, form.tanggal, form.id, modal, siklusRangePerWilayah]);
 
   // ✅ Flag toko yang sedang dipilih di form: apakah SUDAH ada entri kontrol
   // untuk tanggal yang sama (dipakai untuk banner peringatan di modal)
@@ -1971,15 +1974,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
   // Daftar toko untuk dropdown Penyesuaian Stok (tidak terikat filter wilayah/rute modal kontrol)
   const allTokoOpts = useMemo(() => {
-    return (db.toko||[])
+    return tokoScope
       .filter(t => t.status === "Aktif" || t.status === "Baru")
-      .filter(t => {
-        if (!isSalesRestricted) return true;
-        const rute = ruteByIdForModal.get(t.ruteId) || null;
-        return rute?.wilayahId === salesWilayahId; // Sales cuma boleh pilih toko wilayahnya sendiri
-      })
       .map(t => ({ value:t.id, label: `${t.nama}${t.kode?` (${t.kode})`:""}` }));
-  }, [db.toko, ruteByIdForModal, isSalesRestricted, salesWilayahId]);
+  }, [tokoScope]);
 
   // Import Kontrol Bulanan dari Excel
   function importKontrolFromRows(rows) {
@@ -3016,8 +3014,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
       {/* Modal Tambah Toko Cepat */}
       {tambahTokoModal && (() => {
-        const ruteOptsForToko = [...(db.rute||[])]
-          .filter(r => !isSalesRestricted || r.wilayahId===salesWilayahId) // Sales cuma boleh pilih rute wilayahnya sendiri
+        const ruteOptsForToko = [...ruteScope] // Sales cuma boleh pilih rute wilayahnya sendiri
           .sort((a,b) => {
           const wA = (db.wilayah||[]).find(w=>w.id===a.wilayahId)?.nama||"";
           const wB = (db.wilayah||[]).find(w=>w.id===b.wilayahId)?.nama||"";
@@ -3161,8 +3158,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             <Input label="Wilayah" value={luarRuteForm.wilayahId||""}
               onChange={v=>setLuarRuteForm(p=>({ ...p, wilayahId:v, ruteId:"",
                 ...(!salesLuarManualRef.current ? { dicatatOleh: salesPerWilayah[v]?.utama || "" } : {}) }))}
-              options={wilayahOpts} required placeholder="Pilih wilayah..." disabled={isSalesRestricted}
-              hint={isSalesRestricted ? "Terkunci ke wilayah tugasmu" : "Wilayah tugas sales — penjualan ini akan ikut masuk ke Rekap Siklus wilayah ini"} />
+              options={wilayahOpts} required placeholder="Pilih wilayah..." disabled={!bisaPilihWilayah}
+              hint={!bisaPilihWilayah ? "Terkunci ke wilayah tugasmu" : "Wilayah tugas sales — penjualan ini akan ikut masuk ke Rekap Siklus wilayah ini"} />
             <Input label="Tanggal" value={luarRuteForm.tanggal} onChange={v=>lf("tanggal",v)} type="date" required />
           </div>
           <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
@@ -3231,7 +3228,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       {isSalesRestricted && (
         <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
           padding:"8px 14px", marginBottom:12, fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8 }}>
-          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Anda hanya dapat melihat data wilayah: <b>{(db.wilayah||[]).find(w=>w.id===salesWilayahId)?.nama || salesWilayahId}</b>
+          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Anda hanya dapat melihat data wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "belum diatur — hubungi Admin"}</b>
         </div>
       )}
       <FilterBar filters={[
@@ -3248,7 +3245,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         { key:"dari",      label:"Dari Tgl",   value:filterLive.dari||"",   type:"date" },
         { key:"sampai",    label:"Sampai Tgl", value:filterLive.sampai||"", type:"date" },
         { key:"salesPelapor", label:"Sales Pelapor", value:filterLive.salesPelapor||"", options:salesOptsFilter },
-        ...(!isSalesRestricted ? [{ key:"wilayahId", label:"Wilayah",  value:filterLive.wilayahId, options:wilayahOpts }] : []),
+        ...(bisaPilihWilayah ? [{ key:"wilayahId", label:"Wilayah",  value:filterLive.wilayahId, options:wilayahOpts }] : []),
         { key:"ruteId",    label:"Rute",     value:filterLive.ruteId,    options:ruteOpts },
         { key:"catatanStatus", label:"Status Kunjungan", value:filterLive.catatanStatus,
           options:[
@@ -3266,7 +3263,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           return { ...p, wilayahId:v, ruteId:"", salesPelapor: salesMasihCocok ? p.salesPelapor : "" };
         });
         else setFilter(p=>({...p,[k]:v}));
-      }} onReset={()=>setFilter({wilayahId: salesWilayahId||"", ruteId:"", bulan:"", tanggal:"", dari:"", sampai:"", salesPelapor:"", q:"",
+      }} onReset={()=>setFilter({wilayahId: wilayahDefault, ruteId:"", bulan:"", tanggal:"", dari:"", sampai:"", salesPelapor:"", q:"",
         cekTanggal: hariIniLokal(), hanyaBelumHariIni:false,
         catatanStatus:"", minJumlah:"", maxJumlah:"", kunjunganBerulang:false, piutangBelumTercatat:false})} />
 
@@ -3755,7 +3752,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         // data tanpa terpengaruh).
         const luarList = (db.penjualanLuar||[])
           .filter(pl =>
-            (!isSalesRestricted || pl.wilayahId===salesWilayahId) &&
+            bolehWilayah(pl.wilayahId) &&
             (!filter.bulan || pl.tanggal?.startsWith(filter.bulan)) &&
             (!filter.tanggal || pl.tanggal===filter.tanggal) &&
             (!filter.wilayahId || pl.wilayahId===filter.wilayahId) &&
@@ -3850,11 +3847,11 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             {/* ✅ FIX: untuk Sales, field Wilayah dikunci (tidak bisa diganti) —
                 sebelumnya dropdown ini terbuka untuk semua wilayah, jadi Sales
                 bisa input kontrol ke wilayah manapun lewat modal ini. */}
-            {isSalesRestricted ? (
+            {!bisaPilihWilayah ? (
               <div>
                 <div style={{ fontSize:12.5, fontWeight:600, color:T.gray600, marginBottom:5 }}>Wilayah</div>
                 <div style={{ padding:"8px 10px", background:T.gray50, border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, color:T.gray700 }}>
-                  <Icon.lock size={12} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:4}}/>{(db.wilayah||[]).find(w=>w.id===salesWilayahId)?.nama || salesWilayahId}
+                  <Icon.lock size={12} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:4}}/>{namaWilayah(salesWilayahIds, db.wilayah) || "Belum diatur"}
                 </div>
               </div>
             ) : (
