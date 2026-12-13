@@ -18,8 +18,8 @@ import { usePersistedState } from "../../hooks/usePersistedState";
 import { hariIniLokal } from "../../lib/analitikToko";
 import { urutkanKontrol, bangunIndeksKontrol, saringKontrol, indeksKontrolPerToko, hitungTokoPerRute, ringkasanPerTanggal, hitungRingkasanProduk } from "../../lib/kontrolFilter";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
-import { FotoKunjunganInput, FotoKunjunganGaleri } from "../../components/FotoKunjungan";
-import { tambahFotoAntrean, SLOT_KEYS } from "../../lib/fotoKunjungan";
+import { FotoKunjunganInput, FotoKunjunganGaleri, FotoTokoBaruInput } from "../../components/FotoKunjungan";
+import { tambahFotoAntrean, tambahFotoTokoAntrean, fotoAktif, SLOT_KEYS } from "../../lib/fotoKunjungan";
 
 // Array kosong BERSAMA (stabil antar render) supaya useMemo yang bergantung padanya tidak
 // dianggap berubah tiap render.
@@ -34,8 +34,11 @@ const WA_GAYA_STATUS = {
   manual:  { waGaya: "tebalmiring", waKet: "Isi Manual" },
 };
 
-function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy }) {
+function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko }) {
   const isSalesRestricted = !!salesWilayahId; // true jika Sales dengan wilayah spesifik
+  // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (sama dengan Master Toko).
+  const bisaUbahFotoToko = !isSalesRestricted || !!bolehFotoToko;
+  const [fotoTokoBaru, setFotoTokoBaru] = useState(null); // File mentah, terpisah dari tambahTokoForm
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({ tokoId:"", tanggal:"", catatanStatus:"", catatan:"" });
   // Foto kunjungan (File mentah) sengaja state TERPISAH: `submit()` mem-spread `{...form}` ke record RTDB,
@@ -1617,9 +1620,18 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       payload[`stok_${p.id}`] = (produkIds||[]).includes(p.id) ? Number(tambahTokoForm[`stok_${p.id}`]||0) : 0;
     });
     addRecord("toko", payload);
+    // Foto toko baru → antrean foto yang sama dengan Master Toko (tahan offline). Toko sudah tersimpan;
+    // kalau foto gagal disiapkan, ditambah lewat kolom "Foto" di Master Toko.
+    let pesanFoto = "";
+    if (fotoTokoBaru && bisaUbahFotoToko && fotoAktif()) {
+      tambahFotoTokoAntrean({ tokoId:newId, file:fotoTokoBaru })
+        .catch(e => alert(`Toko "${nama}" tersimpan, tetapi foto gagal disiapkan: ${e?.message || e}\nTambahkan lewat kolom "Foto" di Master Toko.`));
+      pesanFoto = " Foto akan dikirim otomatis saat online.";
+    }
+    setFotoTokoBaru(null);
     setTambahTokoModal(false);
     setTambahTokoForm({ nama:"", ruteId:"", status:"Aktif", catatan:"", produkIds:[] });
-    alert(`Toko "${nama}" berhasil ditambahkan!`);
+    alert(`Toko "${nama}" berhasil ditambahkan!${pesanFoto}`);
   }
 
   function openTokoStatusModal(toko) {
@@ -2981,6 +2993,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>{
             // Pre-fill rute dari filter aktif jika ada
             setTambahTokoForm({ nama:"", ruteId:filter.ruteId||"", status:"Aktif", catatan:"", produkIds:[] });
+            setFotoTokoBaru(null);
             setTambahTokoModal(true);
           }} icon={Icon.toko}>Tambah Toko</Btn>
           <Btn variant="secondary" style={{ width:"100%", justifyContent:"center" }} onClick={()=>openPenyesuaian("")} icon={Icon.wrench}>Penyesuaian Stok</Btn>
@@ -3055,6 +3068,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             </div>
             <Input label="Catatan" value={tambahTokoForm.catatan||""} onChange={v=>ttf("catatan",v)}
               type="textarea" placeholder="Opsional" />
+            <FotoTokoBaruInput file={fotoTokoBaru} setFile={setFotoTokoBaru} bisaUbah={bisaUbahFotoToko} />
             <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>
               <Btn variant="secondary" onClick={()=>setTambahTokoModal(false)}>Batal</Btn>
               <Btn onClick={submitTambahToko} icon={Icon.checkCircle}>Simpan Toko</Btn>

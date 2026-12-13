@@ -49,6 +49,10 @@ test("Sales TANPA izin (false / belum ada) ditolak", () => {
   assert.equal(tulisToko(SALES, undefined, "fotoToko", "k3f9a1"), false);
 });
 test("izin foto tidak membuka field lain (nama tetap ditolak untuk Sales)", () => assert.equal(tulisToko(SALES, true, "nama", "Baru"), false));
+test("Menghapus fotoToko (null) mengikuti izin yang sama: Sales berizin boleh, tanpa izin ditolak", () => {
+  assert.equal(tulisToko(SALES, true, "fotoToko", null), true);
+  assert.equal(tulisToko(SALES, false, "fotoToko", null), false);
+});
 test("Admin boleh menulis fotoToko", () => assert.equal(tulisToko(ADMIN, undefined, "fotoToko", "k3f9a1"), true));
 test("fotoToko hanya menerima token pendek", () => {
   assert.equal(validToko("k3f9a1"), true);

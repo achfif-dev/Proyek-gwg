@@ -6,16 +6,32 @@ import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
-import { FotoTokoModal } from "../../components/FotoKunjungan";
-import { fotoAktif } from "../../lib/fotoKunjungan";
+import { FotoTokoModal, FotoTokoBaruInput } from "../../components/FotoKunjungan";
+import { fotoAktif, tambahFotoTokoAntrean } from "../../lib/fotoKunjungan";
 
 // ✅ CODE-SPLITTING: autoUpgradeBaruToAktif() dipindah ke src/lib/dataHelpers.js
 // supaya App.jsx bisa memanggilnya tanpa memuat komponen TabToko yang berat.
 
-function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted, bolehFotoToko }) {
+function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahId, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko }) {
   // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehFotoToko).
   const bisaUbahFoto = !isSalesRestricted || !!bolehFotoToko;
+  // Ubah nama toko: Admin/Manajer lewat Edit Toko; Sales hanya kalau Admin memberi izin (pengguna.bolehUbahNamaToko),
+  // lewat modal kecil yang HANYA menulis field `nama` (rules v21 tidak membuka field lain untuk Sales).
+  const [namaModal, setNamaModal] = useState(null); // { id, nama, ruteId, namaBaru }
+  function openUbahNama(row) { setNamaModal({ id: row.id, nama: row.nama, ruteId: row.ruteId, namaBaru: row.nama }); }
+  function submitUbahNama() {
+    const baru = String(namaModal.namaBaru || "").trim().replace(/\s+/g, " ");
+    if (!baru) return alert("Nama toko wajib diisi");
+    if (baru.length > 200) return alert("Nama toko terlalu panjang (maks 200 karakter)");
+    if (baru === namaModal.nama) { setNamaModal(null); return; }
+    const isDup = (db.toko||[]).some(t => normTxt(t.nama) === normTxt(baru) && t.ruteId === namaModal.ruteId && t.id !== namaModal.id);
+    if (isDup) return alert(`Nama toko "${baru}" sudah terdaftar di rute ini. Data TIDAK tersimpan.`);
+    updateRecord("toko", namaModal.id, { nama: baru });
+    setNamaModal(null);
+  }
   const [fotoModalId, setFotoModalId] = useState(null);
+  // Foto untuk toko BARU (File mentah) — state terpisah dari `form` supaya File tidak ikut tersimpan ke RTDB.
+  const [fotoTokoBaru, setFotoTokoBaru] = useState(null);
   const [modal, setModal] = useState(null);
   const [stokModal, setStokModal] = useState(null);
   const [form, setForm] = useState({ nama:"", ruteId:"", status:"Aktif", produkIds:[], catatan:"" });
@@ -174,6 +190,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   function openAdd() {
     setForm({ nama:"", ruteId:"", status:"Aktif", produkIds:[], catatan:"" });
     setFormWilayahId("");
+    setFotoTokoBaru(null);
     setModal("add");
   }
   function openEdit(row) {
@@ -182,6 +199,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     const ruteObj = (db.rute||[]).find(r=>r.id===row.ruteId);
     setFormWilayahId(ruteObj?.wilayahId || "");
     setForm({ ...row, produkIds });
+    setFotoTokoBaru(null);
     setModal("edit");
   }
   function submit() {
@@ -239,6 +257,12 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // sejak tanggal berapa (bukan cuma status terkini).
       const statusHistory = appendStatusHistory([], form.status || "Aktif", tanggalMasuk || today, "Toko didaftarkan");
       addRecord("toko", { ...form, ...produkFlags, ...stokFlags, id:newId, kode:prefix+counter, tanggalMasuk, statusHistory });
+      // Foto toko baru → antrean foto (kompres, simpan lokal, upload saat online). Toko sudah tersimpan;
+      // kalau foto gagal disiapkan, data toko tetap aman dan foto bisa ditambah lewat kolom "Foto".
+      if (fotoTokoBaru && bisaUbahFoto && fotoAktif()) {
+        tambahFotoTokoAntrean({ tokoId:newId, file:fotoTokoBaru })
+          .catch(e => alert(`Toko tersimpan, tetapi foto gagal disiapkan: ${e?.message || e}\nTambahkan lewat kolom "Foto" di Master Toko.`));
+      }
     } else {
       // Jika status diubah ke Baru dan belum ada tanggalMasuk, isi sekarang
       const existing = (db.toko||[]).find(t=>t.id===form.id);
@@ -284,6 +308,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
         recalcTokoStok(db, produkAktif, form.id, updateRecord, undefined, [...(db.penyesuaian||[]), entriBaru]);
       }
     }
+    setFotoTokoBaru(null);
     setModal(null);
   }
 
@@ -564,8 +589,8 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       {isSalesRestricted && (
         <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
           padding:"8px 14px", fontSize:12, color:T.green, marginBottom:12 }}>
-          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Menampilkan toko di wilayah kamu saja. Kamu bisa memperbaiki Nama Toko & Rute; perubahan
-          status/produk/stok perlu Admin atau Manajer.
+          <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Menampilkan toko di wilayah kamu saja. Kamu bisa {bolehUbahNamaToko ? "mengubah Nama Toko" : "melihat data toko"}{bisaUbahFoto ? (bolehUbahNamaToko ? " dan " : " dan mengelola ") + "foto toko" : ""}; perubahan
+          rute/status/produk perlu Admin atau Manajer, dan koreksi stok lewat pengajuan.
         </div>
       )}
       <FilterBar filters={[
@@ -603,7 +628,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
             mencatat penarikan stok sebagai Penyesuaian beraudit), dan ceklis
             "Produk yang Dijual" (melewati alur approval Penyesuaian Stok
             sepenuhnya). Dikunci sama seperti onDelete. */}
-        <Table columns={cols} data={data} onEdit={isSalesRestricted ? undefined : openEdit}
+        <Table columns={cols} data={data} onEdit={isSalesRestricted ? (bolehUbahNamaToko ? openUbahNama : undefined) : openEdit}
           onDelete={isSalesRestricted ? undefined : (id=>{ if(confirm("Hapus toko ini?")) deleteRecord("toko",id); })}
           selectedIds={selectedIds} onToggleSelect={toggleSelect} onToggleSelectAll={toggleSelectAll} />
       </Card>
@@ -758,6 +783,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
             onChange={v=>{ setFormWilayahId(v); f("ruteId",""); }}
             options={wilayahOpts} placeholder="Pilih wilayah untuk filter rute..." />
           <SearchableSelect label="Rute" value={form.ruteId} onChange={v=>f("ruteId",v)} options={ruteOptsFiltered} required placeholder={formWilayahId ? "Pilih rute..." : "Cari rute / wilayah..."} />
+          {modal==="add" && <FotoTokoBaruInput file={fotoTokoBaru} setFile={setFotoTokoBaru} bisaUbah={bisaUbahFoto} />}
           {!isSalesRestricted && (
             <>
               <Input label="Status" value={form.status} onChange={v=>f("status",v)}
@@ -897,9 +923,23 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           </div>
         </Modal>
       )}
+      {namaModal && (
+        <Modal title="Ubah Nama Toko" onClose={()=>setNamaModal(null)} width={420}>
+          <Input label="Nama Toko" value={namaModal.namaBaru} required
+            onChange={v=>setNamaModal(m=>({ ...m, namaBaru: v }))} placeholder="cth: Toko Barokah" />
+          <div style={{ fontSize:11.5, color:T.gray600, marginBottom:12 }}>
+            Hanya nama yang berubah. Kode, rute, status, produk, dan stok toko tetap.
+          </div>
+          <div style={{ display:"flex", gap:10, justifyContent:"flex-end" }}>
+            <Btn variant="secondary" onClick={()=>setNamaModal(null)}>Batal</Btn>
+            <Btn onClick={submitUbahNama}>Simpan</Btn>
+          </div>
+        </Modal>
+      )}
+
       {fotoModalId && (
         <FotoTokoModal toko={(db.toko||[]).find(t=>t.id===fotoModalId) || { id:fotoModalId, nama:"" }}
-          bisaUbah={bisaUbahFoto} onClose={()=>setFotoModalId(null)} />
+          bisaUbah={bisaUbahFoto} updateRecord={updateRecord} onClose={()=>setFotoModalId(null)} />
       )}
     </div>
   );

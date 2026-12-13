@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { T } from "../theme/tokens";
 import {
   SLOT_FOTO, fieldFoto, fotoAktif, urlThumb, urlPenuh, WAJIB_KAMERA,
-  urlFotoTokoPenuh, tambahFotoTokoAntrean,
+  urlFotoTokoPenuh, tambahFotoTokoAntrean, hapusAntreanFotoToko,
   daftarAntreanFoto, langgananAntreanFoto,
 } from "../lib/fotoKunjungan";
 import { Btn, Modal } from "./ui";
@@ -122,10 +122,38 @@ export function FotoKunjunganGaleri({ rec }) {
   );
 }
 
+// Input foto untuk form TAMBAH toko (Master Toko & Tambah Toko cepat di Kontrol).
+// `file` = File draft (state TERPISAH dari form toko, supaya File tidak ikut ke-spread ke record RTDB).
+// Setelah toko disimpan, pemanggil menjalankan tambahFotoTokoAntrean({ tokoId, file }) — alur yang sama
+// dengan FotoTokoModal (kompres → antrean IndexedDB → Cloudinary → token ditulis ke field `fotoToko`).
+// Hanya ditampilkan untuk yang berhak (lihat `bisaUbah`), sama dengan aturan tombol "＋ Foto" di Master Toko.
+export function FotoTokoBaruInput({ file, setFile, bisaUbah = true }) {
+  const pratinjau = usePratinjau(file);
+  if (!fotoAktif() || !bisaUbah) return null;
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: 12, fontWeight: 600, color: T.gray600, marginBottom: 6 }}>Foto Toko (opsional)</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {pratinjau
+          ? <img src={pratinjau} alt="Foto toko" style={kotak} />
+          : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}>📷</div>}
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <TombolAmbil onFile={setFile} />
+          <div style={{ fontSize: 11, color: T.gray600, lineHeight: 1.3 }}>
+            {file ? "Siap dikirim setelah toko disimpan" : "Tampak depan toko. Dikompres otomatis & dikirim di latar belakang."}
+          </div>
+          {file && <button type="button" onClick={() => setFile(null)}
+            style={{ fontSize: 11, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 0, textAlign: "left" }}>Batalkan</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Foto MASTER toko (data toko) ────────────────────────────────────────
 // Modal kecil dari tabel Master Toko. `bisaUbah` = Admin/Manajer, atau Sales yang diberi izin
 // `bolehFotoToko` oleh Admin (Tab Pengguna). Tanpa izin → hanya melihat.
-export function FotoTokoModal({ toko, bisaUbah, onClose }) {
+export function FotoTokoModal({ toko, bisaUbah, onClose, updateRecord }) {
   const [file, setFile] = useState(null);
   const [antre, setAntre] = useState(false);
   const [sibuk, setSibuk] = useState(false);
@@ -146,6 +174,19 @@ export function FotoTokoModal({ toko, bisaUbah, onClose }) {
     catch (e) { alert(`Foto gagal disiapkan: ${e?.message || e}`); }
     finally { setSibuk(false); }
   }
+  // Hapus = lepas token `fotoToko` dari data toko (+ batalkan foto yang masih antre). File di Cloudinary
+  // tidak ikut terhapus (upload unsigned dari klien tidak boleh menghapus) — tapi tidak lagi ditampilkan.
+  async function hapus() {
+    if (!window.confirm(`Hapus foto toko "${toko.nama}"?`)) return;
+    setSibuk(true);
+    try {
+      await hapusAntreanFotoToko(toko.id);
+      if (toko.fotoToko && updateRecord) updateRecord("toko", toko.id, { fotoToko: null });
+      setFile(null); onClose();
+    } catch (e) { alert(`Foto gagal dihapus: ${e?.message || e}`); }
+    finally { setSibuk(false); }
+  }
+  const bisaHapus = bisaUbah && !!updateRecord && (!!toko.fotoToko || antre);
   return (
     <Modal title={`Foto Toko — ${toko.nama}`} onClose={onClose} width={440}>
       {!fotoAktif() && <div style={{ fontSize: 12, color: "#92400E" }}>Fitur foto belum dikonfigurasi (Cloudinary).</div>}
@@ -165,6 +206,12 @@ export function FotoTokoModal({ toko, bisaUbah, onClose }) {
                 <Btn variant="secondary" onClick={onClose}>Tutup</Btn>
                 <Btn onClick={simpan} disabled={!file || sibuk}>{sibuk ? "Menyiapkan..." : "Simpan Foto"}</Btn>
               </div>
+              {bisaHapus && (
+                <button type="button" onClick={hapus} disabled={sibuk}
+                  style={{ fontSize: 12, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 4 }}>
+                  Hapus Foto
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ textAlign: "center" }}><Btn variant="secondary" onClick={onClose}>Tutup</Btn>

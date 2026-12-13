@@ -172,6 +172,13 @@ export async function tambahFotoTokoAntrean({ tokoId, file }) {
   return token;
 }
 
+// Batalkan foto master toko yang masih antre (belum terkirim). Dipakai saat foto toko dihapus,
+// supaya foto lama yang menunggu tidak terunggah & menulis token lagi setelah dihapus.
+export async function hapusAntreanFotoToko(tokoId) {
+  await hapusItem(`toko:${tokoId}`);
+  kabari();
+}
+
 let sedangProses = false;
 // handler = { kontrol: { ada(id), tulis(id, field, token) }, toko: { ada(id), tulis(id, field, token) } }
 // ada(id) → record sudah ada di state lokal; tulis → menulis field ke RTDB lewat antrean tulis app.
@@ -191,7 +198,9 @@ export async function prosesAntreanFoto(handler) {
       const pid = isToko ? publicIdFotoToko(it.refId, it.token) : publicIdFoto(it.refId, it.slot, it.token);
       const r = await unggahKeCloudinary(it.blob, pid);
       if (r.ok) {
-        h.tulis(it.refId, isToko ? "fotoToko" : fieldFoto(it.slot), it.token);
+        // Item bisa saja dibatalkan (foto dihapus) selagi upload berjalan → jangan tulis token yatim.
+        const masihAda = (await daftarAntreanFoto()).some(x => x.key === it.key && x.token === it.token);
+        if (masihAda) h.tulis(it.refId, isToko ? "fotoToko" : fieldFoto(it.slot), it.token);
         await hapusItem(it.key);
         diproses++;
       } else {

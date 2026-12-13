@@ -1280,7 +1280,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("toko",     { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="toko" ? "block" : "none" }}>
-              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} />
+              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} />
             </div>
           )}
           {canAccessTab("produk",   { isAdmin, isManajer }) && (
@@ -1292,7 +1292,7 @@ export default function GWGSuperApp() {
             <div style={{ display: activeTab==="kontrol" ? "block" : "none" }}>
               <TabKontrol   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahId={!isManajer ? currentUserRecord?.wilayahId||"" : ""}
                 isManajer={isManajer} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} dataStillSyncing={dataStillSyncing}
-                postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} />
+                postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} />
             </div>
           )}
           {canAccessTab("rekap",    { isAdmin, isManajer }) && (
