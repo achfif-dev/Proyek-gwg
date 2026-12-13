@@ -214,7 +214,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
               bingung berulang kali mencoba hal yang percuma — dan langsung
               diarahkan ke jalan keluar yang benar-benar berfungsi. */}
           <div style={{ marginTop:8, fontWeight:400 }}>
-            ⚠️ Catatan: karena keterbatasan sistem, tombol Simpan di bawah <b>kemungkinan besar akan
+            <Icon.warning size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Catatan: karena keterbatasan sistem, tombol Simpan di bawah <b>kemungkinan besar akan
             gagal</b> ("permission denied") walau akses sementara ini aktif. Kalau itu terjadi, hubungi
             pengelola sistem/developer aplikasi ini — perbaikan untuk kondisi ini perlu dilakukan
             langsung lewat Firebase Console, bukan lewat aplikasi.
