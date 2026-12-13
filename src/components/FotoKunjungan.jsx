@@ -24,14 +24,14 @@ const kotak = { width: 96, height: 96, borderRadius: 10, objectFit: "cover", bor
 
 // Dua pintu masuk: "Kamera" (capture) dan "Galeri" (pemilih file biasa). Galeri disembunyikan
 // kalau build diset VITE_FOTO_WAJIB_KAMERA=true.
-function TombolAmbil({ onFile, tampilGaleri = !WAJIB_KAMERA, vertikal = false }) {
+function TombolAmbil({ onFile, tampilGaleri = !WAJIB_KAMERA }) {
   const kam = useRef(null), gal = useRef(null);
-  const kecil = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, fontSize: 11, padding: "4px 8px", whiteSpace: "nowrap", boxSizing: "border-box", ...(vertikal ? { width: "100%" } : {}), borderRadius: 6, border: `1px solid ${T.gray200}`, background: "#fff", color: T.gray800, cursor: "pointer" };
+  const kecil = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 34, height: 34, padding: 0, borderRadius: 8, border: `1px solid ${T.gray200}`, background: "#fff", color: T.gray800, cursor: "pointer" };
   const ambil = (e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; };
   return (
-    <div style={{ display: "flex", flexDirection: vertikal ? "column" : "row", flexWrap: "wrap", justifyContent: "center", gap: 4, ...(vertikal ? { width: "100%" } : {}) }}>
-      <button type="button" style={kecil} onClick={() => kam.current?.click()}><Icon.camera size={12} strokeWidth={2} />Kamera</button>
-      {tampilGaleri && <button type="button" style={kecil} onClick={() => gal.current?.click()}><Icon.image size={12} strokeWidth={2} />Galeri</button>}
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 6 }}>
+      <button type="button" style={kecil} onClick={() => kam.current?.click()} aria-label="Ambil foto dengan kamera" title="Kamera"><Icon.camera size={17} strokeWidth={2} /></button>
+      {tampilGaleri && <button type="button" style={kecil} onClick={() => gal.current?.click()} aria-label="Pilih foto dari galeri" title="Galeri"><Icon.image size={17} strokeWidth={2} /></button>}
       <input ref={kam} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={ambil} />
       <input ref={gal} type="file" accept="image/*" style={{ display: "none" }} onChange={ambil} />
     </div>
@@ -47,7 +47,7 @@ function SlotInput({ slot, file, tokenAda, kontrolId, onPilih, onHapus }) {
       {gambar
         ? <img src={gambar} alt={slot.label} style={kotak} />
         : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}><Icon.camera size={28} strokeWidth={1.6} /></div>}
-      <TombolAmbil vertikal onFile={(f) => onPilih(slot.key, f)} />
+      <TombolAmbil onFile={(f) => onPilih(slot.key, f)} />
       <div style={{ fontSize: 12, fontWeight: 600, textAlign: "center", color: T.gray800 }}>{slot.label}</div>
       <div style={{ fontSize: 10.5, color: T.gray600, textAlign: "center", lineHeight: 1.2 }}>
         {file ? "Siap dikirim" : tokenAda ? "Tersimpan" : slot.hint}
