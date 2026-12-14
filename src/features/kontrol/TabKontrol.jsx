@@ -4275,10 +4275,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             })()}
           </div>
 
+          <FotoKunjunganInput draft={fotoDraft} setDraft={setFotoDraft} record={modal==="edit" ? form : null} kontrolId={modal==="edit" ? form.id : ""} />
+
           {/* Status kunjungan: selalu tampil.
                - Saat tidak ada penjualan → WAJIB dipilih
-               - Saat ada penjualan       → OPSIONAL (untuk catatan tambahan) */}
-          <div style={{ marginBottom:14 }}>
+               - Saat ada penjualan       → OPSIONAL (untuk catatan tambahan)
+               Posisi: paling bawah form, setelah Foto Kunjungan, sebelum tombol Batal/Simpan. */}
+          <div style={{ marginTop:16, marginBottom:14 }}>
             <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8, flexWrap:"wrap" }}>
               <div style={{ fontSize:12, fontWeight:600, color:T.gray600 }}>Status Kunjungan</div>
               {!adaTerjual
@@ -4357,7 +4360,6 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             )}
           </div>
 
-          <FotoKunjunganInput draft={fotoDraft} setDraft={setFotoDraft} record={modal==="edit" ? form : null} kontrolId={modal==="edit" ? form.id : ""} />
 
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>
             <Btn variant="secondary" onClick={()=>setModal(null)}>Batal</Btn>
