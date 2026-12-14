@@ -120,6 +120,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -229,7 +233,13 @@ jobs:
           if [ -n "${{ github.event.inputs.versionName }}" ]; then
             EXTRA_ARGS="-PversionName=${{ github.event.inputs.versionName }}"
           fi
-          ./gradlew assembleRelease -PversionCode=${{ github.run_number }} $EXTRA_ARGS
+          # Retry otomatis: Maven Central kadang membalas 429 (Too Many Requests) ke IP runner GitHub.
+          for i in 1 2 3 4; do
+            if ./gradlew assembleRelease --no-daemon --stacktrace -PversionCode=${{ github.run_number }} $EXTRA_ARGS; then exit 0; fi
+            echo "::warning::Gradle gagal (percobaan $i/4), tunggu lalu coba lagi..."
+            sleep $((i * 45))
+          done
+          exit 1
 
       - name: Build AAB release (signed) — untuk upload ke Play Console
         working-directory: android
@@ -243,7 +253,13 @@ jobs:
           if [ -n "${{ github.event.inputs.versionName }}" ]; then
             EXTRA_ARGS="-PversionName=${{ github.event.inputs.versionName }}"
           fi
-          ./gradlew bundleRelease -PversionCode=${{ github.run_number }} $EXTRA_ARGS
+          # Retry otomatis: Maven Central kadang membalas 429 (Too Many Requests) ke IP runner GitHub.
+          for i in 1 2 3 4; do
+            if ./gradlew bundleRelease --no-daemon --stacktrace -PversionCode=${{ github.run_number }} $EXTRA_ARGS; then exit 0; fi
+            echo "::warning::Gradle gagal (percobaan $i/4), tunggu lalu coba lagi..."
+            sleep $((i * 45))
+          done
+          exit 1
 
       - name: Hapus keystore dari workspace (jangan sampai ikut ke artifact)
         if: always()

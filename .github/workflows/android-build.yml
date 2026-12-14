@@ -100,6 +100,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -162,7 +166,13 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          # Retry otomatis: Maven Central kadang membalas 429 (Too Many Requests) ke IP runner GitHub.
+          for i in 1 2 3 4; do
+            if ./gradlew assembleDebug --no-daemon --stacktrace; then exit 0; fi
+            echo "::warning::Gradle gagal (percobaan $i/4), tunggu lalu coba lagi..."
+            sleep $((i * 45))
+          done
+          exit 1
 
       - name: Upload APK sebagai artifact
         uses: actions/upload-artifact@v4
