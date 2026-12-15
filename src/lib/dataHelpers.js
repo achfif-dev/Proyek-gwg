@@ -360,6 +360,21 @@ export function buatEntriStokAwalToko({ tokoId, tanggal, stok, produkAktif, sale
   };
 }
 
+// Jumlah pengajuan dari Sales yang menunggu keputusan Admin/Manajer — sumber
+// angka untuk notifikasi di header. Catatan stok awal toko (sumber
+// "stok-awal-toko") BUKAN pengajuan: stoknya sudah tertulis di toko saat
+// dibuat, jadi tidak ikut dihitung dan tidak perlu disetujui siapa pun.
+export function hitungPengajuanSales(db) {
+  const penyesuaian = (db.penyesuaian || []).filter(pz => pz.status === "menunggu" && pz.sumber !== SUMBER_STOK_AWAL_TOKO).length;
+  let kontrol = 0, hapusKontrol = 0;
+  (db.kontrol || []).forEach(k => {
+    if (k.status === "menunggu") kontrol++;
+    if (k.hapusStatus === "menunggu") hapusKontrol++;
+  });
+  const penarikan = (db.penarikanToko || []).filter(pk => pk.status === "menunggu").length;
+  return { penyesuaian, kontrol, hapusKontrol, penarikan, total: penyesuaian + kontrol + hapusKontrol + penarikan };
+}
+
 // Audit toko LAMA (sudah berjalan sebelum perbaikan ini). Hanya MEMBACA.
 //  - aman    : belum pernah dikontrol, belum ada penyesuaian apa pun, stok > 0
 //              → boleh dibuatkan catatan stok awal; angka stok TIDAK berubah.

@@ -21,7 +21,7 @@ import { usePresence } from "./hooks/usePresence";
 import { kelompokkanPengguna, ringkasPresence, teksDiam } from "./lib/presenceHelpers";
 import { useDB } from "./hooks/useDB";
 import { useAnalytics } from "./hooks/useAnalytics";
-import { encodeEmailKey, decodeEmailKey, kontrolYearOf, autoUpgradeBaruToAktif } from "./lib/dataHelpers";
+import { encodeEmailKey, decodeEmailKey, kontrolYearOf, autoUpgradeBaruToAktif, hitungPengajuanSales } from "./lib/dataHelpers";
 import { downloadJSON, saveOrShareBlob } from "./lib/fileSave";
 import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile } from "./lib/googleDrive";
 import { exportExcel, autoColumns } from "./lib/exportUtils";
@@ -849,6 +849,30 @@ export default function GWGSuperApp() {
   const isViewer = userRole === "Viewer"; // Viewer: hanya bisa melihat, tidak bisa mengubah data apa pun
   const isUserSuperAdmin = isSuperAdminEmail(user?.email);
 
+  // ✅ Notifikasi header: jumlah pengajuan Sales yang menunggu keputusan
+  // (Admin/Manajer saja). Banner aslinya tetap HANYA di tab Kontrol; ikon di
+  // header cuma pemberi tahu + jalan pintas ke banner itu. Diletakkan sebelum
+  // return bersyarat di bawah supaya urutan hook tetap konstan.
+  const pengajuanSales = useMemo(
+    () => (isManajer ? hitungPengajuanSales(db) : null),
+    [isManajer, db.penyesuaian, db.kontrol, db.penarikanToko]
+  );
+  const bukaPengajuanSales = useCallback(() => {
+    setActiveTab("kontrol");
+    setTimeout(() => {
+      const el = document.querySelector("[data-pengajuan-sales]");
+      if (!el) return;
+      el.style.scrollMarginTop = (headerHeight + 12) + "px";
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      try {
+        el.animate(
+          [{ boxShadow: "0 0 0 0 rgba(245,158,11,0)" }, { boxShadow: "0 0 0 4px rgba(245,158,11,.65)" }, { boxShadow: "0 0 0 0 rgba(245,158,11,0)" }],
+          { duration: 1200, iterations: 2 }
+        );
+      } catch { /* browser tanpa Web Animations: cukup scroll */ }
+    }, 150);
+  }, [headerHeight]);
+
   // ✅ FASE 1 DOUBLE-ENTRY ACCOUNTING: seed Chart of Accounts default HANYA
   // sekali, kalau `daftarAkun` memang masih kosong (instalasi baru/belum
   // pernah diinisialisasi) — digerbangi isAdmin di sisi pemanggil ini
@@ -1044,6 +1068,15 @@ export default function GWGSuperApp() {
               </div>
             </div>
             <div className="gw-header-actions" style={{ display:"flex", alignItems:"center", gap:10 }}>
+              {isManajer && pengajuanSales && pengajuanSales.total > 0 && (
+                <button type="button" onClick={bukaPengajuanSales}
+                  title={`Pengajuan dari Sales menunggu keputusan: ${pengajuanSales.total}. Klik untuk membuka di tab Kontrol.`}
+                  aria-label={`${pengajuanSales.total} pengajuan dari Sales menunggu persetujuan`}
+                  style={{ display:"flex", alignItems:"center", gap:6, background:"#F59E0B", color:"#fff", border:"none", borderRadius:T.radiusMd, padding:"6px 12px", fontSize:12, fontWeight:700, cursor:"pointer", whiteSpace:"nowrap", fontFamily:"inherit" }}>
+                  <span style={{ width:7, height:7, borderRadius:"50%", background:"#fff", animation:"gw-pulse 1.4s ease-in-out infinite" }} />
+                  <span>{pengajuanSales.total}</span><span className="gw-hide-xs"> Pengajuan Sales</span>
+                </button>
+              )}
               <div className="gw-header-revenue" style={{ display:"flex", alignItems:"center", gap:5, background:"rgba(255,255,255,.12)", borderRadius:T.radiusMd, padding:"6px 14px", fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, whiteSpace:"nowrap" }}
                 title={dataStillSyncing ? "Data kontrol masih disinkronkan di latar belakang — angka ini bisa masih bertambah" : undefined}>
                 <Icon.wallet size={14} strokeWidth={2} /> <span className="gw-hide-xs">Rev: </span>{revSembunyi ? "Rp ••••••" : fmtRp(

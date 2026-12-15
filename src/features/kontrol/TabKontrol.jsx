@@ -5,7 +5,7 @@ import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
 import { statusSetelahPenjualan } from "../../lib/statusKunjungan";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput, tglLokal } from "../../lib/format";
-import { computeSiklusSegmentsPerWilayah, appendStatusHistory, buatEntriStokAwalToko, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
+import { computeSiklusSegmentsPerWilayah, appendStatusHistory, buatEntriStokAwalToko, SUMBER_STOK_AWAL_TOKO, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
   hitungDeltaTagihanLama, perubahanTerbayar, ringkasPiutangToko,
@@ -163,8 +163,11 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       // 🔒 Rules v15: periode yang sudah ditutup buku TIDAK boleh berubah status.
       // Entri menunggu di bulan terkunci dibiarkan (tidak di-auto-approve) sampai
       // kuncinya dibuka — kalau dipaksa, server menolak dan banner penolakan muncul.
+    // Catatan stok awal toko (sumber "stok-awal-toko") bukan pengajuan: langsung
+    // disetujui diam-diam tanpa menunggu 24 jam & tanpa muncul di banner.
     const expired = (db.penyesuaian||[]).filter(pz =>
-      pz.status === "menunggu" && pz.autoApproveAt && pz.autoApproveAt <= now
+      pz.status === "menunggu"
+      && (pz.sumber === SUMBER_STOK_AWAL_TOKO || (pz.autoApproveAt && pz.autoApproveAt <= now))
       && !isPeriodeTerkunci(db.tutupBuku || [], pz.tanggal)
     );
     if (expired.length === 0) return;
@@ -177,10 +180,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // ada yang mengklik apa pun. Sekarang list yang sudah mencerminkan status
     // baru dibangun eksplisit & dipakai langsung, sinkron.
     const updatedPenyesuaian = (db.penyesuaian||[]).map(pz =>
-      expiredIds.has(pz.id) ? { ...pz, status:"disetujui", disetujuiOleh:"Otomatis (24 jam)" } : pz
+      expiredIds.has(pz.id) ? { ...pz, status:"disetujui", disetujuiOleh: pz.sumber === SUMBER_STOK_AWAL_TOKO ? "Otomatis (stok awal toko)" : "Otomatis (24 jam)" } : pz
     );
     expired.forEach(pz => {
-      updateRecord("penyesuaian", pz.id, { status: "disetujui", disetujuiOleh: "Otomatis (24 jam)" });
+      updateRecord("penyesuaian", pz.id, { status: "disetujui", disetujuiOleh: pz.sumber === SUMBER_STOK_AWAL_TOKO ? "Otomatis (stok awal toko)" : "Otomatis (24 jam)" });
     });
     const tokoIds = [...new Set(expired.map(pz=>pz.tokoId))];
     tokoIds.forEach(tid => recalcTokoStok(tid, undefined, updatedPenyesuaian));
@@ -2224,10 +2227,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           produk yang diajukan, sama seperti pola "Pengajuan Hapus Kontrol" di
           bawah. Auto-approve 24 jam tetap jalan sendiri di background. */}
       {!isSalesRestricted && (() => {
-        const pending = (db.penyesuaian||[]).filter(pz=>pz.status==="menunggu");
+        const pending = (db.penyesuaian||[]).filter(pz=>pz.status==="menunggu" && pz.sumber!==SUMBER_STOK_AWAL_TOKO);
         if (pending.length === 0) return null;
         return (
-          <div style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#92400E",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.hourglass size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Penyesuaian Stok</b> dari Sales yang menunggu persetujuan
@@ -2237,7 +2240,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         );
       })()}
       {penyesuaianPanelOpen && (() => {
-        const pending = (db.penyesuaian||[]).filter(pz=>pz.status==="menunggu")
+        const pending = (db.penyesuaian||[]).filter(pz=>pz.status==="menunggu" && pz.sumber!==SUMBER_STOK_AWAL_TOKO)
           .sort((a,b)=>(b.id||"").localeCompare(a.id||""));
         return (
           <Modal title={<><Icon.wrench size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Pengajuan Penyesuaian Stok</>} onClose={()=>setPenyesuaianPanelOpen(false)} width={640}>
@@ -2288,7 +2291,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pending = (db.kontrol||[]).filter(k=>k.status==="menunggu");
         if (pending.length === 0) return null;
         return (
-          <div style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#92400E",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.hourglass size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Kontrol Bulanan</b> dari Sales yang menunggu persetujuan
@@ -2475,7 +2478,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pending = (db.penarikanToko||[]).filter(pk=>pk.status==="menunggu");
         if (pending.length === 0) return null;
         return (
-          <div style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#991B1B",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.ban size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Tarik/Non-Aktifkan Toko</b> dari Sales yang menunggu persetujuan
@@ -2526,7 +2529,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pendingHapus = (db.kontrol||[]).filter(k=>k.hapusStatus==="menunggu");
         if (pendingHapus.length === 0) return null;
         return (
-          <div style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#991B1B",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.delete size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pendingHapus.length} pengajuan hapus catatan Kontrol lama</b> dari Sales yang menunggu persetujuan.</span>
