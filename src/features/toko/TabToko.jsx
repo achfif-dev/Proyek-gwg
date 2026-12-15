@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, Table } from "../../components/ui";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput, tglLokal } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
-import { appendStatusHistory, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
+import { appendStatusHistory, auditStokAwalToko, buatEntriStokAwalToko, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { namaWilayah } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
@@ -94,6 +94,37 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
   // untuk merapikan data yang SUDAH TERLANJUR tersimpan dengan kode
   // duplikat SEBELUM perbaikan itu — bukan bagian dari alur normal.
   const [fixKodeModal, setFixKodeModal] = useState(null); // { fixList, totalGrup }
+  // ✅ Audit stok awal toko LAMA (sebelum perbaikan "stok awal punya catatan
+  // sendiri"). Toko yang sudah pernah dikontrol tidak terdampak. Yang aman
+  // (belum dikontrol, belum ada penyesuaian) dicatat tanpa mengubah angka
+  // stok; yang sudah terlanjur ada penyesuaian hanya DILAPORKAN — angka asli
+  // yang diketik dulu sudah tertimpa, tidak bisa ditebak otomatis.
+  function auditStokAwal() {
+    const { aman, tinjau, dilewati } = auditStokAwalToko(db, produkAktif);
+    if (aman.length === 0 && tinjau.length === 0 && dilewati.length === 0) {
+      alert("Audit Stok Awal: tidak ada toko yang perlu dicatat atau ditinjau.");
+      return;
+    }
+    const daftar = (arr) => arr.slice(0, 15).map(x => `• ${x.toko.nama} (${x.toko.kode || x.toko.id})`).join("\n")
+      + (arr.length > 15 ? `\n… dan ${arr.length - 15} lainnya` : "");
+    let pesan = "AUDIT STOK AWAL TOKO\n\n";
+    pesan += `• ${aman.length} toko AMAN dicatat (belum pernah dikontrol & belum ada penyesuaian) — angka stok TIDAK berubah.\n`;
+    pesan += `• ${tinjau.length} toko PERLU DITINJAU (belum pernah dikontrol tapi sudah ada penyesuaian — stok mungkin sudah salah hitung).\n`;
+    if (dilewati.length) pesan += `• ${dilewati.length} toko dilewati (riwayat kontrol mungkin ada di tahun yang belum dimuat).\n`;
+    if (tinjau.length) pesan += `\nPerlu ditinjau (cek lewat "Update Stok Awal"):\n${daftar(tinjau)}\n`;
+    if (aman.length === 0) { alert(pesan); return; }
+    if (!confirm(`${pesan}\nCatat stok awal untuk ${aman.length} toko yang aman sekarang?`)) return;
+    aman.forEach(({ toko, stok }) => {
+      const e = buatEntriStokAwalToko({
+        tokoId: toko.id, tanggal: toko.tanggalMasuk || tglLokal(), stok, produkAktif, sales: false,
+        dicatatOleh: "Sistem (audit stok awal)",
+        catatan: "Stok awal toko lama dicatat otomatis oleh Audit Stok Awal — angka stok di Master Toko tidak diubah.",
+      });
+      if (e) addRecord("penyesuaian", e);
+    });
+    alert(`${aman.length} toko berhasil dicatat stok awalnya.`);
+  }
+
   function scanDuplicateKode() {
     const byKode = {};
     (db.toko||[]).forEach(t => { const k = t.kode || ""; if (k) (byKode[k] = byKode[k]||[]).push(t); });
@@ -293,6 +324,13 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // sejak tanggal berapa (bukan cuma status terkini).
       const statusHistory = appendStatusHistory([], form.status || "Aktif", tanggalMasuk || today, "Toko didaftarkan");
       addRecord("toko", { ...form, ...produkFlags, ...stokFlags, id:newId, kode:prefix+counter, tanggalMasuk, statusHistory, ...(createdBy ? { dibuatOleh: createdBy } : {}) });
+      // ✅ Stok awal yang diketik punya CATATAN SENDIRI (entri penyesuaian
+      // bertanda "stok-awal-toko"), supaya recalcTokoStok tidak menghapusnya
+      // saat ada penyesuaian pertama sebelum toko pernah dikontrol.
+      const stokAwalMap = {};
+      produkAktif.forEach(p => { stokAwalMap[p.id] = stokFlags[`stok_${p.id}`]; });
+      const entriStokAwal = buatEntriStokAwalToko({ tokoId:newId, tanggal: tanggalMasuk || today, stok: stokAwalMap, produkAktif, sales: isSalesRestricted });
+      if (entriStokAwal) addRecord("penyesuaian", entriStokAwal);
       // Foto toko baru → antrean foto (kompres, simpan lokal, upload saat online). Toko sudah tersimpan;
       // kalau foto gagal disiapkan, data toko tetap aman dan foto bisa ditambah lewat kolom "Foto".
       if (fotoTokoBaru && bisaUbahFoto && fotoAktif()) {
@@ -566,7 +604,14 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // PER SATU lewat addRecord (path kecil `toko/<id>` masing-masing),
       // persis sama seperti alur Tambah Toko manual — jauh lebih hemat &
       // aman, dan kalau ada satu baris gagal, baris lain tetap tersimpan.
-      finalNew.forEach(t => addRecord("toko", t));
+      finalNew.forEach(t => {
+        addRecord("toko", t);
+        // Stok awal dari kolom Excel juga dicatat (lihat submitForm / buatEntriStokAwalToko).
+        const stokMap = {};
+        produkAktif.forEach(p => { stokMap[p.id] = t[`stok_${p.id}`]; });
+        const e = buatEntriStokAwalToko({ tokoId:t.id, tanggal: t.tanggalMasuk || tglLokal(), stok: stokMap, produkAktif, sales: isSalesRestricted });
+        if (e) addRecord("penyesuaian", e);
+      });
       return { added: finalNew.length, skipped: skipped + skippedDup, errors };
     }
 
@@ -619,6 +664,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           {!isSalesRestricted && <ImportMenu label="Import Toko" onTemplate={()=>downloadTokoTemplate(db)} onParseRows={importTokoFromRows} />}
           <ExportMenu data={data} columns={cols} title="Data Toko" filename="toko" />
           {!isSalesRestricted && <Btn variant="secondary" onClick={scanDuplicateKode} icon={Icon.refresh} title="Alat sekali-pakai: cari & perbaiki toko yang kebagian kode tampilan yang sama (bug lama, sudah diperbaiki untuk data baru)">Perbaiki Kode Duplikat</Btn>}
+          {!isSalesRestricted && <Btn variant="secondary" onClick={auditStokAwal} icon={Icon.refresh} title="Alat sekali-pakai: catat stok awal toko lama yang belum punya catatan, dan tampilkan toko yang stoknya perlu ditinjau">Audit Stok Awal</Btn>}
           {bisaTambahToko && <Btn onClick={openAdd} icon={Icon.add}>Tambah Toko</Btn>}
         </div>
       </div>

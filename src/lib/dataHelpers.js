@@ -1,4 +1,4 @@
-import { tglLokal } from "./format";
+import { tglLokal, genUniqueId } from "./format";
 export const LIST_TABLES = ["wilayah", "rute", "toko", "produk", "kontrol", "pengguna", "penyesuaian", "penjualanLuar",
   // ✅ FIX BUG SINKRONISASI: "penarikanToko" (pengajuan Tarik/Non-Aktifkan
   // Toko dari Sales) sebelumnya TIDAK ada di LIST_TABLES ini, padahal dipakai
@@ -320,6 +320,84 @@ function beritahuRecalcDilewati(toko, tokoId) {
   } catch { /* lingkungan tanpa alert (mis. test) */ }
 }
 
+// ─── CATATAN STOK AWAL TOKO ──────────────────────────────────────────────
+// AKAR MASALAH: stok awal yang diketik saat toko dibuat (Master Toko, Tambah
+// Toko cepat di Kontrol, Import Excel) dulu HANYA ditulis mentah ke field
+// stok_<id> di dokumen toko — tanpa catatan sendiri. Padahal recalcTokoStok()
+// menghitung stok dari RIWAYAT (kontrol terakhir + penyesuaian), dengan
+// baseline 0 bila toko belum pernah dikontrol. Akibatnya, begitu ada
+// penyesuaian pertama (Update Stok Awal, Tarik Toko, Penyesuaian Stok) pada
+// toko yang belum pernah dikontrol, angka yang diketik saat membuat toko
+// HILANG: stok 50 + koreksi +10 menjadi 10 (bukan 60); stok 50 ditarik 30
+// menjadi 0 (bukan 20).
+// PERBAIKAN: stok awal dicatat sebagai entri penyesuaian "Tambah" bertanda
+// sumber = "stok-awal-toko", sehingga riwayat toko lengkap sejak hari pertama.
+export const SUMBER_STOK_AWAL_TOKO = "stok-awal-toko";
+
+// Membuat entri catatan stok awal. `stok` = { [produkId]: jumlah }.
+// Mengembalikan null bila tidak ada stok > 0 (tidak perlu catatan).
+// Sales: status "menunggu" + autoApproveAt 24 jam — WAJIB, Firebase Rules
+// hanya mengizinkan Sales membuat penyesuaian dengan status itu. Untuk
+// catatan stok awal ini tidak mengubah angka stok di Master Toko (angkanya
+// sudah tertulis di toko saat dibuat); recalcTokoStok tetap menghitungnya
+// walau masih "menunggu", supaya tidak ada celah 24 jam yang salah hitung.
+export function buatEntriStokAwalToko({ tokoId, tanggal, stok, produkAktif, sales = false, catatan, dicatatOleh }) {
+  const jumlah = {};
+  let ada = false;
+  (produkAktif || []).forEach(p => {
+    const n = Number(stok?.[p.id] || 0);
+    if (n > 0) { jumlah[`jumlah_${p.id}`] = n; ada = true; }
+  });
+  if (!ada) return null;
+  return {
+    id: genUniqueId("PZ"), tokoId, tanggal: tanggal || tglLokal(),
+    jenis: "Tambah", sumber: SUMBER_STOK_AWAL_TOKO,
+    catatan: catatan || "Stok awal saat toko didaftarkan (dicatat otomatis).",
+    dicatatOleh: dicatatOleh || (sales ? "Sales" : "Admin/Manajer"),
+    status: sales ? "menunggu" : "disetujui",
+    ...(sales ? { autoApproveAt: Date.now() + 24 * 60 * 60 * 1000 } : {}),
+    ...jumlah,
+  };
+}
+
+// Audit toko LAMA (sudah berjalan sebelum perbaikan ini). Hanya MEMBACA.
+//  - aman    : belum pernah dikontrol, belum ada penyesuaian apa pun, stok > 0
+//              → boleh dibuatkan catatan stok awal; angka stok TIDAK berubah.
+//  - tinjau  : belum pernah dikontrol TAPI sudah ada penyesuaian → stok
+//              mungkin sudah salah hitung (angka asli yang diketik sudah
+//              tertimpa dan tidak bisa dipulihkan otomatis); perlu dicek
+//              manual lewat "Update Stok Awal".
+//  - dilewati: riwayat kontrolnya mungkin ada di tahun yang tidak termuat.
+// Toko yang sudah pernah dikontrol TIDAK terdampak (baseline dari kontrol).
+export function auditStokAwalToko(db, produkAktif, tahunTidakTerlihat = _tahunTidakTerlihat) {
+  const adaKontrol = new Set((db.kontrol || [])
+    .filter(k => k.status !== "menunggu" && k.status !== "ditolak").map(k => k.tokoId));
+  const pzPerToko = {};
+  (db.penyesuaian || []).forEach(pz => { (pzPerToko[pz.tokoId] = pzPerToko[pz.tokoId] || []).push(pz); });
+  const aman = [], tinjau = [], dilewati = [];
+  (db.toko || []).forEach(t => {
+    if (adaKontrol.has(t.id)) return;
+    const pz = pzPerToko[t.id] || [];
+    if (pz.some(x => x.sumber === SUMBER_STOK_AWAL_TOKO)) return;
+    const stok = {};
+    let ada = false;
+    (produkAktif || []).forEach(p => {
+      const n = Number(t[`stok_${p.id}`] || 0);
+      if (n > 0) { stok[p.id] = n; ada = true; }
+    });
+    if (!ada && pz.length === 0) return;
+    if (riwayatKontrolMungkinTersembunyi(t, tahunTidakTerlihat)) { dilewati.push({ toko: t, stok }); return; }
+    if (pz.length > 0) {
+      // Toko Non-Aktif yang stoknya sudah 0 (ditarik habis) tidak ada yang bisa salah lagi.
+      if (!ada && t.status === "Non-Aktif") return;
+      tinjau.push({ toko: t, stok });
+      return;
+    }
+    aman.push({ toko: t, stok });
+  });
+  return { aman, tinjau, dilewati };
+}
+
 export function recalcTokoStok(db, produkAktif, tokoId, updateRecord, extraKontrolList, extraPenyesuaianList, forceIfEmpty, opts) {
   const semuaKontrol = extraKontrolList || (db.kontrol||[]);
   const semuaPenyesuaian = extraPenyesuaianList || (db.penyesuaian||[]);
@@ -345,8 +423,14 @@ export function recalcTokoStok(db, produkAktif, tokoId, updateRecord, extraKontr
 
   const batasTanggal = terakhir?.tanggal || "0000-00-00";
   const penyesuaianRelevan = semuaPenyesuaian
-    .filter(pz => pz.tokoId === tokoId && (pz.tanggal||"") >= batasTanggal
-      && pz.status !== "menunggu" && pz.status !== "ditolak")
+    .filter(pz => {
+      if (pz.tokoId !== tokoId) return false;
+      // Catatan stok awal toko: jadi baseline HANYA selama toko belum punya
+      // kontrol (kontrol pertama sudah memuat stok awal itu di kolom Stok-nya,
+      // jadi dihitung lagi = dobel). Status "menunggu" tetap dihitung.
+      if (pz.sumber === SUMBER_STOK_AWAL_TOKO) return !terakhir && pz.status !== "ditolak";
+      return (pz.tanggal||"") >= batasTanggal && pz.status !== "menunggu" && pz.status !== "ditolak";
+    })
     .sort((a,b) => (a.tanggal||"").localeCompare(b.tanggal||"") || (a.id||"").localeCompare(b.id||""));
   penyesuaianRelevan.forEach(pz => {
     const arah = pz.jenis === "Kurang" || pz.jenis === "Tarik" ? -1 : 1;

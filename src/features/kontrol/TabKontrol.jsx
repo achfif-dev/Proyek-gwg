@@ -5,7 +5,7 @@ import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
 import { statusSetelahPenjualan } from "../../lib/statusKunjungan";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput, tglLokal } from "../../lib/format";
-import { computeSiklusSegmentsPerWilayah, appendStatusHistory, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
+import { computeSiklusSegmentsPerWilayah, appendStatusHistory, buatEntriStokAwalToko, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
   hitungDeltaTagihanLama, perubahanTerbayar, ringkasPiutangToko,
@@ -1709,6 +1709,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       payload[`stok_${p.id}`] = (produkIds||[]).includes(p.id) ? Number(tambahTokoForm[`stok_${p.id}`]||0) : 0;
     });
     addRecord("toko", payload);
+    // ✅ Stok awal yang diketik punya CATATAN SENDIRI (penyesuaian bertanda
+    // "stok-awal-toko") — lihat buatEntriStokAwalToko di dataHelpers.js.
+    // Ditulis SETELAH toko (Firebase Rules Sales membaca ruteId toko-nya).
+    const stokAwalMap = {};
+    produkAktif.forEach(p => { stokAwalMap[p.id] = payload[`stok_${p.id}`]; });
+    const entriStokAwal = buatEntriStokAwalToko({ tokoId:newId, tanggal: tanggalMasuk || today, stok: stokAwalMap, produkAktif, sales: isSalesRestricted });
+    if (entriStokAwal) addRecord("penyesuaian", entriStokAwal);
     // Foto toko baru → antrean foto yang sama dengan Master Toko (tahan offline). Toko sudah tersimpan;
     // kalau foto gagal disiapkan, ditambah lewat kolom "Foto" di Master Toko.
     let pesanFoto = "";
