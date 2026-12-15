@@ -1820,8 +1820,11 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
       <div className="gw-stat-grid">
         <StatCard label="Total Revenue" value={fmtRp(totalRevAll)} icon={Icon.wallet} color={T.green}
           pending={dataStillSyncing} pendingTitle="Data kontrol masih disinkronkan di latar belakang — Total Revenue bisa masih bertambah" />
-        <StatCard label={labaLabelRekap} value={fmtRp(labaBersihAll)} icon={Icon.rekap} color={T.gold}
-          pending={dataStillSyncing} pendingTitle="Dihitung dari Total Revenue yang masih disinkronkan" />
+        {/* Opsi C: laba disembunyikan dari Sales */}
+        {!isSalesRestricted && (
+          <StatCard label={labaLabelRekap} value={fmtRp(labaBersihAll)} icon={Icon.rekap} color={T.gold}
+            pending={dataStillSyncing} pendingTitle="Dihitung dari Total Revenue yang masih disinkronkan" />
+        )}
         <StatCard label={mode==="harian"?"Toko":"Kunjungan"} value={totalKunjungan} icon={Icon.toko} color={T.blue}
           pending={dataStillSyncing} />
         <StatCard label="Total Bonus" value={`${fmt(totalBonusAll)} pcs`} icon={Icon.gift} color={T.orange}
@@ -1923,10 +1926,12 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
                   <div style={{ fontSize:11, color:T.gray500 }}>Total Revenue</div>
                   <div style={{ fontSize:18, fontWeight:800, color:T.green }}>{fmtRp(totalRevAll)}</div>
                 </div>
-                <div>
-                  <div style={{ fontSize:11, color:T.gray500 }}>Laba Bersih Est.</div>
-                  <div style={{ fontSize:18, fontWeight:800, color:T.gold }}>{fmtRp(labaBersihAll)}</div>
-                </div>
+                {!isSalesRestricted && (
+                  <div>
+                    <div style={{ fontSize:11, color:T.gray500 }}>Laba Bersih Est.</div>
+                    <div style={{ fontSize:18, fontWeight:800, color:T.gold }}>{fmtRp(labaBersihAll)}</div>
+                  </div>
+                )}
                 <div>
                   <div style={{ fontSize:11, color:T.gray500 }}>Total Kunjungan</div>
                   <div style={{ fontSize:18, fontWeight:800, color:T.blue }}>{totalKunjungan}</div>

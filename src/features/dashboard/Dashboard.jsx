@@ -128,7 +128,10 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
   const dashboardExportRows = [
     // ── Keuangan ──
     { kategori:"💰 KEUANGAN",      metrik:"Total Revenue",          nilai:fmtRp(totalRev) },
-    { kategori:"",                  metrik:metodeHppGlobal === "otomatis" ? "Laba Bersih Est. (HPP Produk Riil)" : `Laba Bersih Est. (${marginPctGlobal}% margin)`, nilai:fmtRp(labaBersih) },
+    // Opsi C: Sales tidak melihat laba (setelan HPP/margin hanya bisa dibaca Admin/Manajer)
+    ...(isSalesRestricted ? [] : [
+      { kategori:"",                  metrik:metodeHppGlobal === "otomatis" ? "Laba Bersih Est. (HPP Produk Riil)" : `Laba Bersih Est. (${marginPctGlobal}% margin)`, nilai:fmtRp(labaBersih) },
+    ]),
     { kategori:"",                  metrik:"",                       nilai:"" },
     // ── Master Data ──
     { kategori:"🏪 MASTER DATA",   metrik:"Toko Aktif",             nilai:`${tokoAktif} dari ${tokoTotalScoped}` },
@@ -172,8 +175,11 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
         <StatCard label="Total Wilayah"   value={isSalesRestricted ? 1 : (db.wilayah||[]).length} sub={`${ruteTotalScoped} rute`}   icon={Icon.wilayah} color={T.teal} />
         <StatCard label="Total Pendapatan" value={fmtRp(totalRev)}      sub={totalPendapatanSub}                 icon={Icon.wallet} color={T.gold}
           pending={dataStillSyncing} pendingTitle="Data kontrol masih disinkronkan di latar belakang — Total Pendapatan bisa masih bertambah" />
-        <StatCard label="Laba Bersih Est." value={fmtRp(labaBersih)}    sub={metodeHppGlobal === "otomatis" ? `HPP Produk Riil · ${totalPendapatanSub}` : `${marginPctGlobal}% margin · ${totalPendapatanSub}`} icon={Icon.rekap} color={T.green}
-          pending={dataStillSyncing} pendingTitle="Dihitung dari Total Pendapatan yang masih disinkronkan" />
+        {/* Opsi C: laba disembunyikan dari Sales */}
+        {!isSalesRestricted && (
+          <StatCard label="Laba Bersih Est." value={fmtRp(labaBersih)}    sub={metodeHppGlobal === "otomatis" ? `HPP Produk Riil · ${totalPendapatanSub}` : `${marginPctGlobal}% margin · ${totalPendapatanSub}`} icon={Icon.rekap} color={T.green}
+            pending={dataStillSyncing} pendingTitle="Dihitung dari Total Pendapatan yang masih disinkronkan" />
+        )}
         <StatCard label="Total Produk"    value={(db.produk||[]).filter(p=>p.aktif!==false).length+" produk"} sub="aktif" icon={Icon.produk} color={T.purple} />
         <StatCard label="Entri Kontrol"   value={kontrolUntukRentang.length} sub="total transaksi"                  icon={Icon.kontrol} color={T.blue}
           pending={dataStillSyncing} pendingTitle="Jumlah entri kontrol masih bertambah, data sedang disinkronkan" />
