@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────
 import { LIST_TABLES, arrToMap, mapToArr, kontrolYearOf } from "./dataHelpers";
 import { DB_EMPTY } from "../config/dbEmpty";
+import { pisahHppSnapshot } from "./hppRahasia";
 
 const BASE = "gwg_data/shared";
 
@@ -90,6 +91,7 @@ export async function ambilSnapshotServer(fb, { termasukJurnal = false } = {}) {
   }
   data.stokAwal = (await baca(fb, "stokAwal")) || {};
   data.bagiHasilConfig = (await baca(fb, "bagiHasilConfig")) ?? null;
+  data.produkHpp = (await baca(fb, "produkHpp")) ?? {}; // HPP rahasia (hanya Admin/Manajer yang bisa membaca)
   data.daftarAkun = (await baca(fb, "daftarAkun")) ?? null;
   data.saldoAkunBulanan = (await baca(fb, "saldoAkunBulanan")) ?? null;
   return data;
@@ -232,7 +234,7 @@ export async function jalankanReset(fb) {
       }
       const saldo = (await baca(fb, "saldoAkunBulanan")) || {};
       Object.entries(saldo).forEach(([bulan, kodes]) => Object.keys(kodes || {}).forEach(kode => jobs.push({ path: `saldoAkunBulanan/${bulan}/${kode}`, value: null })));
-      ["distribusiLog", "tutupBuku", "stokAwal", "bagiHasilConfig", "daftarAkun"].forEach(p => jobs.push({ path: p, value: null }));
+      ["distribusiLog", "tutupBuku", "stokAwal", "bagiHasilConfig", "daftarAkun", "produkHpp"].forEach(p => jobs.push({ path: p, value: null }));
       return jobs;
     }],
     ["master data", async () => TABEL_ROOT.map(t => ({ path: t, value: null }))],
@@ -295,7 +297,10 @@ export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan } = {
   };
 
   // 1) master data (root tabel), 2) konfigurasi, 3) tabel per record, 4) saldo, 5) partisi tahun
-  await jalankan("master data", async () => TABEL_ROOT.map(t => ({ path: t, value: arrToMap(keArray(restored[t])) })));
+  // HPP RAHASIA: hargaModal tidak boleh tertulis di produk/{id} (rules v25 menolaknya) — pecah ke produkHpp.
+  const { produkBersih, hpp: hppRestore } = pisahHppSnapshot(restored);
+  await jalankan("master data", async () => TABEL_ROOT.map(t => ({ path: t, value: arrToMap(t === "produk" ? produkBersih : keArray(restored[t])) })));
+  await jalankan("produkHpp", async () => [{ path: "produkHpp", value: Object.keys(hppRestore).length ? hppRestore : null }]);
   await jalankan("konfigurasi", async () => [
     { path: "stokAwal", value: restored.stokAwal || {} },
     { path: "bagiHasilConfig", value: restored.bagiHasilConfig ?? null },

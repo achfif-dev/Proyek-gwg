@@ -145,7 +145,7 @@ function TabProdukImpl({ db, addRecord, updateRecord, deleteRecord }) {
             placeholder="cth: Roll, Botol, Legend, Spray — isi bebas" hint="Ketik nama tipe secara manual" />
           <Input label="Harga Dasar (Rp)" value={form.harga} onChange={v=>f("harga",v)} type="number" required />
           <Input label="Harga Modal / HPP (Rp)" value={nilaiInput(form.hargaModal)} placeholder="-" onChange={v=>f("hargaModal",v)} type="number"
-            hint="Opsional — harga pokok/modal produk ini. Dipakai di Neraca Keuangan untuk menghitung estimasi Laba Kotor Riil, terpisah dari asumsi Margin Laba % di tab Bagi Hasil." />
+            hint="Opsional — harga pokok/modal produk ini. Dipakai di Neraca Keuangan untuk menghitung estimasi Laba Kotor Riil, terpisah dari asumsi Margin Laba % di tab Bagi Hasil. Disimpan terpisah dan hanya terlihat oleh Admin/Manajer (tidak terunduh ke perangkat Sales)." />
           <Input label="Bonus per Kontrol (pcs)" value={nilaiInput(form.bonus)} placeholder="-" onChange={v=>f("bonus",v)} type="number"
             hint="Jumlah produk bonus yang diberikan ke toko per kunjungan kontrol (opsional)" />
           <Input label="Aktif" type="checkbox" value={form.aktif} onChange={v=>f("aktif",v)}

@@ -14,6 +14,7 @@ import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile } from "../lib/g
 import { downloadJSON } from "../lib/fileSave";
 import { ambilSnapshotServer, simpanBackupCloud, daftarBackupMeta, ambilIsiBackup, jalankanReset, jalankanRestore, snapshotKosong } from "../lib/backupRestore";
 import { tglLokal } from "../lib/format";
+import { pisahRecordProduk, polosProduk, bersihkanProdukHpp, gabungkanHppKeProduk, bangunMigrasiHpp } from "../lib/hppRahasia";
 
 // [TB-DIAG] Logging sementara untuk melacak kenapa record tutupBuku hilang. Filter Console dengan "[TB]".
 const TB = (...a) => { try { console.log("[TB]", new Date().toISOString().slice(11, 23), ...a); } catch { /* noop */ } };
@@ -953,8 +954,11 @@ export function useDB(user) {
     setDB(prevDB => {
       // Bentuk fungsi: save(prev => next) — selalu memakai state TERBARU,
       // aman dipanggil tepat setelah addRecord/postJurnal di event yang sama.
-      const newDB = typeof newDBArg === "function" ? newDBArg(prevDB) : newDBArg;
-      const updates = {};
+      const newDBMentah = typeof newDBArg === "function" ? newDBArg(prevDB) : newDBArg;
+      // HPP RAHASIA: hargaModal tidak boleh ikut tertulis ke produk/{id} (rules menolaknya) —
+      // dipisah ke produkHpp/{id}. Lihat lib/hppRahasia.js.
+      const { dbBersih: newDB, hppUpd } = bersihkanProdukHpp(prevDB, newDBMentah);
+      const updates = { ...hppUpd };
       LIST_TABLES.forEach(key => {
         if (newDB[key] === prevDB[key]) return;
         if (key === "kontrol" || key === "jurnalUmum") {
@@ -1068,7 +1072,9 @@ export function useDB(user) {
   // jauh lebih hemat bandwidth saat toko sudah ribuan & kontrol terus bertambah.
   // Untuk tabel "kontrol" khusus, path ditulis sebagai "kontrol/{tahun}/{id}"
   // (partisi tahun) alih-alih "kontrol/{id}".
-  const addRecord = useCallback((table, record) => {
+  const addRecord = useCallback((table, recordMentah) => {
+    // HPP RAHASIA: hargaModal produk disimpan terpisah di produkHpp/{id}.
+    const { record, hpp: hppBaru } = table === "produk" ? pisahRecordProduk(recordMentah) : { record: recordMentah, hpp: undefined };
     if (table === "tutupBuku") TB("addRecord tutupBuku", record?.id);
     // ✅ Tandai key ini "baru saja ditulis sendiri" SEBELUM push ke Firebase,
     // supaya begitu echo-nya sampai lewat listener (bisa dalam hitungan
@@ -1077,30 +1083,41 @@ export function useDB(user) {
     markLocalWrite(table, record.id);
     setDB(prevDB => {
       const nextArr = [...(prevDB[table]||[]), record];
-      const next = { ...prevDB, [table]: nextArr };
+      const next = { ...prevDB, [table]: nextArr, ...(hppBaru !== undefined ? { produkHpp: { ...(prevDB.produkHpp||{}), [record.id]: hppBaru } } : {}) };
       saveLocalDB(next);
       if (table === "kontrol" || table === "jurnalUmum") {
         const y = kontrolYearOf(record);
         const yearsIndexKey = table === "kontrol" ? "kontrolYearsIndex" : "jurnalYearsIndex";
         pushUpdates({ [`${table}/${y}/${record.id}`]: record, ...indexTahunUpd(yearsIndexKey, y) });
       } else {
-        pushUpdates({ [`${table}/${record.id}`]: record });
+        pushUpdates({ [`${table}/${record.id}`]: record, ...(hppBaru !== undefined ? { [`produkHpp/${record.id}`]: hppBaru } : {}) });
       }
       return next;
     });
   }, [pushUpdates, markLocalWrite]);
 
-  const updateRecord = useCallback((table, id, updated) => {
+  const updateRecord = useCallback((table, id, updatedMentah) => {
+    // HPP RAHASIA: hargaModal produk tidak ikut ke produk/{id}; disimpan di produkHpp/{id}.
+    let updated = updatedMentah, hppBaru;
+    if (table === "produk" && updatedMentah && "hargaModal" in updatedMentah) {
+      const pecah = pisahRecordProduk(updatedMentah);
+      updated = pecah.record; hppBaru = pecah.hpp;
+    }
     markLocalWrite(table, id);
     setDB(prevDB => {
       let oldRecord = null, mergedRecord = null;
       const nextArr = (prevDB[table]||[]).map(r => {
         if (r.id !== id) return r;
         oldRecord = r;
-        mergedRecord = { ...r, ...updated };
+        mergedRecord = table === "produk" ? polosProduk({ ...r, ...updated }) : { ...r, ...updated };
         return mergedRecord;
       });
-      const next = { ...prevDB, [table]: nextArr };
+      // Data lama (belum termigrasi): hargaModal masih menempel di record produk. Karena record
+      // ditulis ulang tanpa field itu, pindahkan nilainya ke produkHpp supaya tidak hilang.
+      const hppTurunan = table !== "produk" ? undefined
+        : (hppBaru !== undefined ? hppBaru
+          : (oldRecord && oldRecord.hargaModal !== undefined && prevDB.produkHpp?.[id] === undefined ? (Number(oldRecord.hargaModal) || 0) : undefined));
+      const next = { ...prevDB, [table]: nextArr, ...(hppTurunan !== undefined ? { produkHpp: { ...(prevDB.produkHpp||{}), [id]: hppTurunan } } : {}) };
       saveLocalDB(next);
       if (mergedRecord) {
         if (table === "kontrol" || table === "jurnalUmum") {
@@ -1169,7 +1186,7 @@ export function useDB(user) {
           });
           pushUpdates(fieldUpdates);
         } else {
-          pushUpdates({ [`${table}/${id}`]: mergedRecord });
+          pushUpdates({ [`${table}/${id}`]: mergedRecord, ...(hppTurunan !== undefined ? { [`produkHpp/${id}`]: hppTurunan } : {}) });
         }
       }
       return next;
@@ -1180,10 +1197,12 @@ export function useDB(user) {
   const deleteRecord = useCallback((table, id) => {
     if (table === "tutupBuku") { TB("deleteRecord tutupBuku", id); TBT("deleteRecord tutupBuku " + id); }
     markLocalWrite(table, id);
+    if (table === "produk") pushUpdates({ [`produkHpp/${id}`]: null }); // HPP RAHASIA: ikut hapus HPP-nya
     setDB(prevDB => {
       const targetRecord = (table === "kontrol" || table === "jurnalUmum") ? (prevDB[table]||[]).find(r => r.id === id) : null;
       const nextArr = (prevDB[table]||[]).filter(r => r.id !== id);
-      const next = { ...prevDB, [table]: nextArr };
+      const next = { ...prevDB, [table]: nextArr, ...(table === "produk" && prevDB.produkHpp && id in prevDB.produkHpp
+        ? { produkHpp: Object.fromEntries(Object.entries(prevDB.produkHpp).filter(([k]) => k !== id)) } : {}) };
       saveLocalDB(next);
       // Jika menghapus pengguna, tandai emailnya di blacklist agar tidak
       // auto-register ulang ketika pengguna tersebut refresh browser.
@@ -1371,6 +1390,36 @@ export function useDB(user) {
     const me = (db.pengguna || []).find(p => p.id === "U_" + encodeEmailKey(user.email.toLowerCase()));
     return me?.role === "Admin" || me?.role === "Manajer";
   }, [user, db.pengguna]);
+
+  // ── HPP RAHASIA ──────────────────────────────────────────────────────────
+  // produkHpp/{produkId} = Harga Modal/HPP. Rules v25: hanya Admin/Manajer yang boleh
+  // membaca/menulisnya, jadi listener-nya HANYA dipasang untuk kedua role itu (Sales tidak
+  // pernah mencoba membaca → tidak ada error izin, dan HPP tidak pernah sampai ke perangkatnya).
+  const [hppSiap, setHppSiap] = useState(false);
+  useEffect(() => {
+    if (!user || !firebaseDB || !bolehBackupCloud) { setHppSiap(false); return undefined; }
+    const { db: rtdb, ref, onValue, off } = firebaseDB;
+    const r = ref(rtdb, "gwg_data/shared/produkHpp");
+    onValue(r, snap => {
+      const val = snap.val() || {};
+      setDB(prev => { const next = { ...prev, produkHpp: val }; saveLocalDB(next); return next; });
+      setHppSiap(true);
+    }, (err) => { console.warn("Membaca produkHpp gagal:", err?.message || err); });
+    return () => { off(r); };
+  }, [user, bolehBackupCloud]);
+
+  // Migrasi SEKALI (idempoten): data lama menyimpan hargaModal di produk/{id} yang bisa dibaca
+  // Sales. Pindahkan ke produkHpp/{id} dan hapus dari produk/{id} dalam SATU multi-path update
+  // (atomik di server). Dijalankan oleh Admin/Manajer pertama yang membuka versi ini.
+  const migrasiHppRef = useRef(false);
+  useEffect(() => {
+    if (!hppSiap || !cloudLoaded || migrasiHppRef.current) return;
+    const produkServer = remoteRef.current.produk;
+    if (!produkServer) return;
+    migrasiHppRef.current = true;
+    const upd = bangunMigrasiHpp(produkServer, db.produkHpp);
+    if (Object.keys(upd).length) { catatApp("migrasi HPP rahasia:", Object.keys(upd).length, "path"); pushUpdates(upd); }
+  }, [hppSiap, cloudLoaded, db.produk, db.produkHpp, pushUpdates]);
   useEffect(() => {
     if (!cloudLoaded || !bolehBackupCloud || autoBackupBerjalanRef.current) return;
     // Matikan darurat: localStorage "gwg.autoBackup" = "0".
@@ -1440,7 +1489,10 @@ export function useDB(user) {
       }
     }
 
-    const restored = { ...DB_EMPTY, ...snapshotData, pengguna: db.pengguna };
+    // HPP RAHASIA: snapshot format lama menyimpan hargaModal di dalam produk — pecah ke produkHpp.
+    const restoredMentah = { ...DB_EMPTY, ...snapshotData, pengguna: db.pengguna };
+    const { dbBersih: restored } = bersihkanProdukHpp({ produk: [], produkHpp: {} }, {
+      ...restoredMentah, produkHpp: restoredMentah.produkHpp || {} });
     if (!jurnalDisertakan) restored.jurnalUmum = db.jurnalUmum;
     setDB(restored);
     saveLocalDB(restored);
@@ -1469,6 +1521,7 @@ export function useDB(user) {
     });
     updates.stokAwal = restored.stokAwal || {};
     updates.bagiHasilConfig = restored.bagiHasilConfig ?? null;
+    Object.entries(restored.produkHpp || {}).forEach(([pid, v]) => { updates[`produkHpp/${pid}`] = v; });
     pushUpdates(updates);
     return { ok: true };
   }, [user, flushWriteQueue, backupNow, pushUpdates, loadKontrolYear, db.pengguna, db.jurnalUmum]);
@@ -1982,7 +2035,11 @@ export function useDB(user) {
     return { ok: true };
   }, [db, save]);
 
-  return { db, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
+  // HPP RAHASIA: gabungkan produkHpp → produk[i].hargaModal HANYA di keluaran hook. Untuk Sales
+  // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
+  const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
+  const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
 }
 
 
