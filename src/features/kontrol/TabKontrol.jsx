@@ -294,6 +294,32 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (!createdBy || record.createdBy !== createdBy) return false;
     return (Date.now() - record.createdAt) <= KONTROL_DELETE_WINDOW_MS;
   }
+  // ✅ PERINGATAN HAPUS KONTROL TERAKHIR: bila setelah penghapusan sebuah toko tidak
+  // punya kontrol aktif lagi, recalcTokoStok(..., forceIfEmpty=true) menghitung ulang
+  // Stok Master Toko dari nol (hanya ditambah Penyesuaian yang sudah disetujui).
+  // Stok awal yang diketik manual saat membuat toko TIDAK tersimpan di tempat lain,
+  // jadi angkanya hilang. Fungsi ini mengembalikan teks peringatan, atau "" kalau aman.
+  function peringatanHapusKontrolTerakhir(idsDihapus) {
+    const ids = Array.isArray(idsDihapus) ? idsDihapus : [idsDihapus];
+    const semua = db.kontrol || [];
+    const aktif = k => k.status !== "menunggu" && k.status !== "ditolak";
+    const tokoIds = [...new Set(ids.map(id => semua.find(k => k.id === id)).filter(Boolean).map(k => k.tokoId))];
+    const baris = [];
+    tokoIds.forEach(tid => {
+      const masihAda = semua.some(k => k.tokoId === tid && aktif(k) && !ids.includes(k.id));
+      if (masihAda) return;
+      const toko = (db.toko || []).find(t => t.id === tid);
+      if (!toko) return;
+      const stok = (produkAktif || [])
+        .map(p => ({ nama: p.nama || p.id, n: Number(toko[`stok_${p.id}`] || 0) }))
+        .filter(x => x.n > 0);
+      if (stok.length === 0) return;
+      baris.push(`• ${toko.nama || tid} (stok sekarang: ${stok.map(x => `${x.nama} ${x.n}`).join(", ")})`);
+    });
+    if (baris.length === 0) return "";
+    return "⚠️ Ini kontrol TERAKHIR untuk toko berikut. Stok Master Toko akan dihitung ulang dari nol dan bisa menjadi 0 (stok awal yang diketik manual tidak tersimpan di tempat lain):\n"
+      + baris.join("\n") + "\n\nLanjutkan hapus?";
+  }
   function requestHapusKontrol(id) {
     const alasan = prompt("Catatan kontrol ini sudah disetujui, sudah lebih dari 24 jam, atau bukan kamu yang membuatnya, jadi penghapusannya perlu disetujui Admin/Manajer dulu.\n\nTulis alasan pengajuan hapus (wajib):");
     if (alasan === null) return; // dibatalkan
@@ -309,6 +335,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   function setujuiHapusKontrol(id) {
     const recTerdampak = (db.kontrol||[]).find(k=>k.id===id);
     if (recTerdampak && cekTutupBuku(recTerdampak.tanggal)) return;
+    { const w = peringatanHapusKontrolTerakhir(id); if (w && !confirm(w)) return; }
     const tokoIdTerdampak = recTerdampak?.tokoId;
     if (recTerdampak) kembalikanTagihanLama(recTerdampak);
     voidJurnalSumber("kontrol", id, "Pengajuan hapus kontrol disetujui");
@@ -593,7 +620,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         alert(`${langsungTerkunci.length} catatan dilewati karena bulan periodenya sudah ditutup buku (terkunci). Buka kunci dulu di Laporan Neraca → Tutup Buku kalau memang perlu dihapus.`);
       }
       if (langsungBisaHapus.length === 0 && perluAjukan.length === 0) { setSelectedIds([]); return; }
-      if (langsungBisaHapus.length > 0 && !confirm(`Hapus ${langsungBisaHapus.length} catatan kontrol terpilih? Tindakan ini permanen.`)) {
+      if (langsungBisaHapus.length > 0 && !confirm(`Hapus ${langsungBisaHapus.length} catatan kontrol terpilih? Tindakan ini permanen.` + (() => { const w = peringatanHapusKontrolTerakhir(langsungBisaHapus); return w ? "\n\n" + w.replace(/\n\nLanjutkan hapus\?$/, "") : ""; })())) {
         if (perluAjukan.length === 0) return;
       } else if (langsungBisaHapus.length > 0) {
         const affectedTokoIds = [...new Set(langsungBisaHapus.map(id => (db.kontrol||[]).find(k=>k.id===id)?.tokoId).filter(Boolean))];
@@ -2537,7 +2564,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       {/* Fix: ConfirmDelete global untuk view monthly & tabel */}
       {deleteTarget && (
         <ConfirmDelete
-          label="Data kontrol ini akan dihapus permanen."
+          label={<span style={{ whiteSpace:"pre-line" }}>{"Data kontrol ini akan dihapus permanen." + (peringatanHapusKontrolTerakhir(deleteTarget) ? "\n\n" + peringatanHapusKontrolTerakhir(deleteTarget).replace(/\n\nLanjutkan hapus\?$/, "") : "")}</span>}
           onConfirm={() => {
             const recTerdampak = (db.kontrol||[]).find(k=>k.id===deleteTarget);
             if (recTerdampak && cekTutupBuku(recTerdampak.tanggal)) { setDeleteTarget(null); return; }
@@ -3814,6 +3841,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 const rec = (db.kontrol||[]).find(k=>k.id===id);
                 if (kontrolBisaLangsungHapus(rec)) {
                   if (rec && cekTutupBuku(rec.tanggal)) return;
+                  { const w = peringatanHapusKontrolTerakhir(id); if (w && !confirm(w)) return; }
                   if (rec) kembalikanTagihanLama(rec);
                   voidJurnalSumber("kontrol", id, "Kontrol dihapus");
                   deleteRecord("kontrol", id);
