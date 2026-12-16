@@ -13,7 +13,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
   // "Aktif" (sedang dipakai) atau "Diam" (terhubung tapi tidak sedang dipakai) per baris.
   const presenceByEmail = new Map((activeUsers||[]).filter(a => a.email).map(a => [a.email.toLowerCase(), a]));
   const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false });
+  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false, langsungDisetujui:false });
   const f = (k,v) => setForm(p=>({...p,[k]:v}));
   const ROLE_C = { Admin:T.red, Manajer:T.purple, Sales:T.green, Viewer:T.gray600 };
 
@@ -43,7 +43,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
 
   const jumlahAdmin = (db.pengguna||[]).filter(p => p.role === "Admin").length;
 
-  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false }); setModal("add"); }
+  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false, langsungDisetujui:false }); setModal("add"); }
   function openEdit(row) {
     // SUPER ADMIN: baris ini terkunci total dari UI — tidak ada Admin lain
     // (atau siapapun) yang bisa mengubah role/email-nya lewat tab Pengguna.
@@ -93,7 +93,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     const wilayahTugas = wilayahPengguna(form);
     if (form.role === "Sales" && !wilayahTugas.length
       && !window.confirm("Sales ini belum diberi wilayah, jadi tidak akan melihat toko maupun data apa pun. Tetap simpan?")) return;
-    const dataBaris = { ...form, ...fieldWilayah(wilayahTugas), email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko };
+    const dataBaris = { ...form, ...fieldWilayah(wilayahTugas), email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko, langsungDisetujui: form.role === "Sales" && !!form.langsungDisetujui };
     if (modal === "add") {
       addRecord("pengguna", { ...dataBaris, id: idBenar });
     } else if (form.id === idBenar) {
@@ -101,7 +101,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     } else {
       // Email diubah, atau baris lama ber-ID acak → pindahkan ke ID yang benar.
       if (!pindahIdPengguna) return alert("Fitur pemindahan ID belum tersedia.");
-      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId, ...(dataBaris.wilayahIds ? { wilayahIds: dataBaris.wilayahIds } : {}), bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko });
+      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId, ...(dataBaris.wilayahIds ? { wilayahIds: dataBaris.wilayahIds } : {}), bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko, langsungDisetujui: !!dataBaris.langsungDisetujui });
       if (!hasil.ok) return alert("Gagal menyimpan: " + hasil.message);
     }
     setModal(null);
@@ -124,7 +124,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     let berhasil = 0; const gagal = [];
     for (const row of perluDiperbaiki) {
       const emailNorm = row.email.trim().toLowerCase();
-      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.wilayahIds ? { wilayahIds: row.wilayahIds } : {}), ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}) });
+      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.wilayahIds ? { wilayahIds: row.wilayahIds } : {}), ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}), ...(row.langsungDisetujui ? { langsungDisetujui: true } : {}) });
       if (hasil.ok) berhasil++; else gagal.push(`${row.email}: ${hasil.message}`);
     }
     setMemperbaiki(false);
@@ -182,6 +182,8 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
         if (!ids.length) return <span style={{ color: row.role==="Sales" ? T.red : T.gray400 }}>{row.role==="Sales" ? "Belum diatur" : "Semua"}</span>;
         return <span style={{ display:"inline-flex", flexWrap:"wrap", gap:4 }}>{ids.map(id => <Badge key={id} color={T.green}>{namaWilayah([id], db.wilayah)}</Badge>)}</span>;
       } },
+    { key:"langsungDisetujui", label:"Persetujuan", render:(v,row)=> row.role !== "Sales" ? "—"
+        : <Badge color={v ? T.gray600 : T.green}>{v ? "Nonaktif" : "Aktif"}</Badge> },
   ];
 
   return (
@@ -192,7 +194,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           <div style={{ fontSize:12, color:T.gray400 }}>{(db.pengguna||[]).length} pengguna terdaftar</div>
         </div>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-          <ExportMenu data={(db.pengguna||[]).map(p => ({ ...p, wilayahId: namaWilayah(wilayahPengguna(p), db.wilayah) }))} columns={cols} title="Data Pengguna" filename="pengguna" />
+          <ExportMenu data={(db.pengguna||[]).map(p => ({ ...p, wilayahId: namaWilayah(wilayahPengguna(p), db.wilayah), langsungDisetujui: p.role !== "Sales" ? "" : p.langsungDisetujui ? "Nonaktif" : "Aktif" }))} columns={cols} title="Data Pengguna" filename="pengguna" />
           <Btn variant="secondary" onClick={openBlockedModal} icon={Icon.ban}>Email Diblokir</Btn>
           <Btn onClick={openAdd} icon={Icon.add}>Tambah Pengguna</Btn>
         </div>
@@ -306,6 +308,13 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
               <input type="checkbox" checked={!!form.bolehTambahToko} onChange={e=>f("bolehTambahToko", e.target.checked)} style={{ marginTop:3 }} />
               <span><b>Boleh menambah toko baru</b> di tab Toko dan Kontrol
                 <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Hanya ke rute di wilayah tugasnya sendiri, dengan status Aktif/Baru. Mengubah/menghapus toko yang sudah ada tetap lewat izin lain atau Admin.</span></span>
+            </label>
+          )}
+          {form.role === "Sales" && (
+            <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, margin:"4px 0 12px", cursor:"pointer" }}>
+              <input type="checkbox" checked={!form.langsungDisetujui} onChange={e=>f("langsungDisetujui", !e.target.checked)} style={{ marginTop:3 }} />
+              <span><b>Wajib persetujuan Admin/Manajer</b>
+                <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Jika dimatikan, Kontrol, Penyesuaian/Koreksi Stok, dan Tarik Toko dari Sales ini langsung berlaku. Pengajuan yang sudah menunggu tetap perlu ditinjau. Hapus catatan Kontrol lama tetap perlu persetujuan.</span></span>
             </label>
           )}
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>
