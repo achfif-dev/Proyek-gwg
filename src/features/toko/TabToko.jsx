@@ -13,7 +13,8 @@ import { fotoAktif, tambahFotoTokoAntrean } from "../../lib/fotoKunjungan";
 // ✅ CODE-SPLITTING: autoUpgradeBaruToAktif() dipindah ke src/lib/dataHelpers.js
 // supaya App.jsx bisa memanggilnya tanpa memuat komponen TabToko yang berat.
 
-function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko, bolehPindahRuteToko, bolehTambahToko, createdBy }) {
+function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isSalesRestricted, bolehFotoToko, bolehUbahNamaToko, bolehPindahRuteToko, bolehTambahToko, createdBy, tanpaPersetujuan }) {
+  const butuhPersetujuan = isSalesRestricted && !tanpaPersetujuan;
   // Foto master toko: Admin/Manajer selalu boleh; Sales hanya kalau Admin memberi izin (pengguna.bolehFotoToko).
   const bisaUbahFoto = !isSalesRestricted || !!bolehFotoToko;
   // Ubah data toko oleh Sales: hanya jika Admin memberi izin (pengguna.bolehUbahNamaToko / bolehPindahRuteToko).
@@ -329,7 +330,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
       // saat ada penyesuaian pertama sebelum toko pernah dikontrol.
       const stokAwalMap = {};
       produkAktif.forEach(p => { stokAwalMap[p.id] = stokFlags[`stok_${p.id}`]; });
-      const entriStokAwal = buatEntriStokAwalToko({ tokoId:newId, tanggal: tanggalMasuk || today, stok: stokAwalMap, produkAktif, sales: isSalesRestricted });
+      const entriStokAwal = buatEntriStokAwalToko({ tokoId:newId, tanggal: tanggalMasuk || today, stok: stokAwalMap, produkAktif, sales: butuhPersetujuan });
       if (entriStokAwal) addRecord("penyesuaian", entriStokAwal);
       // Foto toko baru → antrean foto (kompres, simpan lokal, upload saat online). Toko sudah tersimpan;
       // kalau foto gagal disiapkan, data toko tetap aman dan foto bisa ditambah lewat kolom "Foto".
@@ -456,8 +457,8 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     }
 
     const today = tglLokal();
-    const status = isSalesRestricted ? "menunggu" : "disetujui";
-    const autoApproveAt = isSalesRestricted ? (Date.now() + 24*60*60*1000) : null;
+    const status = butuhPersetujuan ? "menunggu" : "disetujui";
+    const autoApproveAt = butuhPersetujuan ? (Date.now() + 24*60*60*1000) : null;
     const catatan = `Koreksi manual stok awal toko "${t.nama}" lewat Update Stok Awal (Tab Toko).`;
     const dicatatOleh = isSalesRestricted ? "Sales" : "Admin/Manajer";
     const entriesBaru = [];
@@ -482,7 +483,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     // "Simpan Stok" (cuma Sales yang dapat alert pengajuan) — sekarang
     // Admin/Manajer juga dapat konfirmasi eksplisit bahwa perubahan
     // tersimpan, supaya tidak ambigu dengan kasus "tidak ada perubahan" di atas.
-    if (isSalesRestricted) {
+    if (butuhPersetujuan) {
       alert(`Pengajuan koreksi stok toko "${t.nama}" terkirim. Menunggu persetujuan Admin/Manajer (otomatis disetujui dalam 24 jam kalau tidak ditinjau) — stok toko masih seperti semula sampai disetujui.`);
     } else {
       alert(`Stok toko "${t.nama}" berhasil diupdate.`);
@@ -609,7 +610,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
         // Stok awal dari kolom Excel juga dicatat (lihat submitForm / buatEntriStokAwalToko).
         const stokMap = {};
         produkAktif.forEach(p => { stokMap[p.id] = t[`stok_${p.id}`]; });
-        const e = buatEntriStokAwalToko({ tokoId:t.id, tanggal: t.tanggalMasuk || tglLokal(), stok: stokMap, produkAktif, sales: isSalesRestricted });
+        const e = buatEntriStokAwalToko({ tokoId:t.id, tanggal: t.tanggalMasuk || tglLokal(), stok: stokMap, produkAktif, sales: butuhPersetujuan });
         if (e) addRecord("penyesuaian", e);
       });
       return { added: finalNew.length, skipped: skipped + skippedDup, errors };
@@ -835,7 +836,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
                           })}
                           <td style={{ padding:"8px 12px", textAlign:"right" }}>
                             <Btn variant="secondary" size="sm" icon={Icon.edit} onClick={()=>openStok(t)}>
-                              {isSalesRestricted ? "Ajukan Koreksi" : "Update"}
+                              {butuhPersetujuan ? "Ajukan Koreksi" : "Update"}
                             </Btn>
                           </td>
                         </tr>
@@ -932,7 +933,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
             restock etalase saat kunjungan itu). Gunakan form ini hanya untuk <b>koreksi manual</b>
             (misal: stok opname, retur, atau setup awal sebelum ada kontrol).
           </div>
-          {isSalesRestricted && (
+          {butuhPersetujuan && (
             <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
               padding:"8px 12px", fontSize:12, color:T.green, marginBottom:16 }}>
               <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Sebagai Sales, koreksi ini akan

@@ -35,8 +35,10 @@ const WA_GAYA_STATUS = {
   manual:  { waGaya: "tebalmiring", waKet: "Isi Manual" },
 };
 
-function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko }) {
+function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko, tanpaPersetujuan }) {
   const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
+  // Admin bisa mematikan persetujuan per Sales (tab Pengguna). Batas wilayah & hak lain TIDAK ikut berubah.
+  const butuhPersetujuan = isSalesRestricted && !tanpaPersetujuan;
   const bolehWilayah = useCallback(
     (wilayahId) => !isSalesRestricted || salesWilayahIds.includes(wilayahId),
     [isSalesRestricted, salesWilayahIds]);
@@ -402,7 +404,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         nominalAwal: selisih, keterangan, tanggal: rec.tanggal, bulanKey: bulanKeyOf(rec.tanggal),
       });
     } else {
-      const newId = genUniqueId("HP");
+      // Tindak lanjut bisa jalan di dua HP Admin sekaligus: ID tetap per kontrol mencegah piutang dobel.
+      const newId = rec.disetujuiOleh === "Otomatis (tanpa persetujuan)" ? `HP-${rec.id}` : genUniqueId("HP");
       addRecord("hutangPiutang", {
         id: newId, tipe: "piutang", pihak: tokoNama, kategori: "Piutang Toko/Konsinyasi",
         nominalAwal: selisih, terbayar: 0, tanggal: rec.tanggal, bulanKey: bulanKeyOf(rec.tanggal),
@@ -520,9 +523,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   const [penarikanTokoPanelOpen, setPenarikanTokoPanelOpen] = useState(false);
   // Menerapkan efek nyata penarikan toko ke Master Toko — dipanggil saat
   // disetujui manual oleh Admin/Manajer ATAU otomatis lewat 24 jam.
-  function terapkanPenarikanToko(pk, disetujuiOleh) {
+  function terapkanPenarikanToko(pk, disetujuiOleh, sudahTercatat) {
     const toko = (db.toko||[]).find(t=>t.id===pk.tokoId);
-    updateRecord("penarikanToko", pk.id, { status: "disetujui", disetujuiOleh });
+    // Pengajuan langsung sudah dibuat berstatus "disetujui" (Sales tidak boleh mengubahnya lagi).
+    if (!sudahTercatat) updateRecord("penarikanToko", pk.id, { status: "disetujui", disetujuiOleh });
     if (!toko) return;
     const tokoUpdates = { status: "Non-Aktif", produkIds: [], ...buildProdukFlagUpdates([]),
       statusHistory: appendStatusHistory(toko.statusHistory, "Non-Aktif", pk.tanggal,
@@ -763,6 +767,22 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       console.warn("Gagal memposting jurnal Kontrol (data kontrol tetap tersimpan):", e);
     }
   }
+
+  // Entri dari Sales tanpa persetujuan sudah "disetujui", tetapi jurnal, piutang setoran, dan
+  // tagihan lama hanya boleh ditulis Admin/Manajer. Satu entri per putaran supaya saldo piutang
+  // dihitung dari data terbaru.
+  useEffect(() => {
+    if (!isManajer || dataStillSyncing) return;
+    const rec = (db.kontrol||[]).find(k => k.tindakLanjut && k.status === "disetujui"
+      && !isPeriodeTerkunci(db.tutupBuku || [], k.tanggal));
+    if (!rec) return;
+    const bersih = { ...rec, tindakLanjut: null };
+    updateRecord("kontrol", rec.id, { tindakLanjut: null });
+    syncJurnalKontrol(bersih);
+    syncPiutangSetoran(bersih);
+    sinkronTagihanLama(bersih);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db.kontrol, db.tutupBuku, isManajer, dataStillSyncing]);
 
   // Penjualan Luar Rute tidak punya alur persetujuan (langsung final saat
   // disimpan) — posting cukup sekali saat ditambahkan, void saat dihapus.
@@ -1287,8 +1307,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // dari Admin/Manajer langsung disetujui (tidak perlu approval sendiri).
     const newEntry = {
       ...payload, id:newId,
-      status: isSalesRestricted ? "menunggu" : "disetujui",
-      autoApproveAt: isSalesRestricted ? (Date.now() + 24*60*60*1000) : null,
+      status: butuhPersetujuan ? "menunggu" : "disetujui",
+      autoApproveAt: butuhPersetujuan ? (Date.now() + 24*60*60*1000) : null,
     };
     addRecord("penyesuaian", newEntry);
 
@@ -1535,6 +1555,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         return alert("Toko ini berada di luar wilayah Anda. Kontrol tidak dapat disimpan.");
       }
     }
+    // Rules menolak Sales mengubah entri yang sudah disetujui/ditolak. Cegah di sini supaya
+    // tidak tersimpan "palsu" di HP lalu ditolak server.
+    const recLama = modal==="edit" ? (db.kontrol||[]).find(k=>k.id===form.id) : null;
+    if (isSalesRestricted && recLama?.status && recLama.status !== "menunggu") {
+      return alert("Entri yang sudah disetujui/ditolak hanya bisa diubah oleh Admin/Manajer.");
+    }
     // ⚠️ Validasi kontrol ganda: cegah input dobel untuk toko yang sama di
     // tanggal yang sama (kecuali entri yang sedang diedit sendiri). Tetap
     // izinkan lanjut kalau memang disengaja (mis. koreksi/kunjungan susulan),
@@ -1596,9 +1622,15 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // 24 jam tidak ditinjau Admin/Manajer — persis alur Penyesuaian Stok.
     // Pengajuan dari Admin/Manajer langsung "disetujui" (tidak perlu approval).
     let sisaTagihanTakTeralokasi = 0;
+    // Sales tanpa persetujuan: langsung "disetujui" (saat menambah, atau mengubah entri menunggu miliknya).
+    const langsung = isSalesRestricted && !!tanpaPersetujuan
+      && (modal==="add" || (recLama?.status === "menunggu" && recLama.createdBy === createdBy));
+    const menunggu = isSalesRestricted && !langsung;
     const approvalFields = {
-      status: isSalesRestricted ? "menunggu" : "disetujui",
-      autoApproveAt: isSalesRestricted ? (Date.now() + 24*60*60*1000) : null,
+      status: menunggu ? "menunggu" : "disetujui",
+      autoApproveAt: menunggu ? (Date.now() + 24*60*60*1000) : null,
+      // Jurnal & piutang hanya boleh ditulis Admin/Manajer → dikerjakan di perangkat mereka (efek tindakLanjut).
+      ...(langsung ? { disetujuiOleh: "Otomatis (tanpa persetujuan)", tindakLanjut: true } : {}),
     };
     if (modal==="add") {
       // ⚠️ FIX BUG: ID kontrol dulu dihitung dari nomor urut bulan ini
@@ -1627,8 +1659,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       // ✅ Sinkron ceklis "Produk yang Dijual": HANYA dijalankan kalau entri
       // sudah "disetujui" (Admin/Manajer langsung) — kalau masih "menunggu"
       // (Sales), ceklis Master Toko belum boleh berubah sampai disetujui.
-      if (!isSalesRestricted) syncProdukIdsDariStokKontrol(form.tokoId, payload);
-      syncJurnalKontrol(newEntry);
+      if (!menunggu) syncProdukIdsDariStokKontrol(form.tokoId, payload);
+      if (!langsung) syncJurnalKontrol(newEntry);
       // Cuma Admin/Manajer yang statusnya langsung "disetujui" di sini —
       // aman untuk langsung sinkron Piutang (lihat catatan izin di
       // syncPiutangSetoran). Kalau ini pengajuan Sales ("menunggu"),
@@ -1644,9 +1676,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       // Sinkron stok master Toko: ganti entri lama dengan payload terbaru sebelum dihitung ulang
       const updatedList = (db.kontrol||[]).map(k => k.id===form.id ? { ...k, ...updatedPayload } : k);
       recalcTokoStok(form.tokoId, updatedList);
-      if (!isSalesRestricted) syncProdukIdsDariStokKontrol(form.tokoId, payload);
+      if (!menunggu) syncProdukIdsDariStokKontrol(form.tokoId, payload);
       const finalRec = { ...updatedList.find(k => k.id === form.id) };
-      syncJurnalKontrol(finalRec);
+      if (!langsung) syncJurnalKontrol(finalRec);
       if (!isSalesRestricted) {
         syncPiutangSetoran(finalRec);
         sisaTagihanTakTeralokasi = sinkronTagihanLama(finalRec);
@@ -1657,7 +1689,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (sisaTagihanTakTeralokasi > 0) {
       alert(`Kontrol tersimpan. Tagihan lama ${fmtRp(sisaTagihanTakTeralokasi)} MELEBIHI total piutang toko ini yang masih berjalan, jadi bagian itu tidak mengurangi piutang mana pun (tetap dihitung sebagai uang diterima). Cek kembali nominalnya kalau tidak sesuai.`);
     }
-    if (isSalesRestricted) {
+    if (menunggu) {
       alert("Kontrol tersimpan. Perubahan Stok Awal masih menunggu persetujuan Admin/Manajer (otomatis disetujui dalam 24 jam kalau tidak ditinjau) sebelum berlaku di Master Toko.");
     }
   }
@@ -1717,7 +1749,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // Ditulis SETELAH toko (Firebase Rules Sales membaca ruteId toko-nya).
     const stokAwalMap = {};
     produkAktif.forEach(p => { stokAwalMap[p.id] = payload[`stok_${p.id}`]; });
-    const entriStokAwal = buatEntriStokAwalToko({ tokoId:newId, tanggal: tanggalMasuk || today, stok: stokAwalMap, produkAktif, sales: isSalesRestricted });
+    const entriStokAwal = buatEntriStokAwalToko({ tokoId:newId, tanggal: tanggalMasuk || today, stok: stokAwalMap, produkAktif, sales: butuhPersetujuan });
     if (entriStokAwal) addRecord("penyesuaian", entriStokAwal);
     // Foto toko baru → antrean foto yang sama dengan Master Toko (tahan offline). Toko sudah tersimpan;
     // kalau foto gagal disiapkan, ditambah lewat kolom "Foto" di Master Toko.
@@ -1771,6 +1803,21 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // oleh terapkanPenarikanToko() begitu Admin/Manajer menyetujui (manual
     // atau otomatis lewat 24 jam) — persis alur Penyesuaian Stok & Tambah
     // Kontrol, supaya ketiganya konsisten.
+    if (isSalesRestricted && !butuhPersetujuan) {
+      if (cekTutupBuku(tanggalPasti)) return;
+      const stokAkhir = {};
+      produkAktif.forEach(p => { stokAkhir[`stokAkhir_${p.id}`] = Number(stokPenarikan[p.id]||0); });
+      const oleh = "Otomatis (tanpa persetujuan)";
+      const pk = { id: genUniqueId("PK"), tokoId: toko.id, tanggal: tanggalPasti,
+        status: "disetujui", disetujuiOleh: oleh, diajukanOleh: "Sales", ...stokAkhir };
+      addRecord("penarikanToko", pk);
+      terapkanPenarikanToko(pk, oleh, true);
+      setTokoStatusModal(null);
+      setStokPenarikan({});
+      alert(`Toko "${toko.nama}" sudah dinonaktifkan.`);
+      if (modal && form.tokoId === toko.id) setModal(null);
+      return;
+    }
     if (isSalesRestricted) {
       const stokAkhirFields = {};
       produkAktif.forEach(p => { stokAkhirFields[`stokAkhir_${p.id}`] = Number(stokPenarikan[p.id]||0); });

@@ -1323,7 +1323,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("toko",     { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="toko" ? "block" : "none" }}>
-              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds || TANPA_WILAYAH} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} bolehPindahRuteToko={!!currentUserRecord?.bolehPindahRuteToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} createdBy={user?.email || null} />
+              <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds || TANPA_WILAYAH} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} bolehPindahRuteToko={!!currentUserRecord?.bolehPindahRuteToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} createdBy={user?.email || null} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} />
             </div>
           )}
           {canAccessTab("produk",   { isAdmin, isManajer }) && (
@@ -1335,7 +1335,7 @@ export default function GWGSuperApp() {
             <div style={{ display: activeTab==="kontrol" ? "block" : "none" }}>
               <TabKontrol   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds}
                 isManajer={isManajer} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} dataStillSyncing={dataStillSyncing}
-                postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} />
+                postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} />
             </div>
           )}
           {canAccessTab("rekap",    { isAdmin, isManajer }) && (
