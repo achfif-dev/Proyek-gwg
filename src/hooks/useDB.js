@@ -540,6 +540,8 @@ export function useDB(user) {
           });
           markLoadedAndFlush(key);
         }, (err) => {
+          // Sales memang tidak boleh membaca lokasi kunjungan — bukan galat sinkron.
+          if ((key === "lokasiKunjungan" || key === "pengaturan") && /permission/i.test(err.message)) { markLoadedAndFlush(key); return; }
           setSyncing(false);
           setSyncError(err.message);
           setCloudLoaded(true); // gagal konek pun jangan sampai bootstrap menunggu selamanya

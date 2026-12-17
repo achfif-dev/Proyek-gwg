@@ -193,3 +193,12 @@ export function mixColor(hex, targetHex, amount) {
 }
 export function lighten(hex, amount = 0.85) { return mixColor(hex, "#FFFFFF", amount); }
 export function darken(hex, amount = 0.25) { return mixColor(hex, "#000000", amount); }
+
+// Perbandingan isi tanpa peduli urutan kunci: Realtime Database mengembalikan
+// kunci terurut abjad, sehingga JSON.stringify biasa selalu terlihat "beda".
+export function samaIsi(a, b) {
+  const urut = (v) => v && typeof v === "object"
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, urut(v[k])]))
+    : v;
+  return JSON.stringify(urut(a)) === JSON.stringify(urut(b));
+}

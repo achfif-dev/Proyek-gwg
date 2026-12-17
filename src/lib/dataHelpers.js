@@ -33,7 +33,9 @@ export const LIST_TABLES = ["wilayah", "rute", "toko", "produk", "kontrol", "pen
   // Dipartisi PER TAHUN persis seperti "kontrol" (lihat kontrolYearOf() —
   // dipakai juga untuk jurnalUmum karena sama-sama punya field `.tanggal`),
   // supaya bisa ikut mekanisme arsip yang sama nanti kalau volumenya besar.
-  "jurnalUmum"];
+  "jurnalUmum",
+  // Tag lokasi kunjungan (lihat lib/lokasi.js).
+  "pengaturan", "lokasiKunjungan"];
 
 // Jeda maksimum (hari) antar tanggal kontrol berurutan di satu wilayah supaya
 // masih dianggap 1 putaran/siklus yang sama (dipakai di Rekap → "Siklus

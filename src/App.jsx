@@ -1,9 +1,11 @@
+import { useAksesServer } from "./hooks/useAksesServer";
+import { wajibLokasi } from "./lib/lokasi";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { wilayahPengguna } from "./lib/wilayahAkses";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { T } from "./theme/tokens";
-import { loadAppConfig, saveAppConfig, getBrandLogo } from "./config/appConfig";
+import { loadAppConfig, saveAppConfig, getBrandLogo, samaIsi } from "./config/appConfig";
 import { fetchRemoteConfig, pushRemoteBranding, bootstrapClaimSuperAdmin } from "./lib/remoteConfig";
 import { SetupWizard } from "./features/setup/SetupWizard";
 import { DB_EMPTY } from "./config/dbEmpty";
@@ -400,8 +402,7 @@ export default function GWGSuperApp() {
         if (cancelled) return;
         const local = loadAppConfig();
         const remoteBrandStr = remote.branding ? JSON.stringify(remote.branding) : null;
-        const localBrandStr = JSON.stringify(local.brand);
-        const brandBeda = remoteBrandStr && remoteBrandStr !== localBrandStr;
+        const brandBeda = !!remote.branding && !samaIsi(local.brand, { ...local.brand, ...remote.branding });
         const superAdminBeda = remote.superAdminEmail && remote.superAdminEmail !== (local.superAdminEmail || "").toLowerCase();
         if (!brandBeda && !superAdminBeda) return;
         const guardKey = "gw_remote_config_synced_" + (remoteBrandStr || "") + (remote.superAdminEmail || "");
@@ -678,7 +679,12 @@ export default function GWGSuperApp() {
   }, [user, db]);
 
   // Cari role user yang login berdasarkan email di tabel pengguna
-  const currentUserRecord = user ? db.pengguna.find(p => p.email?.toLowerCase() === user.email?.toLowerCase()) : null;
+  // Tanya server apa yang benar-benar boleh diakses akun ini (lihat useAksesServer).
+  const akses = useAksesServer(user, fbReady);
+
+  const currentUserRecord = user
+    ? (akses.status === "terbatas" ? akses.barisSendiri : db.pengguna.find(p => p.email?.toLowerCase() === user.email?.toLowerCase()))
+    : null;
 
   // ✅ SELF-HEAL SUPER ADMIN: sebelumnya, UI (variabel userRole di bawah)
   // SELALU menganggap email Super Admin sebagai "Admin", TANPA PERNAH
@@ -753,6 +759,25 @@ export default function GWGSuperApp() {
     // sebagai Admin baru → muncul 2 baris Admin di satu perangkat dan baris
     // yang berbeda di perangkat lain, padahal harusnya satu data yang sama.
     if (currentUserRecord) return; // sudah terdaftar, tidak perlu apa-apa
+    if (akses.status === "cek") return; // tunggu jawaban server dulu
+
+    // Akun yang tidak boleh membaca daftar pengguna TIDAK bisa tahu apakah
+    // tabelnya kosong. Dulu ini dikira "kosong" → mencoba membuat Admin →
+    // ditolak → anggota baru tidak pernah muncul di tab Pengguna.
+    if (akses.status === "terbatas" && !isSuperAdminEmail(user.email)) {
+      const key = user.email?.toLowerCase();
+      if (!key || autoDaftarSet.current.has(key)) return;
+      autoDaftarSet.current.add(key);
+      rawAddRecord("pengguna", {
+        id: "U_" + encodeEmailKey(key),
+        nama: user.displayName || user.email,
+        email: user.email,
+        role: "Viewer",
+        wilayahId: "",
+      });
+      return;
+    }
+
 
     const tabelMasihKosong = (db.pengguna||[]).length === 0;
     const emailKey = user.email?.toLowerCase();
@@ -805,7 +830,7 @@ export default function GWGSuperApp() {
         wilayahId: "",
       });
     }
-  }, [user, db.pengguna, currentUserRecord, rawAddRecord, cloudLoaded]);
+  }, [user, db.pengguna, currentUserRecord, rawAddRecord, cloudLoaded, akses.status]);
 
   // Selama proses penyimpanan baris Admin pertama di atas belum selesai (delay
   // sinkron Firebase/localStorage), tetap anggap pengguna ini Admin agar tidak
@@ -831,7 +856,7 @@ export default function GWGSuperApp() {
   // Sales, sehingga currentUserRecord?.role akan selalu "Sales" dan tidak pernah
   // memberi kesempatan perbaikan). Role Admin/Manajer yang SUDAH tercatat tetap
   // dihormati dan tidak pernah diturunkan oleh logika ini.
-  const daruratAktif = isBootstrapAdmin || isEmergencyAdmin;
+  const daruratAktif = akses.status !== "terbatas" && (isBootstrapAdmin || isEmergencyAdmin);
   const userRole = isSuperAdminEmail(user?.email)
     ? "Admin" // SUPER ADMIN: selalu Admin, tidak peduli apa yang tercatat di tabel
     : (daruratAktif && currentUserRecord?.role !== "Admin" && currentUserRecord?.role !== "Manajer")
@@ -1335,7 +1360,7 @@ export default function GWGSuperApp() {
             <div style={{ display: activeTab==="kontrol" ? "block" : "none" }}>
               <TabKontrol   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds}
                 isManajer={isManajer} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} dataStillSyncing={dataStillSyncing}
-                postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} />
+                harusLokasi={wajibLokasi(db, currentUserRecord)} postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} />
             </div>
           )}
           {canAccessTab("rekap",    { isAdmin, isManajer }) && (
