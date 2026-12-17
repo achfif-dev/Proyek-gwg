@@ -230,6 +230,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
       res[`stok_${p.id}`] = rows.reduce((s,k)=>s+(k[`stok_${p.id}`]||0), 0);
       res[`terjual_${p.id}`] = rows.reduce((s,k)=>s+(k[`terjual_${p.id}`]||0), 0);
       res[`bonus_${p.id}`] = rows.reduce((s,k)=>s+(k[`bonusInput_${p.id}`]!==undefined?Number(k[`bonusInput_${p.id}`]):(p.bonus||0)),0);
+      res[`rusak_${p.id}`] = rows.reduce((s,k)=>s+Number(k[`rusak_${p.id}`]||0),0);
     });
     return res;
   }
@@ -799,6 +800,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
     { key:`stok_${p.id}`,    label:`Stok ${p.id}`, render:v=><span>{fmtDash(v)}</span> },
     { key:`terjual_${p.id}`, label:`Jual ${p.id}`, render:v=><b style={{ color:T.green }}>{fmtDash(v)}</b> },
     { key:`bonus_${p.id}`,   label:`Bonus ${p.id}`,render:v=><span style={{ color:T.gold }}>{fmtDash(v)}</span> },
+    { key:`rusak_${p.id}`, label:`Rusak ${p.id}`, render:v=>fmtDash(v) },
   ]);
 
   const colsHarian = [
@@ -1378,6 +1380,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
                 acc[`stok_${p.id}`]    = isPerputaran ? (perputaranStok.total.stok[p.id]||0)    : activeData.reduce((s,r)=>s+(r[`stok_${p.id}`]||0),0);
                 acc[`terjual_${p.id}`] = isPerputaran ? (perputaranStok.total.terjual[p.id]||0) : activeData.reduce((s,r)=>s+(r[`terjual_${p.id}`]||0),0);
                 acc[`bonus_${p.id}`]   = isPerputaran ? 0 : activeData.reduce((s,r)=>s+(r[`bonus_${p.id}`]||0),0);
+                acc[`rusak_${p.id}`]   = isPerputaran ? 0 : activeData.reduce((s,r)=>s+(r[`rusak_${p.id}`]||0),0);
                 return acc;
               }, {}),
             },

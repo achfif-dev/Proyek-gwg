@@ -4,7 +4,7 @@ export const OLEH_TANPA_PERSETUJUAN = "Otomatis (tanpa persetujuan)";
 // Hanya isian form yang dikirim. Field sistem (status, createdAt, piutangId, dst.) ditolak server
 // kalau ditulis ulang oleh Sales — walau nilainya tidak berubah.
 const ISIAN = ["tanggal", "catatanStatus", "catatan", "nominalDisetor", "keteranganSetoran", "salesPelapor", "tagihanLama"];
-const ISIAN_PRODUK = /^(stok|terjual|bonusInput|ditarik)_/;
+const ISIAN_PRODUK = /^(stok|terjual|bonusInput|rusak|ditarik)_/;
 
 // Mengembalikan alasan penolakan, atau "" bila boleh. `baru` (opsional) = isi form yang akan disimpan.
 export function alasanTakBisaEdit(rec, { email, tanpaPersetujuan }, baru) {

@@ -49,10 +49,10 @@ export async function downloadKontrolTemplate(db) {
   try {
     const produkAktif = sortProdukByUrutan((db.produk||[]).filter(p=>p.aktif!==false));
     const header = ["Toko*", "Tanggal* (YYYY-MM-DD)", "Status Kunjungan", "Catatan",
-      ...produkAktif.flatMap(p=>[`Stok Awal: ${p.nama}`, `Terjual: ${p.nama}`, `Bonus: ${p.nama}`])];
+      ...produkAktif.flatMap(p=>[`Stok Awal: ${p.nama}`, `Terjual: ${p.nama}`, `Bonus: ${p.nama}`, `Rusak: ${p.nama}`])];
     const sample = [(db.toko||[]).find(t=>t.status==="Aktif")?.nama || "Toko Barokah",
       tglLokal(), "", "",
-      ...produkAktif.flatMap(()=>[0,0,0])];
+      ...produkAktif.flatMap(()=>[0,0,0,0])];
     const ws = XLSX.utils.aoa_to_sheet([header, sample]);
     ws["!cols"] = header.map(h=>({ wch: Math.max(String(h).length+2, 14) }));
     const wb = XLSX.utils.book_new();
