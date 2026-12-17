@@ -16,6 +16,7 @@
 // instalasi (white-label) lewat tabel `daftarAkun` di Firebase.
 
 import { genUniqueId } from "./format";
+import { bangunBarisRusak } from "./rusakTanggungan.js";
 
 // ─── Tipe akun & normal balance, ditentukan dari digit pertama kode ───
 // 1=Aset(Debit) 2=Kewajiban(Kredit) 3=Ekuitas(Kredit) 4=Pendapatan(Kredit) 5=Beban(Debit)
@@ -416,7 +417,9 @@ function hitungTotalKontrol(record, produkArr) {
 // kunjungan "Bermasalah"/tutup tanpa penjualan sama sekali).
 export function bangunBarisJurnalKontrol(record, produkArr) {
   const { totalRevenue, totalHpp, totalBonusNilai } = hitungTotalKontrol(record, produkArr);
-  if (totalRevenue === 0 && totalHpp === 0 && totalBonusNilai === 0) return null;
+  // Produk rusak yang ditetapkan Admin/Manajer harus dibayar toko/sales (lihat rusakTanggungan.js).
+  const barisRusak = bangunBarisRusak(record, produkArr);
+  if (totalRevenue === 0 && totalHpp === 0 && totalBonusNilai === 0 && !barisRusak.length) return null;
   const baris = [];
   if (totalRevenue > 0) {
     baris.push({ akun: "1102", debit: totalRevenue, kredit: 0 }); // Piutang Usaha (Toko/Konsinyasi)
@@ -430,6 +433,7 @@ export function bangunBarisJurnalKontrol(record, produkArr) {
     baris.push({ akun: "5103", debit: totalBonusNilai, kredit: 0 }); // Beban Bonus/Insentif Sales
     baris.push({ akun: "1111", debit: 0, kredit: totalBonusNilai }); // Persediaan berkurang (bonus keluar juga dari stok)
   }
+  baris.push(...barisRusak);
   return baris;
 }
 

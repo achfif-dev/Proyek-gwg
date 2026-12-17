@@ -1,5 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { produkDititip } from "../../lib/produkDititip";
+import { TANGGUNGAN_RUSAK, tanggunganRusak, nilaiRusak, totalPcsRusak, rencanaPiutangRusak } from "../../lib/rusakTanggungan";
 import { ambilLokasi, urlPeta } from "../../lib/lokasi";
 import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, StatCard, Table } from "../../components/ui";
 import { TabToko } from "../../features/toko/TabToko";
@@ -426,6 +427,27 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     }
   }
 
+  // ── PRODUK RUSAK DIBAYAR ──────────────────────────────────────────────
+  // Hanya dijalankan dari titik yang sama dengan syncPiutangSetoran (Admin/Manajer; rules
+  // hutangPiutang menolak Sales). Piutang dibuat/diubah/dihapus mengikuti `rusakTanggungan`
+  // dan jumlah rusak TERBARU di entri; jurnalnya ikut jurnal Kontrol (syncJurnalKontrol).
+  function syncPiutangRusak(rec) {
+    const existing = rec.rusakPiutangId ? (db.hutangPiutang||[]).find(h=>h.id===rec.rusakPiutangId) : null;
+    if (!existing && tanggunganRusak(rec) === "tidak") return;
+    const namaToko = (db.toko||[]).find(t=>t.id===rec.tokoId)?.nama || "Toko";
+    const r = rencanaPiutangRusak(rec, produkAktif, { piutang: existing, namaToko, idBaru: `HPR-${rec.id}` });
+    if (r.aksi === "buat") {
+      addRecord("hutangPiutang", { id: r.id, ...r.data, bulanKey: bulanKeyOf(rec.tanggal) });
+      updateRecord("kontrol", rec.id, { rusakPiutangId: r.id });
+    } else if (r.aksi === "ubah") {
+      updateRecord("hutangPiutang", r.id, { ...r.data, bulanKey: bulanKeyOf(rec.tanggal) });
+      if (r.pihakTerkunci) alert("Piutang produk rusak ini sudah mulai dicicil, jadi pihak penanggungnya tidak ikut berubah. Nominalnya sudah disesuaikan.");
+    } else if (r.aksi === "hapus") {
+      deleteRecord("hutangPiutang", r.id);
+      updateRecord("kontrol", rec.id, { rusakPiutangId: null });
+    }
+  }
+
   // ── TAGIHAN LAMA DITERIMA ─────────────────────────────────────────────
   // Uang yang diterima Sales di kunjungan ini untuk melunasi piutang toko dari
   // kunjungan sebelumnya. Otomatis mengurangi saldo piutang (field `terbayar`) di
@@ -511,6 +533,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     syncProdukIdsDariStokKontrol(rec.tokoId, updatedRec);
     syncJurnalKontrol(updatedRec);
     syncPiutangSetoran(updatedRec);
+    syncPiutangRusak(updatedRec);
     sinkronTagihanLama(updatedRec);
   }
   function tolakKontrolPengajuan(id) {
@@ -791,6 +814,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     updateRecord("kontrol", rec.id, { tindakLanjut: null });
     syncJurnalKontrol(bersih);
     syncPiutangSetoran(bersih);
+    syncPiutangRusak(bersih);
     sinkronTagihanLama(bersih);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db.kontrol, db.tutupBuku, isManajer, dataStillSyncing]);
@@ -1643,6 +1667,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     payload.keteranganSetoran = String(form.keteranganSetoran||"").trim();
     // Sales yang melapor + uang yang diterima untuk melunasi piutang kunjungan sebelumnya.
     payload.salesPelapor = String(form.salesPelapor||"").trim();
+    // Penanggung produk rusak: hanya Admin/Manajer (Sales tidak pernah mengirim field ini; dikunci juga di Rules).
+    if (isManajer) payload.rusakTanggungan = tanggunganRusak(form);
     payload.tagihanLama = form.tagihanLama===""||form.tagihanLama==null ? "" : Math.max(0, Number(form.tagihanLama)||0);
     // catatanStatus tetap disimpan apa adanya (boleh ada catatan meski ada penjualan)
     // Jika user tidak pilih status apapun → biarkan kosong (= Terjual normal)
@@ -1715,6 +1741,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       // piutangnya baru dibuat nanti saat Admin/Manajer menyetujui.
       if (!isSalesRestricted) {
         syncPiutangSetoran(newEntry);
+        syncPiutangRusak(newEntry);
         sisaTagihanTakTeralokasi = sinkronTagihanLama(newEntry);
       }
     } else {
@@ -1732,6 +1759,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       if (!langsung) syncJurnalKontrol(finalRec);
       if (!isSalesRestricted) {
         syncPiutangSetoran(finalRec);
+        syncPiutangRusak(finalRec);
         sisaTagihanTakTeralokasi = sinkronTagihanLama(finalRec);
       }
     }
@@ -3787,7 +3815,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                                     <td key={p.id} style={{ padding:"6px 10px", textAlign:"center" }}>
                                       <div style={{ color:T.gray600, display:"flex", alignItems:"center", gap:3 }}><Icon.package size={11} strokeWidth={2}/>{fmtDash(e[`stok_${p.id}`])}</div>
                                       <div style={{ color:T.green, fontWeight:700, display:"flex", alignItems:"center", gap:3 }}><Icon.check size={12} strokeWidth={2.5}/>{fmtDash(e[`terjual_${p.id}`])}</div>
-                                      {Number(e[`rusak_${p.id}`])>0 && <div style={{ color:T.red, fontSize:11 }}>Rusak {e[`rusak_${p.id}`]}</div>}
+                                      {Number(e[`rusak_${p.id}`])>0 && <div style={{ color:T.red, fontSize:11 }}>Rusak {e[`rusak_${p.id}`]}{tanggunganRusak(e)!=="tidak" ? ` · ${TANGGUNGAN_RUSAK[tanggunganRusak(e)].label}` : ""}</div>}
                                     </td>
                                   ))}
                                   <td style={{ padding:"6px 10px", textAlign:"right", fontWeight:700, color:T.green }}>{fmtRp(e.totalRev)}</td>
@@ -4317,6 +4345,37 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               </div>
             )}
           </div>
+
+          {/* Produk rusak: dibayar atau tidak — hanya Admin/Manajer yang bisa menetapkan (sama seperti tag lokasi). */}
+          {(() => {
+            const pcsRusak = totalPcsRusak(form, produkModal);
+            const jenis = tanggunganRusak(form);
+            if (pcsRusak <= 0 && jenis === "tidak") return null;
+            const nilai = nilaiRusak(form, produkModal);
+            if (!isManajer) {
+              return jenis === "tidak" ? null : (
+                <div style={{ fontSize:12, color:T.red, background:"#FEF2F2", borderRadius:8, padding:"8px 12px", marginBottom:14 }}>
+                  Produk rusak ditetapkan oleh Admin/Manajer: <b>{TANGGUNGAN_RUSAK[jenis].label}</b>.
+                </div>
+              );
+            }
+            return (
+              <div style={{ background:"#FEF2F2", border:`1.5px solid ${T.red}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
+                <div style={{ fontSize:12, fontWeight:700, color:T.red, marginBottom:6 }}>
+                  Produk Rusak: {fmt(pcsRusak)} pcs · nilai {fmtRp(nilai)}
+                </div>
+                {Object.entries(TANGGUNGAN_RUSAK).map(([kode, info]) => (
+                  <label key={kode} style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:T.gray800, padding:"3px 0", cursor:"pointer" }}>
+                    <input type="radio" name="rusakTanggungan" checked={jenis===kode} onChange={()=>f("rusakTanggungan", kode)} />
+                    <span>{info.label}{kode !== "tidak" && nilai > 0 ? ` — ${fmtRp(nilai)} jadi piutang ${kode === "toko" ? "toko" : "sales"}` : ""}</span>
+                  </label>
+                ))}
+                <div style={{ fontSize:11, color:T.gray600, marginTop:4 }}>
+                  Hanya Admin/Manajer yang bisa memilih. Bila dibayar, nilainya (pcs rusak × harga produk) otomatis tercatat di Hutang/Piutang dan jurnal.
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Revenue & Bonus estimasi */}
           <div style={{ background:T.goldLt, borderRadius:8, padding:"12px 14px", marginBottom:16, fontSize:13 }}>
