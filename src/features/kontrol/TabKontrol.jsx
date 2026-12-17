@@ -6,6 +6,7 @@ import { exportExcel } from "../../lib/exportUtils";
 import { statusSetelahPenjualan } from "../../lib/statusKunjungan";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput, tglLokal } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, appendStatusHistory, buatEntriStokAwalToko, SUMBER_STOK_AWAL_TOKO, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
+import { alasanTakBisaEdit, perubahanSales } from "../../lib/editKontrolSales.js";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
   hitungDeltaTagihanLama, perubahanTerbayar, ringkasPiutangToko,
@@ -773,7 +774,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // dihitung dari data terbaru.
   useEffect(() => {
     if (!isManajer || dataStillSyncing) return;
-    const rec = (db.kontrol||[]).find(k => k.tindakLanjut && k.status === "disetujui"
+    const rec = (db.kontrol||[]).find(k => k.tindakLanjut && (!k.status || k.status === "disetujui")
       && !isPeriodeTerkunci(db.tutupBuku || [], k.tanggal));
     if (!rec) return;
     const bersih = { ...rec, tindakLanjut: null };
@@ -1483,6 +1484,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   }, [initialQuery]);
 
   function openEdit(row) {
+    if (isSalesRestricted) {
+      const alasan = alasanTakBisaEdit((db.kontrol||[]).find(k=>k.id===row.id), { email: createdBy, tanpaPersetujuan });
+      if (alasan) return alert(alasan);
+    }
     const initial = { ...row, catatanStatus: row.catatanStatus||"",
       // ✅ default aman untuk entri LAMA (sebelum field setoran ini ada) —
       // supaya input Nominal Disetor tidak "uncontrolled→controlled".
@@ -1555,11 +1560,11 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         return alert("Toko ini berada di luar wilayah Anda. Kontrol tidak dapat disimpan.");
       }
     }
-    // Rules menolak Sales mengubah entri yang sudah disetujui/ditolak. Cegah di sini supaya
-    // tidak tersimpan "palsu" di HP lalu ditolak server.
     const recLama = modal==="edit" ? (db.kontrol||[]).find(k=>k.id===form.id) : null;
-    if (isSalesRestricted && recLama?.status && recLama.status !== "menunggu") {
-      return alert("Entri yang sudah disetujui/ditolak hanya bisa diubah oleh Admin/Manajer.");
+    const editSales = isSalesRestricted && modal==="edit";
+    if (editSales) {
+      const alasan = alasanTakBisaEdit(recLama, { email: createdBy, tanpaPersetujuan }, form);
+      if (alasan) return alert(alasan);
     }
     // ⚠️ Validasi kontrol ganda: cegah input dobel untuk toko yang sama di
     // tanggal yang sama (kecuali entri yang sedang diedit sendiri). Tetap
@@ -1622,9 +1627,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // 24 jam tidak ditinjau Admin/Manajer — persis alur Penyesuaian Stok.
     // Pengajuan dari Admin/Manajer langsung "disetujui" (tidak perlu approval).
     let sisaTagihanTakTeralokasi = 0;
-    // Sales tanpa persetujuan: langsung "disetujui" (saat menambah, atau mengubah entri menunggu miliknya).
-    const langsung = isSalesRestricted && !!tanpaPersetujuan
-      && (modal==="add" || (recLama?.status === "menunggu" && recLama.createdBy === createdBy));
+    // Sales tanpa persetujuan: langsung berlaku, baik menambah maupun mengoreksi entri miliknya.
+    const langsung = isSalesRestricted && !!tanpaPersetujuan;
     const menunggu = isSalesRestricted && !langsung;
     const approvalFields = {
       status: menunggu ? "menunggu" : "disetujui",
@@ -1670,7 +1674,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         sisaTagihanTakTeralokasi = sinkronTagihanLama(newEntry);
       }
     } else {
-      const updatedPayload = { ...payload, ...approvalFields };
+      // Sales hanya mengirim isian yang berubah (lihat lib/editKontrolSales.js).
+      const updatedPayload = editSales
+        ? perubahanSales(recLama, payload, { tanpaPersetujuan })
+        : { ...payload, ...approvalFields };
       updateRecord("kontrol", form.id, updatedPayload);
       antrekanFoto(form.id);
       // Sinkron stok master Toko: ganti entri lama dengan payload terbaru sebelum dihitung ulang

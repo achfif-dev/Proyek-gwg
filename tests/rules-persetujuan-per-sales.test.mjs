@@ -2,9 +2,10 @@
 // Jalankan: node --import ./tests/register.mjs --test tests/rules-persetujuan-per-sales.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { alasanTakBisaEdit, perubahanSales } from "../src/lib/editKontrolSales.js";
 import { readFileSync } from "node:fs";
 
-const rules = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v26_persetujuan_per_sales.json", import.meta.url), "utf8"));
+const rules = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v27_koreksi_sales.json", import.meta.url), "utf8"));
 const sh = rules.rules.gwg_data.shared;
 String.prototype.matches = function (r) { return r.test(String(this)); };
 String.prototype.beginsWith = function (s) { return String(this).startsWith(s); };
@@ -98,4 +99,43 @@ test("pengguna: Sales tidak bisa mematikan persetujuannya sendiri", () => {
   const b = base(false);
   assert.equal(boleh(sh.pengguna.$penggunaId.langsungDisetujui[".validate"], b, put(b, P, true), P), false);
   assert.equal(boleh(sh.pengguna.$penggunaId[".write"], b, put(b, P, true), P.slice(0, -1), { $penggunaId: ME }), false);
+});
+
+// Edit oleh Sales: field yang dikirim aplikasi diuji terhadap .write DAN .validate, seperti server.
+function edit(langsung, awal, isian, { kunci, pemilik = SALES } = {}) {
+  let b = put(base(langsung), K, { ...kontrol, tindakLanjut: null, createdBy: pemilik, autoApproveAt: NOW + 1000, ...awal });
+  if (kunci) b = put(b, ["gwg_data", "shared", "tutupBuku", kunci], { id: kunci });
+  const rec = K.reduce((n, k) => n[k], b);
+  const ubah = perubahanSales(rec, { ...rec, ...isian }, { tanpaPersetujuan: langsung });
+  let a = b; for (const [f, v] of Object.entries(ubah)) a = put(a, [...K, f], v);
+  const node = sh.kontrol.$tahun.$id.$field;
+  return Object.keys(ubah).every((f) => boleh(node[".write"], b, a, [...K, f], { $field: f })
+    && boleh(node[".validate"], b, a, [...K, f], { $field: f }));
+}
+const menunggu = { status: "menunggu", disetujuiOleh: null };
+
+test("edit entri menunggu: diterima server, dengan maupun tanpa persetujuan", () => {
+  assert.equal(edit(false, menunggu, { stok_P1: 9, tanggal: "2026-11-30", catatan: "koreksi" }), true);
+  assert.equal(edit(true, menunggu, { stok_P1: 9 }), true);
+});
+
+test("koreksi entri yang sudah berlaku: hanya Sales tanpa persetujuan, miliknya, bulan belum ditutup", () => {
+  const isian = { stok_P1: 9, tanggal: "2026-12-03", nominalDisetor: 5000 };
+  assert.equal(edit(true, {}, isian), true);
+  assert.equal(edit(true, { bulanKoreksi: "2026-12" }, isian), true, "koreksi kedua");
+  assert.equal(edit(false, {}, isian), false);
+  assert.equal(edit(true, {}, isian, { pemilik: "lain@x.com" }), false);
+  assert.equal(edit(true, {}, isian, { kunci: "2026-12" }), false);
+  assert.equal(edit(true, {}, { catatan: "saja" }, { kunci: "2026-12" }), false);
+  assert.equal(edit(true, {}, { tanggal: "2026-11-30" }), false, "pindah bulan");
+});
+
+test("alasanTakBisaEdit: pesan di aplikasi sejalan dengan rules", () => {
+  const rec = { ...kontrol }, opsi = { email: SALES, tanpaPersetujuan: true };
+  assert.equal(alasanTakBisaEdit(rec, opsi, { ...rec }), "");
+  assert.notEqual(alasanTakBisaEdit(rec, { ...opsi, tanpaPersetujuan: false }), "");
+  assert.notEqual(alasanTakBisaEdit(rec, { ...opsi, email: "lain@x.com" }), "");
+  assert.notEqual(alasanTakBisaEdit({ ...rec, status: "ditolak" }, opsi), "");
+  assert.notEqual(alasanTakBisaEdit(rec, opsi, { ...rec, tokoId: "T9" }), "");
+  assert.notEqual(alasanTakBisaEdit(rec, opsi, { ...rec, tanggal: "2026-11-30" }), "");
 });
