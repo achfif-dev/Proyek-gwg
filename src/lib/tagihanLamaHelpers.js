@@ -7,6 +7,8 @@
 // Sengaja TIDAK membuat Kas Masuk / jurnal: akuntansi belum dipakai dan Sales
 // sering menumpuk uang sampai akhir perjalanan. Hanya `terbayar` yang berubah.
 
+import { nilaiTagihanRusak, tanggunganRusak } from "./rusakTanggungan.js";
+
 export const KATEGORI_PIUTANG_TOKO = "Piutang Toko/Konsinyasi";
 
 const num = (v) => Number(v) || 0;
@@ -105,13 +107,28 @@ export function ringkasPiutangToko(ctx, tokoId, kontrolId, alokasiLama) {
   return { total, jumlah };
 }
 
+// Piutang produk rusak satu baris kontrol: nilai (pcs rusak × harga) yang ditanggung toko/sales.
+// 0 bila "tidak dibayar". Dipakai bersama oleh kartu ringkasan, ekspor, dan Rekap supaya angkanya
+// selalu sama dengan piutang yang tercatat di Neraca Keuangan → Hutang/Piutang (syncPiutangRusak).
+export function piutangRusakBaris(k, produkArr) {
+  return nilaiTagihanRusak(k, produkArr);
+}
+
 // Ringkasan uang untuk daftar kontrol (yang sudah difilter). Entri "menunggu"
 // dan "ditolak" tidak dihitung (belum final).
 // - diterima: nominal setoran kalau diisi, kalau kosong dianggap pas = nilai penjualan
-// - piutangBaru: selisih kalau setoran diisi dan lebih kecil dari nilai penjualan
+// - piutangSetoran: selisih kalau setoran diisi dan lebih kecil dari nilai penjualan
+// - piutangRusak: nilai produk rusak yang ditanggung toko/sales (butuh `produkArr` untuk harga)
+//   → rinciannya di piutangRusakToko / piutangRusakSales
+// - piutangBaru: piutangSetoran + piutangRusak (semua piutang baru dari kunjungan ini)
+// - total (Total Harus Disetor Sales): diterima + tagihanLama + piutangRusakSales
 // - tagihanLama: uang yang diterima untuk melunasi piutang kunjungan sebelumnya
-export function ringkasanUangKontrol(rows) {
-  const r = { nilai: 0, diterima: 0, piutangBaru: 0, tagihanLama: 0, n: 0, nMenunggu: 0, nTagihan: 0 };
+export function ringkasanUangKontrol(rows, produkArr) {
+  const r = {
+    nilai: 0, diterima: 0, piutangBaru: 0, piutangSetoran: 0,
+    piutangRusak: 0, piutangRusakToko: 0, piutangRusakSales: 0, nRusak: 0,
+    tagihanLama: 0, n: 0, nMenunggu: 0, nTagihan: 0,
+  };
   (rows || []).forEach((k) => {
     if (k.status === "menunggu") r.nMenunggu++;
     if (!kontrolAktif(k)) return;
@@ -120,14 +137,24 @@ export function ringkasanUangKontrol(rows) {
     const isi = k.nominalDisetor === "" || k.nominalDisetor == null ? null : num(k.nominalDisetor);
     r.nilai += rev;
     r.diterima += isi == null ? rev : isi;
-    if (isi != null && isi < rev) r.piutangBaru += rev - isi;
+    if (isi != null && isi < rev) r.piutangSetoran += rev - isi;
+    const rusak = piutangRusakBaris(k, produkArr);
+    if (rusak > 0) {
+      r.piutangRusak += rusak;
+      if (tanggunganRusak(k) === "sales") r.piutangRusakSales += rusak;
+      else r.piutangRusakToko += rusak;
+      r.nRusak++;
+    }
     const tl = num(k.tagihanLama);
     if (tl > 0) {
       r.tagihanLama += tl;
       r.nTagihan++;
     }
   });
-  r.total = r.diterima + r.tagihanLama;
+  r.piutangBaru = r.piutangSetoran + r.piutangRusak;
+  // Produk rusak yang ditanggung SALES harus disetor sales ke perusahaan, jadi ikut total.
+  // Yang ditanggung toko tidak (itu tagihan ke toko, bukan setoran sales).
+  r.total = r.diterima + r.tagihanLama + r.piutangRusakSales;
   return r;
 }
 

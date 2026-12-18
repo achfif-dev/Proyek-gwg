@@ -216,3 +216,56 @@ test("ringkasanUangKontrol: baris dari Rekap (status = status stok) tetap dihitu
   assert.equal(r.nTagihan, 2);
   assert.equal(r.total, 198000 + 142000);
 });
+
+// ── Piutang produk rusak ikut "Piutang Baru" (kasus: rusak dibayar mitra/sales hanya muncul di Hutang/Piutang) ──
+const produkRoll = [{ id: "roll", harga: 8000 }];
+const kRusak = (o) => ({ id: "K1", tokoId: "T1", totalRev: 40000, rusak_roll: 1, ...o });
+
+test("ringkasanUangKontrol: rusak dibayar toko masuk Piutang Baru", () => {
+  const r = ringkasanUangKontrol([kRusak({ rusakTanggungan: "toko" })], produkRoll);
+  assert.equal(r.piutangRusak, 8000);
+  assert.equal(r.piutangRusakToko, 8000);
+  assert.equal(r.piutangRusakSales, 0);
+  assert.equal(r.piutangSetoran, 0);
+  assert.equal(r.piutangBaru, 8000);
+  assert.equal(r.nRusak, 1);
+  // uang tunai tidak berubah; rusak ditanggung TOKO tidak menambah setoran sales
+  assert.equal(r.diterima, 40000);
+  assert.equal(r.total, 40000);
+});
+
+test("ringkasanUangKontrol: rusak dibayar sales masuk rincian sales", () => {
+  const r = ringkasanUangKontrol([kRusak({ rusakTanggungan: "sales" })], produkRoll);
+  assert.equal(r.piutangRusakSales, 8000);
+  assert.equal(r.piutangRusakToko, 0);
+  assert.equal(r.piutangBaru, 8000);
+  // rusak ditanggung SALES ikut Total Harus Disetor Sales
+  assert.equal(r.diterima, 40000);
+  assert.equal(r.total, 48000);
+});
+
+test("ringkasanUangKontrol: rusak 'tidak dibayar' / kosong tidak jadi piutang", () => {
+  assert.equal(ringkasanUangKontrol([kRusak({ rusakTanggungan: "tidak" })], produkRoll).piutangBaru, 0);
+  assert.equal(ringkasanUangKontrol([kRusak({})], produkRoll).piutangBaru, 0);
+});
+
+test("ringkasanUangKontrol: setoran kurang + rusak dijumlahkan, dengan rincian terpisah", () => {
+  const r = ringkasanUangKontrol([kRusak({ rusakTanggungan: "toko", nominalDisetor: 30000 })], produkRoll);
+  assert.equal(r.piutangSetoran, 10000);
+  assert.equal(r.piutangRusak, 8000);
+  assert.equal(r.piutangBaru, 18000);
+});
+
+test("ringkasanUangKontrol: entri menunggu/ditolak tidak menambah piutang rusak", () => {
+  const r = ringkasanUangKontrol(
+    [kRusak({ rusakTanggungan: "toko", status: "menunggu" }), kRusak({ id: "K2", rusakTanggungan: "sales", status: "ditolak" })],
+    produkRoll
+  );
+  assert.equal(r.piutangBaru, 0);
+  assert.equal(r.nMenunggu, 1);
+});
+
+test("ringkasanUangKontrol: tanpa produkArr tidak error dan rusak dianggap 0 (kompatibel mundur)", () => {
+  const r = ringkasanUangKontrol([kRusak({ rusakTanggungan: "toko" })]);
+  assert.equal(r.piutangBaru, 0);
+});

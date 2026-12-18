@@ -13,7 +13,7 @@ import { alasanTakBisaEdit, perubahanSales } from "../../lib/editKontrolSales.js
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
   hitungDeltaTagihanLama, perubahanTerbayar, ringkasPiutangToko,
-  ringkasanUangKontrol, uangDiterimaBaris,
+  ringkasanUangKontrol, uangDiterimaBaris, piutangRusakBaris,
 } from "../../lib/tagihanLamaHelpers";
 import { downloadKontrolTemplate } from "../../lib/importUtils";
 import { bangunBarisJurnalKontrol, bangunBarisJurnalPenjualanLuar } from "../../lib/akuntansiHelpers";
@@ -2303,7 +2303,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // Ringkasan uang untuk validasi laporan Sales: kontrol toko yang sesuai filter + Penjualan Luar
     // Rute (form-nya tidak punya kolom setoran/tagihan lama, jadi dianggap diterima penuh = nilai
     // penjualan, tanpa piutang). Sama dengan kartu di Tab Rekap.
-    ringkasanUang: ringkasanUangKontrol([...data, ...luarRuteDataForSummary]),
+    // `produkAktif` dikirim agar piutang produk rusak (ditanggung toko/sales) ikut terhitung di
+    // "Piutang Baru" — sama dengan yang tercatat di Neraca Keuangan → Hutang/Piutang.
+    ringkasanUang: ringkasanUangKontrol([...data, ...luarRuteDataForSummary], produkAktif),
   }), [data, luarRuteDataForSummary, produkAktif]);
   // Ringkasan uang untuk validasi laporan Sales: kontrol toko yang sesuai filter + Penjualan Luar
   // Rute (form-nya tidak punya kolom setoran/tagihan lama, jadi dianggap diterima penuh = nilai
@@ -3181,6 +3183,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               { key:"salesPelapor", label:"Sales Pelapor" },
               { key:"diterimaFmt",  label:"Diterima (Rp)" },
               { key:"tagihanLamaFmt", label:"Tagihan Lama (Rp)" },
+              { key:"rusakTanggunganLabel", label:"Rusak Ditanggung" },
+              { key:"piutangRusakFmt", label:"Piutang Rusak (Rp)" },
               { key:"statusLabel",  label:"Status" },
               { key:"catatan",      label:"Catatan" },
             ];
@@ -3192,6 +3196,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 salesPelapor: row.salesPelapor || "",
                 diterimaFmt: fmtRp(uangDiterimaBaris(row)),
                 tagihanLamaFmt: Number(row.tagihanLama) > 0 ? fmtRp(Number(row.tagihanLama)) : "",
+                // Produk rusak yang dibayar toko/sales: tampilkan siapa penanggungnya + nilai piutangnya.
+                rusakTanggunganLabel: piutangRusakBaris(row, produkAktif) > 0 ? TANGGUNGAN_RUSAK[tanggunganRusak(row)].label : "",
+                piutangRusakFmt: piutangRusakBaris(row, produkAktif) > 0 ? fmtRp(piutangRusakBaris(row, produkAktif)) : "",
                 statusLabel: row.catatanStatus
                   ? (CATATAN_STATUS[row.catatanStatus]?.label || row.catatanStatus)
                   : "Terjual",
@@ -3230,6 +3237,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               { id:"", tokoNama:"Total Revenue",         wilayahNama:fmtRp(totalRevData),          ruteNama:"", tanggal:"", totalRevFmt:"",                              totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Uang Diterima dari Penjualan", wilayahNama:fmtRp(ringkasanUang.diterima), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Piutang Baru", wilayahNama:fmtRp(ringkasanUang.piutangBaru), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
+              { id:"", tokoNama:"  ↳ dari Setoran Kurang", wilayahNama:fmtRp(ringkasanUang.piutangSetoran), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
+              { id:"", tokoNama:"  ↳ dari Produk Rusak (Toko)", wilayahNama:fmtRp(ringkasanUang.piutangRusakToko), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
+              { id:"", tokoNama:"  ↳ dari Produk Rusak (Sales)", wilayahNama:fmtRp(ringkasanUang.piutangRusakSales), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Tagihan Lama Diterima", wilayahNama:fmtRp(ringkasanUang.tagihanLama), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Total Harus Disetor Sales", wilayahNama:fmtRp(ringkasanUang.total), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Total Bonus (pcs)",     wilayahNama:String(totalBonusData),       ruteNama:"", tanggal:"", totalRevFmt:"",                              totalBonus:"", statusLabel:"", catatan:"" },
@@ -3692,11 +3702,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             <StatCard label="Diterima dari Penjualan" value={fmtRp(ringkasanUang.diterima)}
               sub="nominal setoran (pas bila kosong)" icon={Icon.wallet} color={T.green} />
             <StatCard label="Piutang Baru" value={fmtRp(ringkasanUang.piutangBaru)}
-              sub="setoran kurang dari nilai penjualan" icon={Icon.warning} color={T.orange} />
+              sub={ringkasanUang.piutangRusak > 0
+                ? `setoran kurang ${fmtRp(ringkasanUang.piutangSetoran)} + produk rusak ${fmtRp(ringkasanUang.piutangRusak)} (toko ${fmtRp(ringkasanUang.piutangRusakToko)} · sales ${fmtRp(ringkasanUang.piutangRusakSales)})`
+                : "setoran kurang dari nilai penjualan"}
+              icon={Icon.warning} color={T.orange} />
             <StatCard label="Tagihan Lama Diterima" value={fmtRp(ringkasanUang.tagihanLama)}
               sub={`${ringkasanUang.nTagihan} kunjungan`} icon={Icon.checkCircle} color={T.blue} />
             <StatCard label="Total Harus Disetor Sales" value={fmtRp(ringkasanUang.total)}
-              sub="diterima + tagihan lama" icon={Icon.wallet} color={T.green} />
+              sub={ringkasanUang.piutangRusakSales > 0 ? "diterima + tagihan lama + rusak ditanggung sales" : "diterima + tagihan lama"} icon={Icon.wallet} color={T.green} />
           </div>
         </div>
       )}

@@ -1021,8 +1021,9 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
   const ringkasanUang = useMemo(() => {
     if (!adaRingkasanUang) return null;
     const rows = activeData.flatMap(g => g.rows || g.detail || []);
-    return ringkasanUangKontrol(rows);
-  }, [activeData, adaRingkasanUang]);
+    // `produkAktif` dikirim agar piutang produk rusak (ditanggung toko/sales) ikut di "Piutang Baru".
+    return ringkasanUangKontrol(rows, produkAktif);
+  }, [activeData, adaRingkasanUang, produkAktif]);
   // ✅ BARU: jumlah toko yang statusnya Non-Aktif ("ditarik" lewat fitur
   // Tarik/Nonaktifkan Toko), dibatasi sesuai filter Wilayah/Rute yang sedang
   // aktif di Rekap. Beda dengan Tutup/Tidak Terjual/Bermasalah yang dihitung
@@ -1393,6 +1394,9 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
             ...(ringkasanUang ? [
               { wilayahNama:"Diterima dari Penjualan",   ruteNama:fmtRp(ringkasanUang.diterima),    totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"Piutang Baru",              ruteNama:fmtRp(ringkasanUang.piutangBaru), totalRevFmt:"", totalBonus:"" },
+              { wilayahNama:"  ↳ dari Setoran Kurang",   ruteNama:fmtRp(ringkasanUang.piutangSetoran),   totalRevFmt:"", totalBonus:"" },
+              { wilayahNama:"  ↳ dari Produk Rusak (Toko)",  ruteNama:fmtRp(ringkasanUang.piutangRusakToko),  totalRevFmt:"", totalBonus:"" },
+              { wilayahNama:"  ↳ dari Produk Rusak (Sales)", ruteNama:fmtRp(ringkasanUang.piutangRusakSales), totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"Tagihan Lama Diterima",     ruteNama:fmtRp(ringkasanUang.tagihanLama), totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"Total Harus Disetor Sales", ruteNama:fmtRp(ringkasanUang.total),       totalRevFmt:"", totalBonus:"" },
             ] : []),
@@ -1851,13 +1855,16 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
               sub="nominal setoran (pas bila kosong)" icon={Icon.wallet} color={T.green}
               pending={dataStillSyncing} pendingTitle="Data kontrol masih disinkronkan di latar belakang — angka bisa masih bertambah" />
             <StatCard label="Piutang Baru" value={fmtRp(ringkasanUang.piutangBaru)}
-              sub="setoran kurang dari nilai penjualan" icon={Icon.warning} color={T.orange}
+              sub={ringkasanUang.piutangRusak > 0
+                ? `setoran kurang ${fmtRp(ringkasanUang.piutangSetoran)} + produk rusak ${fmtRp(ringkasanUang.piutangRusak)} (toko ${fmtRp(ringkasanUang.piutangRusakToko)} · sales ${fmtRp(ringkasanUang.piutangRusakSales)})`
+                : "setoran kurang dari nilai penjualan"}
+              icon={Icon.warning} color={T.orange}
               pending={dataStillSyncing} />
             <StatCard label="Tagihan Lama Diterima" value={fmtRp(ringkasanUang.tagihanLama)}
               sub={`${ringkasanUang.nTagihan} kunjungan`} icon={Icon.checkCircle} color={T.blue}
               pending={dataStillSyncing} />
             <StatCard label="Total Harus Disetor Sales" value={fmtRp(ringkasanUang.total)}
-              sub="diterima + tagihan lama" icon={Icon.wallet} color={T.green}
+              sub={ringkasanUang.piutangRusakSales > 0 ? "diterima + tagihan lama + rusak ditanggung sales" : "diterima + tagihan lama"} icon={Icon.wallet} color={T.green}
               pending={dataStillSyncing} />
           </div>
         </>
