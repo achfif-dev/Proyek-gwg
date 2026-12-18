@@ -38,7 +38,7 @@ export function bangunBarisRusak(rec, produkArr) {
 //   { aksi:"tidak-ada" } | { aksi:"hapus", id } | { aksi:"buat"|"ubah", id, data }
 // `piutang` = record hutangPiutang yang sudah ada (atau null). Piutang yang sudah dicicil tidak
 // dihapus dan tidak berpindah pihak/kategori — hanya nominalnya yang diikutkan.
-export function rencanaPiutangRusak(rec, produkArr, { piutang, namaToko, idBaru }) {
+export function rencanaPiutangRusak(rec, produkArr, { piutang, namaToko, idBaru, istilahProduk = "Produk" }) {
   const nilai = nilaiTagihanRusak(rec, produkArr);
   const jenis = tanggunganRusak(rec);
   const terbayar = Number(piutang?.terbayar) || 0;
@@ -47,7 +47,7 @@ export function rencanaPiutangRusak(rec, produkArr, { piutang, namaToko, idBaru 
     return { aksi: "tidak-ada" };
   }
   const pihak = jenis === "toko" ? (namaToko || "Toko") : (rec.salesPelapor || "Sales");
-  const keterangan = `Produk rusak dari kunjungan kontrol ${rec.tanggal} (${namaToko || "Toko"}), ${jenis === "toko" ? "ditanggung toko" : "ditanggung sales"}.`;
+  const keterangan = `${istilahProduk} rusak dari kunjungan kontrol ${rec.tanggal} (${namaToko || "Toko"}), ${jenis === "toko" ? "ditanggung toko" : "ditanggung sales"}.`;
   const data = { nominalAwal: nilai, tanggal: rec.tanggal, keterangan };
   if (piutang) {
     const ubahPihak = !terbayar ? { pihak, kategori: TANGGUNGAN_RUSAK[jenis].kategori } : {};

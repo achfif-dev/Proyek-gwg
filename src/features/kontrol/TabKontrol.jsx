@@ -4313,13 +4313,6 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                     </div>
                     <div style={{ marginBottom:8 }}>
-                      <div style={{ fontSize:11, color:T.red, marginBottom:3 }}>Produk Rusak (pcs)</div>
-                      <input type="number" value={nilaiInput(form[`rusak_${p.id}`])} placeholder="-"
-                        onChange={e=>f(`rusak_${p.id}`,e.target.value)} min={0}
-                        style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
-                          borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
-                    </div>
-                    <div style={{ marginBottom:4 }}>
                       <div style={{ fontSize:11, color:T.gold, marginBottom:3, display:"flex", alignItems:"center", gap:4 }}><Icon.gift size={12} strokeWidth={2}/> Bonus Produk (pcs)</div>
                       <input type="number" value={nilaiInput(form[`bonusInput_${p.id}`])} placeholder="-"
                         onChange={e=>f(`bonusInput_${p.id}`,e.target.value)} min={0}
@@ -4331,6 +4324,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         <Icon.gift size={12} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:4}}/>{bonusPcs} pcs bonus diberikan
                       </div>
                     )}
+                    <div style={{ marginBottom:4 }}>
+                      <div style={{ fontSize:11, color:T.red, marginBottom:3 }}>Produk Rusak (pcs)</div>
+                      <input type="number" value={nilaiInput(form[`rusak_${p.id}`])} placeholder="-"
+                        onChange={e=>f(`rusak_${p.id}`,e.target.value)} min={0}
+                        style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
+                          borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                    </div>
                   </div>
                 );
               })}
