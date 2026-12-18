@@ -368,13 +368,16 @@ export function buatEntriStokAwalToko({ tokoId, tanggal, stok, produkAktif, sale
 // dibuat, jadi tidak ikut dihitung dan tidak perlu disetujui siapa pun.
 export function hitungPengajuanSales(db) {
   const penyesuaian = (db.penyesuaian || []).filter(pz => pz.status === "menunggu" && pz.sumber !== SUMBER_STOK_AWAL_TOKO).length;
-  let kontrol = 0, hapusKontrol = 0;
+  let kontrol = 0, hapusKontrol = 0, rusak = 0;
   (db.kontrol || []).forEach(k => {
-    if (k.status === "menunggu") kontrol++;
+    if (k.status === "menunggu") {
+      kontrol++;
+      if ((db.produk || []).some(p => Number(k[`rusak_${p.id}`]) > 0)) rusak++;
+    }
     if (k.hapusStatus === "menunggu") hapusKontrol++;
   });
   const penarikan = (db.penarikanToko || []).filter(pk => pk.status === "menunggu").length;
-  return { penyesuaian, kontrol, hapusKontrol, penarikan, total: penyesuaian + kontrol + hapusKontrol + penarikan };
+  return { penyesuaian, kontrol, hapusKontrol, penarikan, rusak, total: penyesuaian + kontrol + hapusKontrol + penarikan };
 }
 
 // Audit toko LAMA (sudah berjalan sebelum perbaikan ini). Hanya MEMBACA.

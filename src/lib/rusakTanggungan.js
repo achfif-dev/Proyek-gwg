@@ -55,3 +55,8 @@ export function rencanaPiutangRusak(rec, produkArr, { piutang, namaToko, idBaru,
   }
   return { aksi: "buat", id: idBaru, data: { ...data, tipe: "piutang", pihak, kategori: TANGGUNGAN_RUSAK[jenis].kategori, terbayar: 0, jatuhTempo: "", sumberKontrolId: rec.id, sumberJenis: "rusak" } };
 }
+
+// Entri dengan pcs rusak yang diajukan DIBAYAR (toko/sales) harus ditinjau Admin/Manajer secara manual:
+// tidak ikut persetujuan otomatis 24 jam dan tidak boleh lolos lewat "tanpa persetujuan" milik Sales.
+export const rusakButuhTinjauan = (rec, produkArr) =>
+  tanggunganRusak(rec) !== "tidak" && totalPcsRusak(rec, produkArr) > 0;

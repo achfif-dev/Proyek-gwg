@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { produkDititip } from "../../lib/produkDititip";
-import { TANGGUNGAN_RUSAK, tanggunganRusak, nilaiRusak, totalPcsRusak, rencanaPiutangRusak } from "../../lib/rusakTanggungan";
+import { TANGGUNGAN_RUSAK, tanggunganRusak, nilaiRusak, totalPcsRusak, rencanaPiutangRusak, rusakButuhTinjauan } from "../../lib/rusakTanggungan";
 import { ambilLokasi, urlPeta } from "../../lib/lokasi";
 import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, StatCard, Table } from "../../components/ui";
 import { TabToko } from "../../features/toko/TabToko";
@@ -39,7 +39,7 @@ const WA_GAYA_STATUS = {
   manual:  { waGaya: "tebalmiring", waKet: "Isi Manual" },
 };
 
-function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko, tanpaPersetujuan, harusLokasi }) {
+function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWilayahIds, isManajer, loadedKontrolYears, availableKontrolYears, initialQuery, dataStillSyncing, postJurnal, voidJurnal, createdBy, bolehFotoToko, bolehTambahToko, bolehTentukanRusak, tanpaPersetujuan, harusLokasi }) {
   const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
   // Admin bisa mematikan persetujuan per Sales (tab Pengguna). Batas wilayah & hak lain TIDAK ikut berubah.
   const butuhPersetujuan = isSalesRestricted && !tanpaPersetujuan;
@@ -224,6 +224,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       // kuncinya dibuka — kalau dipaksa, server menolak dan banner penolakan muncul.
     const expired = (db.kontrol||[]).filter(k =>
       k.status === "menunggu" && k.autoApproveAt && k.autoApproveAt <= now
+      && !rusakButuhTinjauan(k, db.produk || []) // produk rusak dibayar: wajib ditinjau manual
       && !isPeriodeTerkunci(db.tutupBuku || [], k.tanggal)
     );
     if (expired.length === 0) return;
@@ -238,9 +239,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       expiredIds.has(k.id) ? { ...k, status:"disetujui", disetujuiOleh:"Otomatis (24 jam)" } : k
     );
     expired.forEach(k => {
-      updateRecord("kontrol", k.id, { status: "disetujui", disetujuiOleh: "Otomatis (24 jam)" });
+      // tindakLanjut: jurnal, piutang setoran, piutang produk rusak, dan tagihan lama diproses efek
+      // `tindakLanjut` di bawah, SATU entri per putaran dengan data terbaru. Memanggil sinkronisasi itu
+      // langsung di loop ini memakai saldo piutang basi (alokasi tagihan lama bisa dobel untuk toko yang sama).
+      // Entri produk rusak dibayar tidak pernah sampai sini: dikecualikan dari persetujuan otomatis.
+      updateRecord("kontrol", k.id, { status: "disetujui", disetujuiOleh: "Otomatis (24 jam)", tindakLanjut: true });
     });
-    expired.forEach(k => syncJurnalKontrol({ ...k, status: "disetujui", disetujuiOleh: "Otomatis (24 jam)" }));
     const tokoIds = [...new Set(expired.map(k=>k.tokoId))];
     tokoIds.forEach(tid => {
       recalcTokoStok(tid, updatedKontrol);
@@ -1668,7 +1672,11 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // Sales yang melapor + uang yang diterima untuk melunasi piutang kunjungan sebelumnya.
     payload.salesPelapor = String(form.salesPelapor||"").trim();
     // Penanggung produk rusak: hanya Admin/Manajer (Sales tidak pernah mengirim field ini; dikunci juga di Rules).
+    // Sales dengan izin `bolehTentukanRusak` hanya mengajukan (entri baru / entri yang masih menunggu).
+    // Rules menolak perubahan pada entri yang sudah berlaku.
+    const salesBolehRusak = isSalesRestricted && !!bolehTentukanRusak && (modal === "add" || form.status === "menunggu");
     if (isManajer) payload.rusakTanggungan = tanggunganRusak(form);
+    else if (salesBolehRusak) payload.rusakTanggungan = totalPcsRusak(form, produkAktif) > 0 ? tanggunganRusak(form) : "tidak";
     payload.tagihanLama = form.tagihanLama===""||form.tagihanLama==null ? "" : Math.max(0, Number(form.tagihanLama)||0);
     // catatanStatus tetap disimpan apa adanya (boleh ada catatan meski ada penjualan)
     // Jika user tidak pilih status apapun → biarkan kosong (= Terjual normal)
@@ -1696,11 +1704,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // Pengajuan dari Admin/Manajer langsung "disetujui" (tidak perlu approval).
     let sisaTagihanTakTeralokasi = 0;
     // Sales tanpa persetujuan: langsung berlaku, baik menambah maupun mengoreksi entri miliknya.
-    const langsung = isSalesRestricted && !!tanpaPersetujuan;
+    // Produk rusak yang diajukan dibayar selalu ditinjau manual, walau Sales ini bebas persetujuan.
+    const tinjauRusak = salesBolehRusak && rusakButuhTinjauan(payload, produkAktif);
+    const langsung = isSalesRestricted && !!tanpaPersetujuan && !tinjauRusak;
     const menunggu = isSalesRestricted && !langsung;
     const approvalFields = {
       status: menunggu ? "menunggu" : "disetujui",
-      autoApproveAt: menunggu ? (Date.now() + 24*60*60*1000) : null,
+      autoApproveAt: menunggu && !tinjauRusak ? (Date.now() + 24*60*60*1000) : null,
       // Jurnal & piutang hanya boleh ditulis Admin/Manajer → dikerjakan di perangkat mereka (efek tindakLanjut).
       ...(langsung ? { disetujuiOleh: "Otomatis (tanpa persetujuan)", tindakLanjut: true } : {}),
     };
@@ -1747,7 +1757,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     } else {
       // Sales hanya mengirim isian yang berubah (lihat lib/editKontrolSales.js).
       const updatedPayload = editSales
-        ? perubahanSales(recLama, payload, { tanpaPersetujuan })
+        ? perubahanSales(recLama, payload, { tanpaPersetujuan, tinjau: tinjauRusak })
         : { ...payload, ...approvalFields };
       updateRecord("kontrol", form.id, updatedPayload);
       antrekanFoto(form.id);
@@ -1768,7 +1778,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (sisaTagihanTakTeralokasi > 0) {
       alert(`Kontrol tersimpan. Tagihan lama ${fmtRp(sisaTagihanTakTeralokasi)} MELEBIHI total piutang toko ini yang masih berjalan, jadi bagian itu tidak mengurangi piutang mana pun (tetap dihitung sebagai uang diterima). Cek kembali nominalnya kalau tidak sesuai.`);
     }
-    if (menunggu) {
+    if (tinjauRusak) {
+      alert("Kontrol tersimpan. Produk rusak yang kamu ajukan dibayar menunggu persetujuan Admin/Manajer dan tidak disetujui otomatis. Piutang dan jurnalnya baru tercatat setelah disetujui.");
+    } else if (menunggu) {
       alert("Kontrol tersimpan. Perubahan Stok Awal masih menunggu persetujuan Admin/Manajer (otomatis disetujui dalam 24 jam kalau tidak ditinjau) sebelum berlaku di Master Toko.");
     }
   }
@@ -2435,7 +2447,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#92400E",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.hourglass size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Kontrol Bulanan</b> dari Sales yang menunggu persetujuan
-            (otomatis disetujui dalam 24 jam kalau tidak ditinjau).</span>
+            (otomatis disetujui dalam 24 jam kalau tidak ditinjau).
+            {(() => {
+              const adaRusak = pending.filter(k => (db.produk||[]).some(p => Number(k[`rusak_${p.id}`]) > 0)).length;
+              const rusakBayar = pending.filter(k => rusakButuhTinjauan(k, db.produk||[])).length;
+              if (!adaRusak) return null;
+              return <> <b style={{ color:"#B91C1C" }}>{adaRusak}{" di antaranya memuat produk rusak"}</b>{rusakBayar ? (" ("+rusakBayar+" diajukan dibayar, wajib ditinjau manual)") : ""}.</>;
+            })()}</span>
             <Btn variant="secondary" size="sm" onClick={()=>setKontrolPanelOpen(true)}>Tinjau Pengajuan</Btn>
           </div>
         );
@@ -2490,6 +2508,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   const totalJual = semuaBaris.reduce((a,r)=>a+r.jual,0);
                   const totalBonus = semuaBaris.reduce((a,r)=>a+r.bonus,0);
                   const totalRev = semuaBaris.reduce((a,r)=>a+r.rev,0);
+                  const pcsRusakK = semuaBaris.reduce((a,r)=>a+r.rusak,0);
+                  const nilaiRusakK = semuaBaris.reduce((a,r)=>a+r.rusak*(r.p.harga||0),0);
+                  const jenisRusakK = tanggunganRusak(k);
 
                   // Setoran — rumus sama dengan syncPiutangSetoran (piutang
                   // baru tercatat saat pengajuan ini DISETUJUI).
@@ -2505,6 +2526,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   if (kembar) peringatan.push("Toko ini sudah punya kontrol lain di tanggal yang sama");
                   if (kurangSetor > 0) peringatan.push(`Setoran kurang ${fmtRp(kurangSetor)} — piutang toko akan tercatat otomatis saat disetujui`);
                   if (nominalIsi == null && totalRev > 0) peringatan.push("Ada penjualan tapi nominal setoran belum diisi");
+                  if (pcsRusakK > 0) peringatan.push(jenisRusakK === "tidak"
+                    ? `Ada produk rusak ${pcsRusakK} pcs (${fmtRp(nilaiRusakK)}), tidak dibayar`
+                    : `Produk rusak ${pcsRusakK} pcs (${fmtRp(nilaiRusakK)}) diajukan ${TANGGUNGAN_RUSAK[jenisRusakK].label.toLowerCase()} — piutang dan jurnal baru tercatat saat disetujui; tidak disetujui otomatis`);
 
                   return (
                     <div key={k.id} style={{ border:`1px solid ${peringatan.length ? "#FDE68A" : T.gray200}`, borderRadius:12, padding:"12px 14px", background:"#fff" }}>
@@ -2531,9 +2555,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           ? chip(st.label, st.bg, st.color, st.border)
                           : chip(totalJual>0 ? "Terjual" : "Belum ada penjualan", totalJual>0 ? "#DCFCE7" : "#F3F4F6", totalJual>0 ? "#15803D" : "#6B7280", totalJual>0 ? "#86EFAC" : "#E5E7EB")}
                         {baris.some(r=>r.ditarik) && chip("Ada produk ditarik", "#FEE2E2", "#DC2626", "#FCA5A5")}
+                        {pcsRusakK > 0 && chip(`Produk rusak ${pcsRusakK} pcs · ${fmtRp(nilaiRusakK)}${jenisRusakK === "tidak" ? "" : " · " + TANGGUNGAN_RUSAK[jenisRusakK].label}`, "#FEE2E2", "#B91C1C", "#FCA5A5")}
                         <span style={{ fontSize:11, color:T.gray600 }}>
                           Diajukan oleh <b>{pengaju?.nama || k.createdBy || "-"}</b> · {fmtWaktu(k.createdAt)}
-                          {k.autoApproveAt ? <> · otomatis disetujui {sisaWaktu(k.autoApproveAt)}</> : null}
+                          {k.autoApproveAt && !rusakButuhTinjauan(k, produkAktif) ? <> · otomatis disetujui {sisaWaktu(k.autoApproveAt)}</> : null}
                         </span>
                       </div>
 
@@ -4346,32 +4371,36 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             )}
           </div>
 
-          {/* Produk rusak: dibayar atau tidak — hanya Admin/Manajer yang bisa menetapkan (sama seperti tag lokasi). */}
+          {/* Produk rusak: dibayar atau tidak. Admin/Manajer menetapkan langsung; Sales hanya bila diberi izin
+              (pengguna.bolehTentukanRusak) dan itu berupa pengajuan yang ditinjau di banner persetujuan. */}
           {(() => {
             const pcsRusak = totalPcsRusak(form, produkModal);
             const jenis = tanggunganRusak(form);
             if (pcsRusak <= 0 && jenis === "tidak") return null;
             const nilai = nilaiRusak(form, produkModal);
-            if (!isManajer) {
+            const salesBisaPilih = !isManajer && !!bolehTentukanRusak && (modal === "add" || form.status === "menunggu");
+            if (!isManajer && !salesBisaPilih) {
               return jenis === "tidak" ? null : (
                 <div style={{ fontSize:12, color:T.red, background:"#FEF2F2", borderRadius:8, padding:"8px 12px", marginBottom:14 }}>
-                  Produk rusak ditetapkan oleh Admin/Manajer: <b>{TANGGUNGAN_RUSAK[jenis].label}</b>.
+                  {"Produk rusak ditetapkan oleh Admin/Manajer:"}{" "}<b>{(TANGGUNGAN_RUSAK[jenis].label)}</b>.
                 </div>
               );
             }
             return (
               <div style={{ background:"#FEF2F2", border:`1.5px solid ${T.red}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
                 <div style={{ fontSize:12, fontWeight:700, color:T.red, marginBottom:6 }}>
-                  Produk Rusak: {fmt(pcsRusak)} pcs · nilai {fmtRp(nilai)}
+                  {"Produk Rusak"}: {fmt(pcsRusak)} pcs · {"nilai"} {fmtRp(nilai)}
                 </div>
                 {Object.entries(TANGGUNGAN_RUSAK).map(([kode, info]) => (
                   <label key={kode} style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:T.gray800, padding:"3px 0", cursor:"pointer" }}>
                     <input type="radio" name="rusakTanggungan" checked={jenis===kode} onChange={()=>f("rusakTanggungan", kode)} />
-                    <span>{info.label}{kode !== "tidak" && nilai > 0 ? ` — ${fmtRp(nilai)} jadi piutang ${kode === "toko" ? "toko" : "sales"}` : ""}</span>
+                    <span>{(info.label)}{kode !== "tidak" && nilai > 0 ? ` — ${fmtRp(nilai)} ${(kode === "toko" ? "jadi piutang toko" : "jadi piutang sales")}` : ""}</span>
                   </label>
                 ))}
                 <div style={{ fontSize:11, color:T.gray600, marginTop:4 }}>
-                  Hanya Admin/Manajer yang bisa memilih. Bila dibayar, nilainya (pcs rusak × harga produk) otomatis tercatat di Hutang/Piutang dan jurnal.
+                  {isManajer
+                    ? "Bila dibayar, nilainya (pcs rusak × harga produk) otomatis tercatat di Hutang/Piutang dan jurnal."
+                    : "Pilihanmu diajukan ke Admin/Manajer dan muncul di banner persetujuan. Bila disetujui, nilainya (pcs rusak × harga produk) tercatat di Hutang/Piutang dan jurnal. Entri tidak disetujui otomatis."}
                 </div>
               </div>
             );

@@ -1,10 +1,10 @@
-// Rules v30: pilihan "produk rusak dibayar toko/sales" hanya bisa ditetapkan Admin/Manajer.
+// Rules v30/v31: pilihan "produk rusak dibayar toko/sales" hanya bisa ditetapkan Admin/Manajer.
 // Jalankan: node --import ./tests/register.mjs --test tests/rules-rusak-tanggungan.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const rules = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v30_rusak_tanggungan.json", import.meta.url), "utf8"));
+const rules = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v31_izin_rusak_sales.json", import.meta.url), "utf8"));
 const node = rules.rules.gwg_data.shared.kontrol["$tahun"]["$id"];
 String.prototype.matches = function (r) { return r.test(String(this)); };
 String.prototype.beginsWith = function (s) { return String(this).startsWith(s); };
@@ -28,9 +28,10 @@ const run = (expr, vars) => { const n = Object.keys(vars); return new Function(.
 const NOW = 1_800_000_000_000, SALES = "sales.a@x.com", ADMIN = "admin.a@x.com", MGR = "mgr.a@x.com", ID = "2026-09-T1-abc";
 const P = ["gwg_data", "shared", "kontrol", "2026", ID];
 const dasar = { id: ID, tokoId: "T1", status: "disetujui", createdBy: SALES, createdAt: NOW - 1000, tanggal: "2026-09-10" };
+let IZIN = false; // pengguna.bolehTentukanRusak milik SALES
 const tree = (rec) => ({ gwg_data: { shared: {
   pengguna: {
-    ["U_" + enc(SALES)]: { role: "Sales", wilayahId: "W1", email: SALES },
+    ["U_" + enc(SALES)]: { role: "Sales", wilayahId: "W1", email: SALES, ...(IZIN ? { bolehTentukanRusak: true } : {}) },
     ["U_" + enc(ADMIN)]: { role: "Admin", email: ADMIN },
     ["U_" + enc(MGR)]: { role: "Manajer", email: MGR },
   },
@@ -83,4 +84,64 @@ test("Sales tidak bisa menghapus pilihan lewat pengosongan field", () => {
   // entri tanpa pilihan (atau 'tidak') tetap bebas diedit Sales
   assert.equal(cekRecord(SALES, { ...dasar }, { ...dasar, catatan: "x" }), true);
   assert.equal(cekRecord(SALES, { ...dasar, rusakTanggungan: "tidak" }, { ...dasar }), true);
+});
+
+// ── Izin per Sales: pengguna.bolehTentukanRusak (Rules v31) ──────────────────────────────
+const menunggu = { ...dasar, status: "menunggu" };
+const cekFieldDi = (email, rec, field, nilaiBaru) => !!run(node["$field"][".validate"], vars(email, rec, { ...rec, [field]: nilaiBaru }, [...P, field]));
+// Entri BARU: belum ada di database sama sekali (data.parent() tidak ada).
+const cekFieldBaru = (email, field, nilaiBaru) => !!run(node["$field"][".validate"], vars(email, undefined, { ...menunggu, [field]: nilaiBaru }, [...P, field]));
+const cekBaru = (email, baru) => !!run(node[".validate"], vars(email, undefined, baru, P));
+
+test("tanpa izin: Sales tetap tidak bisa mengajukan dibayar (perilaku v30 tidak berubah)", () => {
+  IZIN = false;
+  assert.equal(cekField(SALES, "rusakTanggungan", undefined, "toko"), false);
+  assert.equal(cekFieldDi(SALES, menunggu, "rusakTanggungan", "toko"), false);
+});
+
+test("dengan izin: Sales boleh mengajukan toko/sales pada entri baru dan entri yang masih menunggu", () => {
+  IZIN = true;
+  for (const v of ["tidak", "toko", "sales"]) {
+    assert.equal(cekFieldBaru(SALES, "rusakTanggungan", v), true); // entri baru
+    assert.equal(cekFieldDi(SALES, menunggu, "rusakTanggungan", v), true);
+  }
+  assert.equal(cekFieldBaru(SALES, "rusakTanggungan", "gratis"), false);
+});
+
+test("dengan izin: entri yang sudah disetujui tidak bisa diubah pilihannya oleh Sales", () => {
+  IZIN = true;
+  assert.equal(cekFieldDi(SALES, { ...dasar, status: "disetujui" }, "rusakTanggungan", "toko"), false);
+  assert.equal(cekRecord(SALES, { ...dasar, rusakTanggungan: "toko" }, { ...dasar, rusakTanggungan: "sales" }), false);
+});
+
+test("dengan izin: Sales boleh mengubah pilihan selama entri menunggu, tetapi tidak boleh menyentuh rusakPiutangId", () => {
+  IZIN = true;
+  const lama = { ...menunggu, rusakTanggungan: "toko" };
+  assert.equal(cekRecord(SALES, lama, { ...menunggu, rusakTanggungan: "sales" }), true);
+  assert.equal(cekRecord(SALES, lama, { ...menunggu, rusakTanggungan: "tidak" }), true);
+  assert.equal(cekField(SALES, "rusakPiutangId", undefined, "HPR-1"), false);
+});
+
+test("pilihan dibayar dari Sales hanya sah bila entri berstatus menunggu (tidak lewat jalur tanpa persetujuan)", () => {
+  IZIN = true;
+  assert.equal(cekBaru(SALES, { ...dasar, status: "disetujui", rusakTanggungan: "toko" }), false);
+  assert.equal(cekBaru(SALES, { ...menunggu, rusakTanggungan: "toko" }), true);
+  assert.equal(cekBaru(SALES, { ...dasar, status: "disetujui", rusakTanggungan: "tidak" }), true);
+  assert.equal(cekBaru(SALES, { ...dasar, status: "disetujui" }), true);
+  assert.equal(cekBaru(ADMIN, { ...dasar, status: "disetujui", rusakTanggungan: "toko" }), true);
+  IZIN = false;
+});
+
+test("izin bolehTentukanRusak: hanya Admin/Manajer yang bisa menyalakan di data pengguna", () => {
+  const pg = rules.rules.gwg_data.shared.pengguna["$penggunaId"].bolehTentukanRusak[".validate"];
+  const treeP = { gwg_data: { shared: { pengguna: {
+    ["U_" + enc(SALES)]: { role: "Sales", email: SALES }, ["U_" + enc(ADMIN)]: { role: "Admin", email: ADMIN } } } } };
+  const pathP = ["gwg_data", "shared", "pengguna", "U_" + enc(SALES), "bolehTentukanRusak"];
+  const cekP = (email, nilai) => {
+    const baru = JSON.parse(JSON.stringify(treeP)); baru.gwg_data.shared.pengguna["U_" + enc(SALES)].bolehTentukanRusak = nilai;
+    return !!run(pg, { auth: auth(email), root: snap(treeP), data: snap(treeP, pathP), newData: snap(baru, pathP), now: NOW });
+  };
+  assert.equal(cekP(ADMIN, true), true);
+  assert.equal(cekP(SALES, true), false);
+  assert.equal(cekP(SALES, false), true);
 });

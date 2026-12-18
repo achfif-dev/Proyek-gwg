@@ -3,7 +3,7 @@ export const OLEH_TANPA_PERSETUJUAN = "Otomatis (tanpa persetujuan)";
 
 // Hanya isian form yang dikirim. Field sistem (status, createdAt, piutangId, dst.) ditolak server
 // kalau ditulis ulang oleh Sales — walau nilainya tidak berubah.
-const ISIAN = ["tanggal", "catatanStatus", "catatan", "nominalDisetor", "keteranganSetoran", "salesPelapor", "tagihanLama"];
+const ISIAN = ["tanggal", "catatanStatus", "catatan", "nominalDisetor", "keteranganSetoran", "salesPelapor", "tagihanLama", "rusakTanggungan"];
 const ISIAN_PRODUK = /^(stok|terjual|bonusInput|rusak|ditarik)_/;
 
 // Mengembalikan alasan penolakan, atau "" bila boleh. `baru` (opsional) = isi form yang akan disimpan.
@@ -23,14 +23,14 @@ export function alasanTakBisaEdit(rec, { email, tanpaPersetujuan }, baru) {
   return "";
 }
 
-export function perubahanSales(rec, payload, { tanpaPersetujuan }) {
+export function perubahanSales(rec, payload, { tanpaPersetujuan, tinjau }) {
   const ubah = {};
   Object.keys(payload).forEach(k => {
     if (!ISIAN.includes(k) && !ISIAN_PRODUK.test(k)) return;
     if (payload[k] === undefined || payload[k] === null || payload[k] === rec[k]) return;
     ubah[k] = payload[k];
   });
-  if (!tanpaPersetujuan) return ubah; // tetap "menunggu"; batas 24 jam tidak diulang
+  if (!tanpaPersetujuan || tinjau) return ubah; // tetap "menunggu"; batas 24 jam tidak diulang. `tinjau`: produk rusak dibayar wajib ditinjau manual
   ubah.tindakLanjut = true; // jurnal & piutang diproses perangkat Admin/Manajer
   if (rec.status === "menunggu") {
     ubah.status = "disetujui";

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tanggunganRusak, nilaiRusak, nilaiTagihanRusak, bangunBarisRusak, rencanaPiutangRusak } from "../src/lib/rusakTanggungan.js";
+import { tanggunganRusak, nilaiRusak, nilaiTagihanRusak, bangunBarisRusak, rencanaPiutangRusak, rusakButuhTinjauan } from "../src/lib/rusakTanggungan.js";
+import { perubahanSales } from "../src/lib/editKontrolSales.js";
 import { bangunBarisJurnalKontrol, validateJurnal } from "../src/lib/akuntansiHelpers.js";
 
 const P = [{ id: "A", harga: 10000, hargaModal: 6000 }, { id: "B", harga: 25000, hargaModal: 15000 }];
@@ -50,4 +51,24 @@ test("rencana piutang: buat, ubah, hapus, dan perlindungan piutang yang sudah di
   assert.equal(rencanaPiutangRusak({ ...rec, rusakTanggungan: "tidak" }, P, { ...o, piutang: { id: "HPR-K1", terbayar: 0 } }).aksi, "hapus");
   assert.equal(rencanaPiutangRusak({ ...rec, rusakTanggungan: "tidak" }, P, { ...o, piutang: { id: "HPR-K1", terbayar: 5000 } }).aksi, "tidak-ada");
   assert.equal(rencanaPiutangRusak({ ...rec, rusakTanggungan: "tidak" }, P, { ...o, piutang: null }).aksi, "tidak-ada");
+});
+
+test("rusakButuhTinjauan: hanya bila ada pcs rusak DAN diajukan dibayar", () => {
+  assert.equal(rusakButuhTinjauan({ rusak_A: 2 }, P), false);
+  assert.equal(rusakButuhTinjauan({ rusak_A: 2, rusakTanggungan: "tidak" }, P), false);
+  assert.equal(rusakButuhTinjauan({ rusakTanggungan: "toko" }, P), false); // tanpa pcs rusak
+  assert.equal(rusakButuhTinjauan({ rusak_B: 1, rusakTanggungan: "toko" }, P), true);
+  assert.equal(rusakButuhTinjauan({ rusak_A: 1, rusakTanggungan: "sales" }, P), true);
+});
+
+test("perubahanSales: rusakTanggungan ikut terkirim; tinjau=true menahan persetujuan otomatis walau Sales bebas persetujuan", () => {
+  const rec = { id: "k1", status: "menunggu", tanggal: "2026-09-10", rusak_A: 0 };
+  const payload = { tanggal: "2026-09-10", rusak_A: 2, rusakTanggungan: "toko", status: "disetujui" };
+  const biasa = perubahanSales(rec, payload, { tanpaPersetujuan: true });
+  assert.equal(biasa.status, "disetujui"); // perilaku lama bagi Sales tanpa persetujuan
+  const tinjau = perubahanSales(rec, payload, { tanpaPersetujuan: true, tinjau: true });
+  assert.equal(tinjau.rusakTanggungan, "toko");
+  assert.equal(tinjau.rusak_A, 2);
+  assert.equal(tinjau.status, undefined);
+  assert.equal(tinjau.tindakLanjut, undefined);
 });
