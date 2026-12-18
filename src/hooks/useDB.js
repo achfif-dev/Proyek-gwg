@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { firebaseDB, firebaseAuth } from "../firebase/init";
 import { FIREBASE_CONFIGURED, FIREBASE_CONFIG } from "../firebase/config";
-import { idbGet, idbSet, queueWriteMany, queueGetDenied, queueCount, queueRetryDenied, queueDiscardDenied, drainQueue, isPermissionDenied, isKirimTimeout, saveLocalDB, flushLocalDBNow } from "../lib/offlineStore";
+import { idbGet, idbSet, queueWriteMany, queueGetAll, queueRemoveManyIfSame, queueGetDenied, queueCount, queueRetryDenied, queueDiscardDenied, drainQueue, isPermissionDenied, isKirimTimeout, saveLocalDB, flushLocalDBNow } from "../lib/offlineStore";
 import { DB_EMPTY } from "../config/dbEmpty";
 import { loadAppConfig } from "../config/appConfig";
-import { keputusanFlush } from "../lib/syncStatus";
+import { keputusanFlush, parameterKirim, jedaSambungMs, ringkasAntrean } from "../lib/syncStatus";
+import { Network } from "@capacitor/network";
+import { App as CapApp } from "@capacitor/app";
+import { buatKredensial, entriSudahTerkirim, simpanAntreanKeLatar, ambilHasilLatar } from "../lib/latarBelakang";
 import { catatApp, aktifkanLogSDK, mulaiDiagAwal } from "../lib/diagLog";
 import { keputusanMuatAwal } from "../lib/syncStatus";
 import { setTahunKontrolTidakTerlihat, LIST_TABLES, arrToMap, mapToArr, kontrolYearOf, encodeEmailKey, decodeEmailKey, hitungAgregatTahunKontrol } from "../lib/dataHelpers";
@@ -708,6 +711,9 @@ export function useDB(user) {
   const flushStartRef = useRef(0);   // kapan flush yang sedang berjalan dimulai
   const flushGenRef = useRef(0);     // nomor generasi flush (untuk pengambilalihan)
   const flushRef = useRef(null);
+  // Jumlah putaran kirim BERUNTUN yang berakhir macet — dipakai parameterKirim() untuk mengecilkan
+  // jendela kirim & melonggarkan batas waktu di sinyal lemah. Reset oleh putaran bersih / pulih segera.
+  const gagalBeruntunRef = useRef(0);
   const [sendError, setSendError] = useState(null); // { code, message, at } kendala kirim terakhir
   // Putus-sambung paksa koneksi Firebase (goOffline → goOnline). Tulisan yang
   // belum di-ACK TIDAK hilang: SDK menyimpannya & mengirim ulang saat tersambung.
@@ -744,12 +750,19 @@ export function useDB(user) {
   // padahal sinyal sudah pulih. Fungsi ini mereset jeda (goOffline/goOnline)
   // bila sudah terputus > 8 dtk — dibatasi 1x per 30 dtk supaya setiap upaya
   // sambung diberi waktu cukup dan baterai tidak boros.
-  const dorongSambung = useCallback(() => {
+  // `paksa` = jaringan baru saja kembali / layar baru dibuka / pengguna menekan "kirim sekarang":
+  // lewati syarat "terputus > 8 dtk" & "layar terlihat", dan pakai jeda minimum pendek (5 dtk).
+  // Tanpa `paksa`, jeda mengikuti lama terputus (jedaSambungMs): rapat di awal, renggang kalau
+  // berjam-jam tanpa sinyal supaya baterai tidak terkuras.
+  const dorongSambung = useCallback((paksa = false) => {
     if (terhubungRef.current !== false || !terputusSejakRef.current) return;
-    if (Date.now() - terputusSejakRef.current < 8000) return;
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-    catatApp("dorong sambung: terputus", Math.round((Date.now() - terputusSejakRef.current) / 1000), "dtk");
-    sambungUlangFirebase(30000);
+    const lama = Date.now() - terputusSejakRef.current;
+    if (paksa !== true) {
+      if (lama < 8000) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    }
+    catatApp("dorong sambung: terputus", Math.round(lama / 1000), "dtk", paksa === true ? "(paksa)" : "");
+    sambungUlangFirebase(paksa === true ? 5000 : jedaSambungMs(lama));
   }, [sambungUlangFirebase]);
   const flushWriteQueue = useCallback(async () => {
     if (!firebaseDB || !basePathRef.current) return;
@@ -796,7 +809,10 @@ export function useDB(user) {
       };
       do {
         flushAgainRef.current = false;
+        // Sinyal lemah: makin sering gagal beruntun, jendela kirim makin kecil & batas waktu makin longgar.
+        const { concurrency, timeoutMs } = parameterKirim(gagalBeruntunRef.current);
         const hasil = await drainQueue(kirim, {
+          concurrency, timeoutMs,
           onLog: catatApp,
           onProgress: () => refreshPendingCount(),
           terbang: terbangRef.current,
@@ -812,6 +828,11 @@ export function useDB(user) {
           },
         });
         if (hasil.sent > 0) catatProgres(true);
+        // Putaran berakhir macet (sebagian/seluruh tulisan tak dibalas) → kecilkan jendela berikutnya;
+        // putaran bersih tanpa macet → kembali normal. Sebagian-berhasil TIDAK mereset: itu tanda sinyal
+        // "setengah hidup" di mana rombongan besar masih akan macet lagi.
+        if (hasil.stopped) { gagalBeruntunRef.current += 1; catatApp("putaran macet beruntun:", gagalBeruntunRef.current); }
+        else if (hasil.sent > 0) gagalBeruntunRef.current = 0;
         if (hasil.stopped) {
           console.warn("Sinkron tertunda (kemungkinan masih offline):", hasil.error);
           setSendError({ code: hasil.error?.code || "", message: hasil.error?.message || String(hasil.error), at: Date.now() });
@@ -832,6 +853,34 @@ export function useDB(user) {
     }
   }, [refreshPendingCount, catatProgres, sambungUlangFirebase]);
   useEffect(() => { flushRef.current = flushWriteQueue; }, [flushWriteQueue]);
+
+  // Jaringan/layar baru pulih: reset penghitung gagal, lalu — kalau socket terputus — reset jeda
+  // sambung SDK Firebase (yang bisa menunggu sampai 5 menit) agar langsung mencoba; kalau sudah
+  // tersambung, langsung kirim antrean.
+  const pulihSegera = useCallback((alasan) => {
+    catatApp("pulih segera:", alasan);
+    gagalBeruntunRef.current = 0;
+    if (terhubungRef.current === false) dorongSambung(true);
+    else flushWriteQueue();
+  }, [dorongSambung, flushWriteQueue]);
+
+  // Aksi manual "Kirim sekarang" dari indikator sinkron: lewati semua jeda. Bila socket tidak
+  // tersambung, putus-sambung dulu & beri waktu; lalu kirim antrean. Aman diulang: tulisan bersifat
+  // idempoten dan antrean tetap tersimpan di IndexedDB sampai benar-benar di-ACK server.
+  const kirimSekarang = useCallback(async () => {
+    catatApp("kirim sekarang (manual)");
+    gagalBeruntunRef.current = 0;
+    if (terhubungRef.current !== true) {
+      await sambungUlangFirebase(3000);
+      await new Promise(r => setTimeout(r, 4000));
+    }
+    await flushWriteQueue();
+    refreshPendingCount();
+  }, [sambungUlangFirebase, flushWriteQueue, refreshPendingCount]);
+
+  // Rincian isi antrean (berapa hasil kontrol / data toko yang belum terkirim) — dibaca saat
+  // diminta (ketuk indikator), bukan tiap detik, karena membaca seluruh isi antrean IndexedDB.
+  const getRingkasAntrean = useCallback(async () => ringkasAntrean(await queueGetAll()), []);
 
   // Titik awal "kemajuan" saat antrean mulai terisi; dibersihkan saat kosong.
   useEffect(() => {
@@ -881,7 +930,7 @@ export function useDB(user) {
     refreshPendingCount();
     mulaiDiagAwal(firebaseDB);
     flushWriteQueue();
-    const onOnline = () => { catatApp("event browser: online"); flushWriteQueue(); };
+    const onOnline = () => { catatApp("event browser: online"); pulihSegera("event online"); };
     const onOffline = () => catatApp("event browser: offline");
     window.addEventListener("offline", onOffline);
     window.addEventListener("online", onOnline);
@@ -890,8 +939,45 @@ export function useDB(user) {
     // kegagalan sesaat (sinyal naik-turun) jadi sepertiganya.
     const interval = setInterval(() => { flushWriteQueue(); dorongSambung(); }, 10000);
     // Aplikasi kembali ke layar depan: kalau masih terputus, reset jeda sambung.
-    const onVisible = () => { catatApp("visibilitas:", document.visibilityState); if (document.visibilityState === "visible") dorongSambung(); };
+    const onVisible = () => { catatApp("visibilitas:", document.visibilityState); if (document.visibilityState === "visible") pulihSegera("layar aktif"); };
     document.addEventListener("visibilitychange", onVisible);
+    // Di APK, status jaringan native (@capacitor/network) lebih cepat & akurat daripada event
+    // 'online' WebView — begitu sinyal kembali, langsung dorong sambung & kirim.
+    let netBatal = false, netHandle = null;
+    try {
+      Network.addListener("networkStatusChange", (st) => { if (st?.connected) pulihSegera("jaringan kembali"); })
+        .then(h => { if (netBatal) h.remove(); else netHandle = h; })
+        .catch(() => { /* tanpa pemicu ini, interval + event online tetap jalan */ });
+    } catch { /* abaikan */ }
+    // Minta penyimpanan PERSISTEN: tanpa ini browser boleh menghapus IndexedDB (termasuk antrean
+    // hasil kontrol yang belum terkirim) saat memori penyimpanan HP menipis.
+    try {
+      navigator.storage?.persist?.().then(ok => catatApp("penyimpanan persisten:", ok)).catch(() => {});
+    } catch { /* abaikan */ }
+    // KIRIM SAAT APP TERTUTUP (APK): begitu app masuk background, antrean + kredensial disalin ke runner
+    // native (public/runners/sync-runner.js) yang mengirimnya berkala lewat REST Firebase (≥15 mnt,
+    // diatur Android) walau app ditutup. Saat app dibuka lagi, entri yang sudah terkirim dihapus dari
+    // antrean lokal (versi harus sama). Kalau catatan itu tak sampai, app mengirim ulang — idempoten.
+    const kredensialLatar = () => buatKredensial({
+      apiKey: FIREBASE_CONFIG?.apiKey, databaseURL: FIREBASE_CONFIG?.databaseURL,
+      refreshToken: firebaseAuth?.auth?.currentUser?.refreshToken, basePath: "gwg_data/shared",
+    });
+    const terimaHasilLatar = async () => {
+      const hasil = await ambilHasilLatar();
+      if (!hasil) return;
+      const sudah = entriSudahTerkirim(hasil, await queueGetAll());
+      if (sudah.length) { await queueRemoveManyIfSame(sudah); catatApp("latar belakang: sudah terkirim", sudah.length); refreshPendingCount(); }
+    };
+    let appBatal = false, appHandle = null;
+    try {
+      CapApp.addListener("appStateChange", async ({ isActive }) => {
+        try {
+          if (!isActive) await simpanAntreanKeLatar({ entries: await queueGetAll(), kredensial: kredensialLatar() });
+          else await terimaHasilLatar();
+        } catch { /* latar belakang hanya tambahan; antrean utama tetap aman */ }
+      }).then(h => { if (appBatal) h.remove(); else appHandle = h; }).catch(() => {});
+    } catch { /* abaikan */ }
+    terimaHasilLatar().catch(() => {});
     // Begitu socket Firebase BENAR-BENAR tersambung lagi, langsung kirim —
     // event 'online' browser sering datang lebih dulu dari socket yang siap.
     let unsubConn = null;
@@ -910,10 +996,12 @@ export function useDB(user) {
       window.removeEventListener("offline", onOffline);
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      netBatal = true; if (netHandle) netHandle.remove();
+      appBatal = true; if (appHandle) appHandle.remove();
       if (typeof unsubConn === "function") unsubConn();
       terhubungRef.current = null; terputusSejakRef.current = 0;
     };
-  }, [user, flushWriteQueue, refreshPendingCount, dorongSambung]);
+  }, [user, flushWriteQueue, refreshPendingCount, dorongSambung, pulihSegera]);
 
   // Tulis HANYA path/record yang benar-benar berubah. Setiap perubahan
   // SELALU dicatat dulu ke antrean lokal durable (IndexedDB) — baru
@@ -2041,7 +2129,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
 }
 
 

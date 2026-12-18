@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { hapusKredensialLatar } from "../lib/latarBelakang";
 import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { initFirebase, firebaseAuth } from "../firebase/init";
@@ -68,6 +69,9 @@ export function useAuth() {
       // sekadar refresh halaman), tampilan selalu kembali ke Dashboard —
       // bukan melanjutkan tab terakhir dari sesi sebelumnya.
       try { sessionStorage.removeItem(ACTIVE_TAB_SESSION_KEY); } catch {}
+      // Runner latar belakang memegang salinan antrean + refresh token: hapus agar tidak ada yang
+      // terkirim memakai akun yang sudah keluar (entri di antrean lokal tetap aman untuk login berikutnya).
+      try { await hapusKredensialLatar(); } catch { /* abaikan */ }
       await firebaseAuth.signOut(firebaseAuth.auth);
     } catch (e) { console.warn("Logout gagal:", e); }
   };

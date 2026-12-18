@@ -12,10 +12,20 @@
   "plugins": {
     "FirebaseAuthentication": {
       "skipNativeAuth": false,
-      "providers": ["google.com"]
+      "providers": [
+        "google.com"
+      ]
     },
     "CapacitorHttp": {
       "enabled": false
+    },
+    "BackgroundRunner": {
+      "label": "com.gwg.superapp.sync",
+      "src": "runners/sync-runner.js",
+      "event": "kirimAntrean",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
     }
   }
 }

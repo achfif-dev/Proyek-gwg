@@ -25,7 +25,10 @@ export function useAntreanFoto({ db, updateRecord, aktif }) {
     jalan();
     const t = setInterval(jalan, 30000);
     window.addEventListener("online", jalan);
+    // Layar kembali aktif (buka lagi dari background): coba kirim foto yang tertunda tanpa menunggu 30 dtk.
+    const saatTampil = () => { if (document.visibilityState === "visible") jalan(); };
+    document.addEventListener("visibilitychange", saatTampil);
     const lepas = langgananAntreanFoto(jalan);
-    return () => { clearInterval(t); window.removeEventListener("online", jalan); lepas(); };
+    return () => { clearInterval(t); window.removeEventListener("online", jalan); document.removeEventListener("visibilitychange", saatTampil); lepas(); };
   }, [aktif]);
 }

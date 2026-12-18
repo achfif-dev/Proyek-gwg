@@ -94,3 +94,58 @@ export function keputusanMuatAwal({ terhubung, jumlahBaru, jumlahLokal, lamaTerh
   const menyusut = jumlahBaru === 0 || jumlahBaru < jumlahLokal * ambang;
   return menyusut && lamaTerhubungMs < stabilMs ? "tahan" : "terima";
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  JARINGAN LEMAH / TANPA SINYAL — kebijakan kirim ulang (fungsi murni, mudah dites)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Parameter jendela kirim menurut jumlah kegagalan BERUNTUN. Di sinyal lemah, mengirim
+// 20 tulisan sekaligus membuat semuanya berebut bandwidth sempit dan SEMUANYA kena timeout
+// (tak ada satu pun yang sempat di-ACK → antrean tidak pernah berkurang). Setelah gagal,
+// jendela diperkecil dan batas waktu diperpanjang, sampai 1 tulisan per putaran dengan
+// waktu longgar — satu per satu pasti lebih mungkin lolos daripada rombongan. Urutan kirim
+// (ts) tetap dijaga drainQueue, jadi toko tetap terkirim sebelum kontrolnya.
+// Begitu ada yang berhasil, penghitung direset ke 0 dan jendela kembali normal.
+export function parameterKirim(gagalBeruntun = 0) {
+  const n = Math.max(0, Math.floor(Number(gagalBeruntun) || 0));
+  if (n === 0) return { concurrency: 20, timeoutMs: 25000 };
+  if (n === 1) return { concurrency: 8, timeoutMs: 35000 };
+  if (n === 2) return { concurrency: 3, timeoutMs: 50000 };
+  return { concurrency: 1, timeoutMs: 70000 };
+}
+
+// Jeda MINIMUM antar upaya putus-sambung paksa koneksi Firebase, menurut lama terputus.
+// SDK Firebase sendiri menaikkan jeda sambung sampai 5 menit; kita mereset jedanya.
+// Awal-awal dirapatkan (sinyal naik-turun biasanya pulih cepat), lalu direnggangkan
+// supaya HP yang berjam-jam tanpa sinyal tidak boros baterai.
+export function jedaSambungMs(lamaTerputusMs = 0) {
+  if (lamaTerputusMs < 120000) return 15000;   // 2 menit pertama: tiap 15 dtk
+  if (lamaTerputusMs < 600000) return 30000;   // sampai 10 menit: tiap 30 dtk
+  return 60000;                                // lebih lama: tiap 60 dtk
+}
+
+// Ringkasan isi antrean kirim untuk ditampilkan ke pengguna ("3 hasil kontrol belum terkirim").
+// `entries` = isi antrean IndexedDB ({ path, ... }). Path kontrol: `kontrol/{tahun}/{id}`;
+// toko: `toko/{id}`. Entri yang sudah ditandai `denied` tidak dihitung (punya banner sendiri).
+export function ringkasAntrean(entries) {
+  const r = { total: 0, kontrol: 0, toko: 0, lainnya: 0 };
+  (entries || []).forEach((e) => {
+    if (!e || e.denied) return;
+    const p = String(e.path || "");
+    r.total++;
+    if (p.startsWith("kontrol/")) r.kontrol++;
+    else if (p.startsWith("toko/")) r.toko++;
+    else r.lainnya++;
+  });
+  return r;
+}
+
+// Teks rincian antrean untuk dialog indikator. Kosong bila tak ada yang tertunda.
+export function teksRingkasAntrean(r) {
+  if (!r || !(r.total > 0)) return "";
+  const bagian = [];
+  if (r.kontrol > 0) bagian.push(`${r.kontrol} hasil kontrol`);
+  if (r.toko > 0) bagian.push(`${r.toko} data toko`);
+  if (r.lainnya > 0) bagian.push(`${r.lainnya} data lain`);
+  return `\n\nBelum terkirim: ${bagian.join(", ")} (aman tersimpan di perangkat).`;
+}
