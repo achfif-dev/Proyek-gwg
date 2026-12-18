@@ -4,7 +4,8 @@ import { FIREBASE_CONFIGURED, FIREBASE_CONFIG } from "../firebase/config";
 import { idbGet, idbSet, queueWriteMany, queueGetAll, queueRemoveManyIfSame, queueGetDenied, queueCount, queueRetryDenied, queueDiscardDenied, drainQueue, isPermissionDenied, isKirimTimeout, saveLocalDB, flushLocalDBNow } from "../lib/offlineStore";
 import { DB_EMPTY } from "../config/dbEmpty";
 import { loadAppConfig } from "../config/appConfig";
-import { keputusanFlush, parameterKirim, jedaSambungMs, ringkasAntrean } from "../lib/syncStatus";
+import { keputusanFlush, parameterKirim, jedaSambungMs, jedaPutusSambungMs, UMUR_SAMBUNGAN_MIN_MS, ringkasAntrean } from "../lib/syncStatus";
+import { kirimEntriRest } from "../lib/kirimRest";
 import { Network } from "@capacitor/network";
 import { App as CapApp } from "@capacitor/app";
 import { buatKredensial, entriSudahTerkirim, simpanAntreanKeLatar, ambilHasilLatar } from "../lib/latarBelakang";
@@ -714,6 +715,12 @@ export function useDB(user) {
   // Jumlah putaran kirim BERUNTUN yang berakhir macet — dipakai parameterKirim() untuk mengecilkan
   // jendela kirim & melonggarkan batas waktu di sinyal lemah. Reset oleh putaran bersih / pulih segera.
   const gagalBeruntunRef = useRef(0);
+  const restRef = useRef(null);           // kirimViaRestCadangan (dipanggil dari flush tanpa menambah dependensi)
+  const tersambungSejakRef = useRef(0);   // kapan .info/connected terakhir jadi true (umur koneksi)
+  const pulihTerakhirRef = useRef(0);     // redam event jaringan yang datang tiap beberapa detik
+  // path → JSON nilai terakhir yang diserahkan ke SDK (mungkin masih di buffer socket). Dipakai jalur REST
+  // agar TIDAK menulis nilai baru lebih dulu lalu ditimpa nilai lama dari buffer SDK.
+  const diSdkRef = useRef(new Map());
   const [sendError, setSendError] = useState(null); // { code, message, at } kendala kirim terakhir
   // Putus-sambung paksa koneksi Firebase (goOffline → goOnline). Tulisan yang
   // belum di-ACK TIDAK hilang: SDK menyimpannya & mengirim ulang saat tersambung.
@@ -731,6 +738,12 @@ export function useDB(user) {
   const sambungUlangFirebase = useCallback(async (minJeda = 30000) => {
     const t = Date.now();
     if (t - sambungUlangTerakhirRef.current < minJeda) { catatApp("putus-sambung dilewati (jeda", minJeda, "ms belum lewat)"); return false; }
+    // Koneksi baru masih SINKRON ULANG (re-listen seluruh data di socket yang sama). Memutusnya sekarang
+    // hanya mengulang unduhan dari nol → tulisan tak pernah sempat dibalas (badai sambung-ulang).
+    if (tersambungSejakRef.current && t - tersambungSejakRef.current < UMUR_SAMBUNGAN_MIN_MS) {
+      catatApp("putus-sambung ditunda: koneksi baru berumur", Math.round((t - tersambungSejakRef.current) / 1000), "dtk (masih sinkron ulang)");
+      return false;
+    }
     sambungUlangTerakhirRef.current = t;
     try {
       const { db: rtdb, goOffline, goOnline } = firebaseDB || {};
@@ -762,7 +775,7 @@ export function useDB(user) {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     }
     catatApp("dorong sambung: terputus", Math.round(lama / 1000), "dtk", paksa === true ? "(paksa)" : "");
-    sambungUlangFirebase(paksa === true ? 5000 : jedaSambungMs(lama));
+    sambungUlangFirebase(paksa === true ? 20000 : jedaSambungMs(lama));   // 20 dtk: beri waktu upaya sambung sebelumnya
   }, [sambungUlangFirebase]);
   const flushWriteQueue = useCallback(async () => {
     if (!firebaseDB || !basePathRef.current) return;
@@ -775,7 +788,8 @@ export function useDB(user) {
     // interval berikutnya). Kalau flush sebelumnya MENGGANTUNG (> 90 dtk),
     // ambil alih — tanpa ini satu await yang tak selesai mengunci antrean
     // sampai aplikasi di-refresh.
-    const putusan = keputusanFlush({ berjalan: flushingRef.current, mulai: flushStartRef.current, now: Date.now() });
+    // Putaran yang sah bisa selama batas waktu kirimnya (sampai 120 dtk) — jangan diambil alih sebelum itu.
+    const putusan = keputusanFlush({ berjalan: flushingRef.current, mulai: flushStartRef.current, now: Date.now(), staleMs: parameterKirim(gagalBeruntunRef.current).timeoutMs + 30000 });
     if (putusan === "tunda") { flushAgainRef.current = true; return; }
     if (putusan === "ambil-alih") console.warn("Flush sebelumnya menggantung >90 dtk — diambil alih");
     const gen = ++flushGenRef.current;
@@ -795,10 +809,14 @@ export function useDB(user) {
         const target = ref(rtdb, `gwg_data/shared/${path}`);
         try {
           if (path.startsWith("tutupBuku")) TB("kirim ->", path, value === null ? "NULL(HAPUS)" : "ADA");
+          const jsonNilai = JSON.stringify(value === undefined ? null : value);
+          diSdkRef.current.set(path, jsonNilai);
           await set(target, value);
+          if (diSdkRef.current.get(path) === jsonNilai) diSdkRef.current.delete(path);
           if (path.startsWith("tutupBuku")) TB("kirim OK", path);
           catatProgres();
         } catch (e) {
+          diSdkRef.current.delete(path);
           if (path.startsWith("tutupBuku")) TB("kirim GAGAL", path, e?.code || "", e?.message || String(e));
           if (!isPermissionDenied(e) || tokenSudahDiperbarui) throw e;
           tokenSudahDiperbarui = true;
@@ -841,7 +859,14 @@ export function useDB(user) {
           // Tak dibalas server padahal dianggap tersambung → putus-sambung koneksi,
           // lalu coba lagi beberapa detik kemudian (tanpa menunggu interval).
           if (isKirimTimeout(hasil.error)) {
-            sambungUlangFirebase().then(ok => { if (ok) setTimeout(() => flushRef.current && flushRef.current(), 3000); });
+            // 1) Coba jalur HTTPS REST (tak ikut macet di socket yang sedang sinkron ulang). Berhasil → JANGAN putus-
+            //    sambung (itu mengulang sinkron dari nol); cukup kirim sisanya sebentar lagi.
+            // 2) Gagal → putus-sambung dengan jeda yang makin panjang (backoff) dan penjaga koneksi muda.
+            const rest = restRef.current ? restRef.current("timeout") : Promise.resolve(0);
+            rest.then((n) => {
+              if (n > 0) { setTimeout(() => flushRef.current && flushRef.current(), 3000); return; }
+              sambungUlangFirebase(jedaPutusSambungMs(gagalBeruntunRef.current)).then(ok => { if (ok) setTimeout(() => flushRef.current && flushRef.current(), 3000); });
+            });
           }
           break; // coba lagi nanti begitu online/retry berikutnya
         }
@@ -854,13 +879,39 @@ export function useDB(user) {
   }, [refreshPendingCount, catatProgres, sambungUlangFirebase]);
   useEffect(() => { flushRef.current = flushWriteQueue; }, [flushWriteQueue]);
 
+  // Jalur kirim CADANGAN lewat HTTPS REST (lihat lib/kirimRest.js). Mengembalikan jumlah entri terkirim.
+  const kirimViaRestCadangan = useCallback(async (alasan) => {
+    try {
+      const dbUrl = FIREBASE_CONFIG?.databaseURL;
+      const pengguna = firebaseAuth?.auth?.currentUser;
+      if (!dbUrl || !pengguna) return 0;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return 0;
+      const entries = (await queueGetAll()).filter(e => !e.denied);
+      if (!entries.length) return 0;
+      const hasil = await kirimEntriRest({
+        entries, dbUrl, basePath: "gwg_data/shared",
+        ambilToken: (paksa) => pengguna.getIdToken(!!paksa),
+        boleh: (e) => { const di = diSdkRef.current.get(e.path); return di === undefined || di === JSON.stringify(e.value === undefined ? null : e.value); },
+      });
+      catatApp("REST cadangan (" + alasan + "): terkirim", hasil.terkirim.length, "| ditolak", hasil.ditolak, "| dilewati", hasil.dilewati, hasil.berhenti ? "| berhenti: " + hasil.berhenti : "");
+      if (hasil.terkirim.length) { await queueRemoveManyIfSame(hasil.terkirim); catatProgres(true); setSendError(null); refreshPendingCount(); }
+      return hasil.terkirim.length;
+    } catch (e) { catatApp("REST cadangan gagal:", e?.message || String(e)); return 0; }
+  }, [refreshPendingCount, catatProgres]);
+  useEffect(() => { restRef.current = kirimViaRestCadangan; }, [kirimViaRestCadangan]);
+
   // Jaringan/layar baru pulih: reset penghitung gagal, lalu — kalau socket terputus — reset jeda
   // sambung SDK Firebase (yang bisa menunggu sampai 5 menit) agar langsung mencoba; kalau sudah
   // tersambung, langsung kirim antrean.
   const pulihSegera = useCallback((alasan) => {
+    // Event jaringan bisa datang tiap beberapa detik (sinyal naik-turun): tanggapi sekali per 8 dtk.
+    const t = Date.now();
+    if (t - pulihTerakhirRef.current < 8000) return;
+    pulihTerakhirRef.current = t;
     catatApp("pulih segera:", alasan);
-    gagalBeruntunRef.current = 0;
-    if (terhubungRef.current === false) dorongSambung(true);
+    // Penghitung gagal TIDAK direset di sini: event jaringan yang beruntun akan terus menihilkan pelonggaran
+    // batas waktu. Ia hanya direset oleh putaran yang benar-benar berhasil atau aksi manual.
+    if (terhubungRef.current === false) { dorongSambung(true); if (restRef.current) restRef.current("socket putus"); }
     else flushWriteQueue();
   }, [dorongSambung, flushWriteQueue]);
 
@@ -870,13 +921,15 @@ export function useDB(user) {
   const kirimSekarang = useCallback(async () => {
     catatApp("kirim sekarang (manual)");
     gagalBeruntunRef.current = 0;
+    // Jalur HTTPS REST dulu: tidak bergantung pada socket yang mungkin sedang sibuk sinkron ulang.
+    await kirimViaRestCadangan("manual");
     if (terhubungRef.current !== true) {
       await sambungUlangFirebase(3000);
       await new Promise(r => setTimeout(r, 4000));
     }
     await flushWriteQueue();
     refreshPendingCount();
-  }, [sambungUlangFirebase, flushWriteQueue, refreshPendingCount]);
+  }, [sambungUlangFirebase, flushWriteQueue, refreshPendingCount, kirimViaRestCadangan]);
 
   // Rincian isi antrean (berapa hasil kontrol / data toko yang belum terkirim) — dibaca saat
   // diminta (ketuk indikator), bukan tiap detik, karena membaca seluruh isi antrean IndexedDB.
@@ -987,6 +1040,7 @@ export function useDB(user) {
         const t = snap.val() === true;
         catatApp(".info/connected =", t);
         terhubungRef.current = t;
+        tersambungSejakRef.current = t ? Date.now() : 0;
         if (t) { terputusSejakRef.current = 0; flushWriteQueue(); }
         else if (!terputusSejakRef.current) terputusSejakRef.current = Date.now();
       });

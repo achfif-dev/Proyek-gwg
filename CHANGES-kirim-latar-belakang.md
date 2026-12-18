@@ -25,3 +25,14 @@ Web/PWA tidak terpengaruh (semua pembungkus no-op di luar APK).
   tidak dienkripsi. Dihapus saat logout.
 - Entri yang ditolak rules (403) tidak dikirim runner; ditandai & ditampilkan aplikasi saat dibuka.
 - Belum diuji di perangkat nyata (lihat catatan di balasan).
+
+## Perbaikan "macet padahal internet lancar" (dari log lapangan)
+Penyebab: setelah putus-sambung, SDK Firebase sinkron ulang semua listener lewat socket yang SAMA dan
+tulisan baru mengantre di belakangnya (±50 dtk di HP uji). Timeout kirim 25 dtk < 50 dtk → memicu putus-sambung
+lagi → sinkron dari nol → tak pernah sempat dibalas (badai sambung-ulang).
+- Putus-sambung ditunda bila koneksi berumur < 90 dtk; jeda backoff 30 → 60 → 120 → 240 dtk.
+- Upaya sambung "paksa" tidak lagi memutus upaya yang sedang berjalan (jeda minimum 20 dtk, dulu 5 dtk).
+- Event jaringan beruntun diredam (8 dtk) dan tidak lagi mereset penghitung gagal.
+- Batas waktu kirim 60/90/120 dtk setelah gagal (dulu 35/50/70).
+- Jalur cadangan HTTPS REST (`src/lib/kirimRest.js`): saat socket macet, entri antrean dikirim lewat HTTPS biasa;
+  bila berhasil, TIDAK putus-sambung. Ada penjaga agar nilai lama di buffer SDK tidak menimpa nilai baru.

@@ -109,9 +109,11 @@ export function keputusanMuatAwal({ terhubung, jumlahBaru, jumlahLokal, lamaTerh
 export function parameterKirim(gagalBeruntun = 0) {
   const n = Math.max(0, Math.floor(Number(gagalBeruntun) || 0));
   if (n === 0) return { concurrency: 20, timeoutMs: 25000 };
-  if (n === 1) return { concurrency: 8, timeoutMs: 35000 };
-  if (n === 2) return { concurrency: 3, timeoutMs: 50000 };
-  return { concurrency: 1, timeoutMs: 70000 };
+  // Setelah putus-sambung, SDK sinkron ulang semua listener di socket yang SAMA dan tulisan mengantre di
+  // belakangnya (log lapangan: ±50 dtk). Batas < itu hanya memicu putus-sambung lagi → lingkaran.
+  if (n === 1) return { concurrency: 8, timeoutMs: 60000 };
+  if (n === 2) return { concurrency: 3, timeoutMs: 90000 };
+  return { concurrency: 1, timeoutMs: 120000 };
 }
 
 // Jeda MINIMUM antar upaya putus-sambung paksa koneksi Firebase, menurut lama terputus.
@@ -148,4 +150,14 @@ export function teksRingkasAntrean(r) {
   if (r.toko > 0) bagian.push(`${r.toko} data toko`);
   if (r.lainnya > 0) bagian.push(`${r.lainnya} data lain`);
   return `\n\nBelum terkirim: ${bagian.join(", ")} (aman tersimpan di perangkat).`;
+}
+
+// Koneksi Firebase yang BARU tersambung masih sinkron ulang; memutusnya lagi hanya mengulang unduhan
+// dari nol ("badai sambung-ulang"). Selama umurnya di bawah ini, putus-sambung paksa ditunda.
+export const UMUR_SAMBUNGAN_MIN_MS = 90000;
+
+// Jeda minimum antar putus-sambung paksa menurut jumlah putaran macet beruntun: 30 → 60 → 120 → 240 dtk.
+export function jedaPutusSambungMs(gagalBeruntun = 0) {
+  const n = Math.max(0, Math.floor(Number(gagalBeruntun) || 0));
+  return [30000, 30000, 60000, 120000, 240000][Math.min(n, 4)];
 }
