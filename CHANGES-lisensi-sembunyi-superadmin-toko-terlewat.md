@@ -11,6 +11,6 @@ Diporting dari ConsiQ. Tiga fitur, bisa dipakai terpisah.
 
 ## 3. Saklar lisensi (OPSIONAL, butuh Rules v32)
 - Menu ☰ → Lisensi (Super Admin). Menulis `gwg_data/_license`. Tanpa node itu perilaku aplikasi tidak berubah.
-- Penegakan di `firebase-rules/database_rules_v32_lisensi.json` (34 aturan tulis: 33 di bawah `shared` kecuali `presence`, ditambah `_config/analitikToko`, memuat syarat `batas > now`; Super Admin dikenali dari `_config/superAdminEmail`).
+- Penegakan di `firebase-rules/database_rules_v32_lisensi.json` (34 aturan tulis: 33 di bawah `shared` kecuali `presence`, ditambah `_config/analitikToko`, memuat syarat `batas > now`; Super Admin dikenali dari `_config/superAdminEmail` di database; v32 tidak menambah placeholder baru, tetap 2 baris seperti v31).
 - Setelah batas lewat, non-Super-Admin jadi baca-saja lewat guard Viewer.
 - Rules v32 TIDAK wajib dipublikasikan untuk fitur 1 dan 2.

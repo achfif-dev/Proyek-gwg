@@ -359,7 +359,7 @@ Simulasi kewajiban pajak berdasarkan pendapatan & laba kotor periode terpilih, d
 Menu ☰ → **Lisensi (Super Admin)**. Dipakai bila aplikasi disewakan: perpanjang +30/+90 hari atau +1 tahun, atur tanggal aktif, masa tenggang (0–90 hari), pesan banner, **Nonaktifkan sekarang**, dan **Aktifkan kembali**. Data disimpan di `gwg_data/_license`.
 - Setelah masa aktif dan masa tenggang lewat, semua pengguna **selain Super Admin** menjadi **baca-saja** (lewat guard Viewer yang sudah ada), dengan banner penjelasan. Data tetap bisa dibaca dan diekspor. Perubahan yang tertunda di antrean offline **tidak dibuang** saat ditolak server; tersimpan sebagai "ditolak" dan bisa dikirim ulang setelah lisensi aktif.
 - Penegakan ada di **Firebase Rules v32** (membandingkan `_license/batas` dengan jam server), bukan di layar. Tanpa Rules v32 panel akan menampilkan error saat menyimpan dan tidak ada yang diblokir. Tanpa node `_license`, perilaku aplikasi tidak berubah sama sekali.
-- Super Admin dikenali dari `gwg_data/_config/superAdminEmail` (atau placeholder email di file Rules bila diisi). Setelah memasang v32, pastikan panel Lisensi bisa menyimpan.
+- Super Admin dikenali dari node `gwg_data/_config/superAdminEmail` di database (bukan dari placeholder di file Rules). File v32 hanya memuat 2 placeholder `__SUPER_ADMIN_EMAIL__`, sama dengan v31 (baris 137 dan 292). Setelah memasang v32, pastikan panel Lisensi bisa menyimpan; bila gagal, node itu kemungkinan kosong.
 - Untuk instance yang dipakai sendiri, fitur ini boleh dibiarkan tidak aktif (tidak perlu memasang v32).
 
 ---

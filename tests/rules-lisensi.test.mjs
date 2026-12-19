@@ -87,11 +87,13 @@ for (const [nama, [node, extra]] of Object.entries(sasaran)) {
   });
 }
 
-test("bypass Super Admin tetap bekerja walau placeholder email di file Rules tidak diganti (memakai _config/superAdminEmail)", () => {
-  const tanpaGanti = JSON.parse(raw).rules.gwg_data; // placeholder masih '__SUPER_ADMIN_EMAIL__'
+test("v32 hanya memuat 2 placeholder email (sama dengan v31) dan bypass Super Admin memakai _config/superAdminEmail", () => {
+  assert.equal((raw.match(/__SUPER_ADMIN_EMAIL__/g) || []).length, 2);
+  const tanpaGanti = JSON.parse(raw).rules.gwg_data; // placeholder tidak diganti sama sekali
   assert.equal(run(tanpaGanti.shared.wilayah[".write"], SUPER, KEDALUWARSA), true);
   assert.equal(run(tanpaGanti.shared.wilayah[".write"], "admin@klien.com", KEDALUWARSA), false);
   assert.equal(run(tanpaGanti._license[".write"], SUPER, KEDALUWARSA), true);
+  assert.equal(run(tanpaGanti._license[".write"], "admin@klien.com", KEDALUWARSA), false);
 });
 
 test("tabel pengguna: Admin klien tidak bisa mengangkat akun lain saat lisensi mati", () => {
