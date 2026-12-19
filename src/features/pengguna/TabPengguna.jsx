@@ -2,6 +2,7 @@ import { pengaturanLokasi } from "../../lib/lokasi";
 import React, { useState } from "react";
 import { Badge, Btn, Card, ExportMenu, Input, Modal, Table } from "../../components/ui";
 import { SUPER_ADMIN_CANONICAL_ID, SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "../../config/superAdmin";
+import { tampilkanDaftar } from "../../lib/sembunyikanSuperAdmin";
 import { Dashboard } from "../../features/dashboard/Dashboard";
 import { encodeEmailKey } from "../../lib/dataHelpers";
 import { fieldWilayah, namaWilayah, wilayahPengguna } from "../../lib/wilayahAkses";
@@ -9,7 +10,9 @@ import { teksDiam } from "../../lib/presenceHelpers";
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
 
-function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergencyAdmin, listDeletedUsers, restoreDeletedUser, activeUsers, pindahIdPengguna }) {
+function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergencyAdmin, listDeletedUsers, restoreDeletedUser, activeUsers, pindahIdPengguna, viewerIsSuperAdmin }) {
+  // Akun Super Admin disembunyikan dari pengguna lain (hanya tampilan). Logika lain tetap pakai db.pengguna lengkap.
+  const daftarPengguna = tampilkanDaftar(db.pengguna, viewerIsSuperAdmin, isSuperAdminEmail);
   // email (huruf kecil) -> data presence akun itu (dipakai/idleMs). Dipakai untuk lencana
   // "Aktif" (sedang dipakai) atau "Diam" (terhubung tapi tidak sedang dipakai) per baris.
   const presenceByEmail = new Map((activeUsers||[]).filter(a => a.email).map(a => [a.email.toLowerCase(), a]));
@@ -80,7 +83,9 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     // baris Super Admin hanya dikelola lewat auto-register & konstanta
     // SUPER_ADMIN_EMAIL di kode, bukan lewat form ini.
     if (isSuperAdminEmail(emailBaru) && !(modal === "edit" && isSuperAdminEmail((db.pengguna||[]).find(p=>p.id===form.id)?.email))) {
-      return alert("Email ini terdaftar sebagai Super Admin sistem dan tidak bisa didaftarkan manual lewat sini.");
+      return alert(viewerIsSuperAdmin
+        ? "Email ini terdaftar sebagai Super Admin sistem dan tidak bisa didaftarkan manual lewat sini."
+        : "Email ini tidak dapat didaftarkan. Gunakan email lain.");
     }
 
     // Cegah admin terakhir diturunkan rolenya sendiri lewat form edit,
@@ -122,7 +127,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
   // duplikat (hapus manual lewat tombol hapus setelah dicek).
   const idBenarDari = (email) => "U_" + encodeEmailKey((email || "").trim().toLowerCase());
   const semuaId = new Set((db.pengguna||[]).map(p => p.id));
-  const barisIdLama = (db.pengguna||[]).filter(p => p.email && p.id !== idBenarDari(p.email));
+  const barisIdLama = daftarPengguna.filter(p => p.email && p.id !== idBenarDari(p.email));
   const perluDiperbaiki = barisIdLama.filter(p => !semuaId.has(idBenarDari(p.email)));
   const duplikatLama = barisIdLama.filter(p => semuaId.has(idBenarDari(p.email)));
   const [memperbaiki, setMemperbaiki] = useState(false);
@@ -205,10 +210,10 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16, flexWrap:"wrap", gap:12 }}>
         <div>
           <div style={{ fontSize:18, fontWeight:700, color:T.gray800, display:"flex", alignItems:"center", gap:7 }}><Icon.user size={19} strokeWidth={2} /> Manajemen Pengguna</div>
-          <div style={{ fontSize:12, color:T.gray400 }}>{(db.pengguna||[]).length} pengguna terdaftar</div>
+          <div style={{ fontSize:12, color:T.gray400 }}>{daftarPengguna.length} pengguna terdaftar</div>
         </div>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
-          <ExportMenu data={(db.pengguna||[]).map(p => ({ ...p, wilayahId: namaWilayah(wilayahPengguna(p), db.wilayah), langsungDisetujui: p.role !== "Sales" ? "" : p.langsungDisetujui ? "Nonaktif" : "Aktif" }))} columns={cols} title="Data Pengguna" filename="pengguna" />
+          <ExportMenu data={daftarPengguna.map(p => ({ ...p, wilayahId: namaWilayah(wilayahPengguna(p), db.wilayah), langsungDisetujui: p.role !== "Sales" ? "" : p.langsungDisetujui ? "Nonaktif" : "Aktif" }))} columns={cols} title="Data Pengguna" filename="pengguna" />
           <Btn variant="secondary" onClick={openBlockedModal} icon={Icon.ban}>Email Diblokir</Btn>
           <Btn onClick={openAdd} icon={Icon.add}>Tambah Pengguna</Btn>
         </div>
@@ -263,10 +268,10 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
         tidak perlu input manual nama/email. Viewer hanya bisa <b>melihat</b> data (tab Dashboard, Kontrol, Rekap),
         tidak bisa mengubah apa pun. Admin atau Manajer cukup ubah role-nya (Admin/Manajer/Sales/Viewer)
         lewat tombol edit jika perlu memberi akses input data. Tab ini (Pengguna) khusus untuk <b>Admin</b>,
-        dan akun <b>Super Admin</b> tetap tidak bisa diubah/dihapus siapapun lewat tab ini.
+        dan akun milik sistem tidak bisa diubah/dihapus siapapun lewat tab ini.
       </div>
       <Card padding={0}>
-        <Table columns={cols} data={db.pengguna||[]} onEdit={openEdit}
+        <Table columns={cols} data={daftarPengguna} onEdit={openEdit}
           onDelete={hapusPengguna} />
       </Card>
       {modal && (

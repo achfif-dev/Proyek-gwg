@@ -214,6 +214,12 @@ Ringkasan kondisi bisnis secara real-time:
 
 **Kartu "Perlu Perhatian"** (di bawah kartu statistik): daftar **perkiraan stok habis** per toko/produk dan **toko terlambat dikontrol** (>35 hari). Ini perkiraan dari penjualan antar-kunjungan yang termuat, bukan kepastian; produk dengan data kurang dari 14 hari tidak ditandai. Sales hanya melihat wilayahnya. Admin/Manajer bisa mengubah ambangnya lewat ikon ⚙ di kartu (berlaku untuk semua pengguna; disimpan di `gwg_data/_config/analitikToko`, **butuh Firebase Rules v18**). Aturan lengkap & batasannya: `CHANGES-peringatan-perhatian-toko.md`.
 
+**Kartu "Toko Terlewat di Rute"** *(khusus Admin/Manajer, di atas "Perlu Perhatian")*: menandai toko yang terlewat saat sales mengerjakan sebuah rute. Memakai **siklus wilayah** yang sama dengan tab Rekap: satu toko cukup dikontrol sekali per siklus, di rute mana pun.
+- Sebuah rute dianggap **dikerjakan** pada suatu hari bila minimal 50% toko rute itu yang belum selesai di siklus (dan minimal 2 toko) dikontrol hari itu. Beberapa toko rute lain yang ikut dikontrol saat mengerjakan rute berbeda **tidak** membuat rute itu dianggap dimulai, jadi tidak memicu alarm. Ambangnya satu konstanta (`AMBANG_RUTE_DIKERJAKAN` di `src/lib/tokoTerlewat.js`).
+- Toko yang sudah dikontrol lebih awal di siklus berjalan otomatis tidak dihitung. Alarm **hilang sendiri** begitu ada kontrol untuk toko itu, termasuk berstatus *Toko Tutup* (cara mempertanggungjawabkan toko yang tidak bisa dikunjungi). Kontrol *menunggu persetujuan* dihitung kunjungan; yang *ditolak* tidak.
+- Hari yang sudah lewat (3 hari ke belakang) tampil sebagai banner merah di tab mana pun; **hari ini** hanya tampil di kartu dengan label "belum selesai".
+- **Batasan:** alarm membaca tanggal kontrol dan siapa yang menginputnya. Bila satu admin menginput kontrol dari laporan sales (misalnya lewat grup WhatsApp), kontrol yang belum sempat diinput akan terbaca terlewat dan kolom "dikerjakan oleh" berisi admin itu, bukan sales di lapangan. Fitur ini paling berguna saat sales menginput sendiri. Sales yang melewati toko tanpa input apa pun di rute itu tidak terdeteksi. Hanya data tahun berjalan yang dihitung. Notifikasi hanya di dalam aplikasi, bukan push ke HP. Tanpa perubahan Firebase Rules. Detail: `CHANGES-lisensi-sembunyi-superadmin-toko-terlewat.md`.
+
 ### 6.2 Master Wilayah
 - Menyimpan daftar wilayah operasional (contoh: Bangkalan Utara, Bangkalan Selatan, Sampang, dst).
 - Kolom: ID, Nama Wilayah, Deskripsi, jumlah Rute, jumlah Toko di wilayah tersebut.
@@ -346,7 +352,15 @@ Simulasi kewajiban pajak berdasarkan pendapatan & laba kotor periode terpilih, d
   - Tidak bisa menghapus atau menurunkan role **Admin terakhir** — harus ada Admin lain dulu.
   - Email tidak boleh dobel untuk dua pengguna berbeda.
   - Akun **Super Admin** (👑) terkunci total — tidak bisa diubah/dihapus lewat tab ini oleh siapa pun.
+  - Akun Super Admin **disembunyikan dari pengguna lain**: tidak tampil di tabel Pengguna, hitungan "pengguna terdaftar", hasil ekspor, daftar "Pengguna Terhubung", maupun hitungan pengguna di Dashboard. Ini hanya penyamaran tampilan: barisnya tetap ada di database dan masih bisa ditemukan oleh orang yang memeriksa data atau kode aplikasi. Super Admin sendiri tetap melihat semuanya.
 - **Email Diblokir** — daftar email yang pernah dihapus Admin (sehingga tidak otomatis mendaftar ulang saat login lagi). Bisa **dipulihkan** kapan saja agar bisa login normal lagi (akan masuk sebagai Viewer).
+
+### 6.10 Lisensi Langganan *(opsional, khusus Super Admin)*
+Menu ☰ → **Lisensi (Super Admin)**. Dipakai bila aplikasi disewakan: perpanjang +30/+90 hari atau +1 tahun, atur tanggal aktif, masa tenggang (0–90 hari), pesan banner, **Nonaktifkan sekarang**, dan **Aktifkan kembali**. Data disimpan di `gwg_data/_license`.
+- Setelah masa aktif dan masa tenggang lewat, semua pengguna **selain Super Admin** menjadi **baca-saja** (lewat guard Viewer yang sudah ada), dengan banner penjelasan. Data tetap bisa dibaca dan diekspor. Perubahan yang tertunda di antrean offline **tidak dibuang** saat ditolak server; tersimpan sebagai "ditolak" dan bisa dikirim ulang setelah lisensi aktif.
+- Penegakan ada di **Firebase Rules v32** (membandingkan `_license/batas` dengan jam server), bukan di layar. Tanpa Rules v32 panel akan menampilkan error saat menyimpan dan tidak ada yang diblokir. Tanpa node `_license`, perilaku aplikasi tidak berubah sama sekali.
+- Super Admin dikenali dari `gwg_data/_config/superAdminEmail` (atau placeholder email di file Rules bila diisi). Setelah memasang v32, pastikan panel Lisensi bisa menyimpan.
+- Untuk instance yang dipakai sendiri, fitur ini boleh dibiarkan tidak aktif (tidak perlu memasang v32).
 
 ---
 
@@ -604,8 +618,9 @@ Proyek-gwg-main/
 │   ├── features/setup/
 │   │   └── SetupWizard.jsx         # Wizard 4 langkah: Branding → Firebase → Super Admin → Selesai
 │   ├── features/                   # Satu folder per tab/menu utama
-│   │   ├── dashboard/  kontrol/  rekap/  toko/  rute/   # dashboard/PerhatianToko.jsx = kartu "Perlu Perhatian"
+│   │   ├── dashboard/  kontrol/  rekap/  toko/  rute/   # dashboard/PerhatianToko.jsx = kartu "Perlu Perhatian"; dashboard/TokoTerlewat.jsx = kartu "Toko Terlewat di Rute"
 │   │   ├── wilayah/  produk/  pengguna/
+│   │   ├── lisensi/PanelLisensi.jsx # Panel saklar lisensi (hanya Super Admin, §6.10)
 │   │   └── bagihasil/
 │   │       ├── TabBagiHasil.jsx     # Sub-nav + Bagi Hasil & Laporan Laba Rugi (SHU)
 │   │       ├── NeracaKeuangan.jsx   # Ringkasan Rasio, Kas Opname, Stock Opname, Amortisasi Aset
@@ -617,6 +632,7 @@ Proyek-gwg-main/
 │   │   ├── useFirebaseConnected.js # Membaca status koneksi Firebase (`.info/connected`) untuk indikator sinkron
 │   │   ├── usePresence.js          # Status pengguna Aktif/Diam (heartbeat saat tab terlihat & ada interaksi)
 │   │   ├── useOnlineStatus.js      # Status jaringan perangkat
+│   │   ├── useLisensi.js           # Membaca `_license` (tampilan banner & mode baca-saja; penegaknya Firebase Rules v32)
 │   │   ├── useAppResumeReload.js   # Penyegaran saat aplikasi kembali ke latar depan
 │   │   └── useAuth.js              # Login Google & penentuan role
 │   ├── firebase/
@@ -632,6 +648,9 @@ Proyek-gwg-main/
 │   │   ├── analitikToko.js         # Peringatan Dashboard: toko terlambat dikontrol & perkiraan stok habis (fungsi murni)
 │   │   ├── analitikConfig.js       # Baca/tulis ambang kartu "Perlu Perhatian" di Firebase (+ cache lokal)
 │   │   ├── presenceHelpers.js      # Logika murni status Aktif/Diam
+│   │   ├── tokoTerlewat.js         # Deteksi toko terlewat berbasis siklus wilayah (fungsi murni, §6.1)
+│   │   ├── lisensi.js              # Logika murni status & penyusunan data lisensi (§6.10)
+│   │   ├── sembunyikanSuperAdmin.js # Menyaring akun Super Admin dari daftar yang tampil (§6.9)
 │   │   ├── remoteConfig.js         # Branding & email Super Admin tersentral lewat Firebase
 │   │   └── backupRestore.js, googleDrive.js, exportUtils.js, importUtils.js, dataHelpers.js, tableUtils.js, format.js, fileSave.js, diagLog.js
 │   ├── theme/
@@ -708,14 +727,14 @@ npm test      # node --import ./tests/register.mjs --test tests/*.test.mjs  (but
 ```
 
 - Tanpa dependensi tambahan. Dijalankan otomatis oleh GitHub Actions (`tests.yml`) tiap push ke `main` dan pull request.
-- Cakupan di `tests/`: akuntansi/jurnal, Rules (sintaks, tutup buku, persetujuan, hapus kontrol, hapus penjualan luar), antrean kirim offline, status sinkron, presence, stok riwayat, tagihan lama, filter Kontrol, urutan natural, utilitas tabel, ekspor.
+- Cakupan di `tests/`: akuntansi/jurnal, Rules (sintaks, tutup buku, persetujuan, hapus kontrol, hapus penjualan luar, lisensi v32), lisensi, toko terlewat, penyembunyian Super Admin, antrean kirim offline, status sinkron, presence, stok riwayat, tagihan lama, filter Kontrol, urutan natural, utilitas tabel, ekspor.
 - Tes Rules memeriksa logika terhadap file di `firebase-rules/`, **bukan** terhadap RTDB sungguhan; perilaku antrean/sinkron juga belum diuji di perangkat asli (lihat bagian "Belum diuji" di tiap `CHANGES-*.md`).
 
 ---
 
 ## 21. Firebase Rules & Dokumen Pendukung
 
-**Firebase Rules** — folder `firebase-rules/` berisi versi bertahap (v10 → v14, v17, lalu v18). File terbaru di repo: `database_rules_v24_multi_wilayah_sales.json` (lihat `CHANGES-multi-wilayah-sales.md`). Riwayat v18: `database_rules_v18_analitik_toko.json` (= v17 + node `_config/analitikToko`: baca semua pengguna login, tulis Admin/Manajer, nilai dibatasi). **Publikasikan v18 sebelum memakai pengaturan kartu "Perlu Perhatian"**; tanpa itu kartu tetap jalan dengan nilai bawaan, hanya penyimpanan pengaturannya yang ditolak. Rules aktif di Firebase Console **harus dicek manual** agar sesuai versi yang diharapkan kode; sebagian catatan perubahan mewajibkan publish Rules baru *sebelum* deploy kode.
+**Firebase Rules** — folder `firebase-rules/` berisi versi bertahap (v10 → v14, v17, lalu v18). File terbaru di repo: `database_rules_v32_lisensi.json` (= v31 + saklar lisensi; **opsional**, lihat §6.10 dan `CHANGES-lisensi-sembunyi-superadmin-toko-terlewat.md`). Versi **wajib** terakhir untuk fitur lain tetap v31 (`database_rules_v31_izin_rusak_sales.json`); v32 hanya perlu dipublikasikan bila Saklar Lisensi dipakai. Kartu "Toko Terlewat" dan penyembunyian Super Admin **tidak** membutuhkan Rules baru. Seperti v31, ganti kedua placeholder `__SUPER_ADMIN_EMAIL__` sebelum Publish. Riwayat v18: `database_rules_v18_analitik_toko.json` (= v17 + node `_config/analitikToko`: baca semua pengguna login, tulis Admin/Manajer, nilai dibatasi). **Publikasikan v18 sebelum memakai pengaturan kartu "Perlu Perhatian"**; tanpa itu kartu tetap jalan dengan nilai bawaan, hanya penyimpanan pengaturannya yang ditolak. Rules aktif di Firebase Console **harus dicek manual** agar sesuai versi yang diharapkan kode; sebagian catatan perubahan mewajibkan publish Rules baru *sebelum* deploy kode.
 
 **Dokumen pendukung:**
 

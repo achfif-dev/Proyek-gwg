@@ -22,6 +22,10 @@ import { useAppResumeReload } from "./hooks/useAppResumeReload";
 import { usePresence } from "./hooks/usePresence";
 import { kelompokkanPengguna, ringkasPresence, teksDiam } from "./lib/presenceHelpers";
 import { useDB } from "./hooks/useDB";
+import { BannerLisensi } from "./components/BannerLisensi";
+import { PanelLisensi } from "./features/lisensi/PanelLisensi";
+import { useLisensi } from "./hooks/useLisensi";
+import { useTokoTerlewat } from "./features/dashboard/TokoTerlewat.jsx";
 import { useAnalytics } from "./hooks/useAnalytics";
 import { encodeEmailKey, decodeEmailKey, kontrolYearOf, autoUpgradeBaruToAktif, hitungPengajuanSales } from "./lib/dataHelpers";
 import { downloadJSON, saveOrShareBlob } from "./lib/fileSave";
@@ -303,6 +307,7 @@ export default function GWGSuperApp() {
   const brand = useMemo(() => loadAppConfig().brand, []);
   const brandLogo = useMemo(() => getBrandLogo(), []);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
+  const [showLisensi, setShowLisensi] = useState(false);
   useEffect(() => {
     document.title = `${brand.appName} — ${brand.companyName}`;
   }, [brand]);
@@ -681,6 +686,8 @@ export default function GWGSuperApp() {
   // Cari role user yang login berdasarkan email di tabel pengguna
   // Tanya server apa yang benar-benar boleh diakses akun ini (lihat useAksesServer).
   const akses = useAksesServer(user, fbReady);
+  // Lisensi langganan (hanya tampilan; penegaknya Firebase Rules v32). Lihat lib/lisensi.js.
+  const lisensi = useLisensi(user, fbReady);
 
   const currentUserRecord = user
     ? (akses.status === "terbatas" ? akses.barisSendiri : db.pengguna.find(p => p.email?.toLowerCase() === user.email?.toLowerCase()))
@@ -728,8 +735,10 @@ export default function GWGSuperApp() {
   // (lib/presenceHelpers.js); akun yang hanya terhubung di latar belakang dihitung "diam".
   const visibleActiveUsers = useMemo(() => {
     const registeredEmails = new Set((db.pengguna||[]).map(p => p.email?.toLowerCase()).filter(Boolean));
-    return kelompokkanPengguna(activeUsers, registeredEmails); // email tidak terdaftar/diblokir disembunyikan
-  }, [activeUsers, db.pengguna]);
+    const semua = kelompokkanPengguna(activeUsers, registeredEmails); // email tidak terdaftar/diblokir disembunyikan
+    // Super Admin tidak muncul di daftar "Pengguna Terhubung" milik pengguna lain (kecuali dirinya sendiri yang melihat).
+    return isSuperAdminEmail(user?.email) ? semua : semua.filter(a => !isSuperAdminEmail(a.email));
+  }, [activeUsers, db.pengguna, user]);
   const presenceRingkas = ringkasPresence(visibleActiveUsers);
 
   // BOOTSTRAP ADMIN & AUTO-DAFTAR PENGGUNA BARU:
@@ -864,6 +873,8 @@ export default function GWGSuperApp() {
     : (currentUserRecord?.role || "Viewer"); // default Viewer (paling aman) jika tidak ditemukan & tidak darurat
   const isAdmin = userRole === "Admin";
   const isManajer = userRole === "Manajer" || isAdmin;
+  // Toko terlewat di rute (hanya dihitung untuk Admin/Manajer): dipakai banner dan kartu Dashboard.
+  const terlewat = useTokoTerlewat(db, isManajer);
   // Wilayah yang boleh dilihat: null = semua (Admin/Manajer, dan Viewer tanpa wilayah); Sales selalu
   // dibatasi ke daftar wilayahnya, [] = belum diatur. Di-memo karena dipakai sebagai props tab ber-React.memo.
   const salesWilayahIds = useMemo(() => {
@@ -871,8 +882,10 @@ export default function GWGSuperApp() {
     const ids = wilayahPengguna(currentUserRecord);
     return userRole === "Sales" || ids.length ? ids : null;
   }, [isManajer, userRole, currentUserRecord]);
-  const isViewer = userRole === "Viewer"; // Viewer: hanya bisa melihat, tidak bisa mengubah data apa pun
   const isUserSuperAdmin = isSuperAdminEmail(user?.email);
+  // Langganan berakhir → semua pengguna selain Super Admin jadi baca-saja lewat guard Viewer yang sama.
+  const bacaSaja = !isUserSuperAdmin && lisensi.terblokir;
+  const isViewer = userRole === "Viewer" || bacaSaja; // Viewer: hanya bisa melihat, tidak bisa mengubah data apa pun
 
   // ✅ Notifikasi header: jumlah pengajuan Sales yang menunggu keputusan
   // (Admin/Manajer saja). Banner aslinya tetap HANYA di tab Kontrol; ikon di
@@ -913,7 +926,11 @@ export default function GWGSuperApp() {
   // GUARD VIEWER: bungkus semua fungsi penulis data supaya Viewer benar-benar
   // tidak bisa mengubah database apa pun — dicek terpusat di sini, bukan
   // cuma disembunyikan di UI, supaya tidak bisa "ditembus" lewat tab manapun.
-  const tolakViewer = useCallback(() => { alert("Anda login sebagai Viewer (hanya bisa melihat). Hubungi Admin untuk menaikkan akses Anda jika perlu mengubah data."); }, []);
+  const tolakViewer = useCallback(() => {
+    alert(bacaSaja
+      ? "Langganan berakhir, aplikasi dalam mode baca-saja. Data tidak bisa ditambah atau diubah sampai langganan diperpanjang."
+      : "Anda login sebagai Viewer (hanya bisa melihat). Hubungi Admin untuk menaikkan akses Anda jika perlu mengubah data.");
+  }, [bacaSaja]);
   // ✅ CODE-SPLITTING/MEMO: dibungkus useCallback (sebelumnya arrow function
   // biasa, ganti referensi setiap kali GWGSuperApp re-render). Ini WAJIB
   // supaya React.memo() di komponen-komponen Tab (lihat features/*/Tab*.jsx)
@@ -1064,6 +1081,11 @@ export default function GWGSuperApp() {
         danger: true,
         onClick: () => { setShowReset(true); setResetStep(1); setResetAlasan(""); setResetConfirmText(""); },
       },
+    ] : []),
+    // Saklar lisensi: hanya Super Admin. Penegakan sebenarnya di Firebase Rules v32.
+    ...(isUserSuperAdmin ? [
+      { divider: true },
+      { label: "Lisensi (Super Admin)", icon: Icon.crown, onClick: () => setShowLisensi(true) },
     ] : []),
   ];
 
@@ -1284,6 +1306,14 @@ export default function GWGSuperApp() {
             </div>
           </div>
         )}
+        <BannerLisensi lisensi={lisensi} isSuperAdmin={isUserSuperAdmin} />
+        {showLisensi && isUserSuperAdmin && <PanelLisensi lisensi={lisensi} onClose={() => setShowLisensi(false)} />}
+        {isManajer && !dataStillSyncing && terlewat.totalLalu > 0 && activeTab !== "dashboard" && (
+          <div role="alert" style={{ background:T.redLt, border:`1.5px solid ${T.red}`, borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12.5, color:T.gray800, display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+            <span style={{ flex:1, minWidth:200 }}><b>{terlewat.totalLalu} toko terlewat</b> di rute yang sudah dikerjakan sales dan belum ada kontrolnya.</span>
+            <button onClick={() => setActiveTab("dashboard")} style={{ border:"none", background:T.red, color:"#fff", fontWeight:700, fontSize:12, padding:"6px 12px", borderRadius:8, cursor:"pointer", fontFamily:"inherit" }}>Lihat</button>
+          </div>
+        )}
         {writeDenied && writeDenied.length > 0 && (
           <div id="gw-banner-ditolak" style={{ background:"#FEF2F2", border:"2px solid #DC2626", borderRadius:12,
             padding:"14px 18px", marginBottom:16, display:"flex", alignItems:"flex-start", gap:12,
@@ -1332,7 +1362,7 @@ export default function GWGSuperApp() {
             mengingat tab mana yang aktif lintas refresh, yang ini menjaga
             state DI DALAM tiap tab tetap utuh saat pindah-pindah tab. */}
         <div style={{ display: activeTab==="dashboard" ? "block" : "none" }}>
-          <Dashboard db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} />
+          <Dashboard db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} lihatTerlewat={isManajer} />
         </div>
         {/* ✅ CODE-SPLITTING: 1 Suspense boundary membungkus semua tab yang
             di-lazy-load. Tab yang gagal lolos canAccessTab() tidak pernah
@@ -1382,7 +1412,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("pengguna", { isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="pengguna" ? "block" : "none" }}>
-              <TabPengguna  db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} isEmergencyAdmin={isEmergencyAdmin} listDeletedUsers={listDeletedUsers} restoreDeletedUser={restoreDeletedUser} activeUsers={visibleActiveUsers} pindahIdPengguna={pindahIdPengguna} />
+              <TabPengguna  db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} isEmergencyAdmin={isEmergencyAdmin} listDeletedUsers={listDeletedUsers} restoreDeletedUser={restoreDeletedUser} activeUsers={visibleActiveUsers} pindahIdPengguna={pindahIdPengguna}  viewerIsSuperAdmin={isUserSuperAdmin} />
             </div>
           )}
         </Suspense>
