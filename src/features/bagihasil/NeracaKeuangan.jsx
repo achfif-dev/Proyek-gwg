@@ -4,6 +4,8 @@ import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash, tglLokal } from "../../
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
 import { usePersistedState } from "../../hooks/usePersistedState";
+import { bangunIndeksLokasi, lokasiPiutang, punyaLokasi } from "../../lib/piutangLokasi";
+import { KATEGORI_PIUTANG_TOKO } from "../../lib/tagihanLamaHelpers";
 import {
   hitungSaldoKas, hitungStokSistem, hitungAmortisasiPeriode, statusAsetSaatIni,
   ringkasanHutangPiutang, hitungHppPeriode, bulanKeyOf, isPeriodeTerkunci,
@@ -223,6 +225,24 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
   const hutangPiutangArr = db.hutangPiutang || [];
   const ringkasanHutang = useMemo(() => ringkasanHutangPiutang(hutangPiutangArr, "hutang"), [hutangPiutangArr]);
   const ringkasanPiutang = useMemo(() => ringkasanHutangPiutang(hutangPiutangArr, "piutang"), [hutangPiutangArr]);
+  // ✅ Wilayah + Rute untuk Piutang Toko/Konsinyasi, supaya daftar ini bisa dicocokkan dengan
+  // Rekap per wilayah. Disimpan di Map terpisah (BUKAN ditempel ke row) karena row ini juga
+  // dipakai sebagai isi form Edit yang disimpan balik ke Firebase.
+  const idxLokasi = useMemo(() => bangunIndeksLokasi(db), [db.toko, db.rute, db.wilayah, db.kontrol]);
+  const lokasiById = useMemo(() => {
+    const m = new Map();
+    ringkasanPiutang.rows.forEach(r => { if (punyaLokasi(r)) m.set(r.id, lokasiPiutang(r, idxLokasi)); });
+    return m;
+  }, [ringkasanPiutang, idxLokasi]);
+  const [hpFilterWilayah, setHpFilterWilayah] = usePersistedState("neraca.hpFilterWilayah", ""); // "" semua | "__tanpa" | id wilayah
+  const piutangTampil = useMemo(() => {
+    if (!hpFilterWilayah) return ringkasanPiutang.rows;
+    return ringkasanPiutang.rows.filter(r => {
+      const lok = lokasiById.get(r.id);
+      if (!lok) return false; // bukan Piutang Toko/Konsinyasi → tidak punya wilayah
+      return hpFilterWilayah === "__tanpa" ? !lok.terlacak : lok.wilayahId === hpFilterWilayah;
+    });
+  }, [ringkasanPiutang, lokasiById, hpFilterWilayah]);
   const [hpForm, setHpForm] = useState(null); // form tambah/edit hutang-piutang
   const [hpTipeAktif, setHpTipeAktif] = useState("hutang"); // tab kecil: hutang | piutang
   const [bayarForm, setBayarForm] = useState(null); // { row, nominal }
@@ -262,9 +282,17 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
     const nominal = Number(bayarForm.nominal) || 0;
     if (nominal <= 0) return alert("Nominal pembayaran harus lebih dari 0");
     if (cekKunci(bayarForm.tanggal)) return;
-    const row = bayarForm.row;
+    // ✅ FIX: validasi terhadap SISA TERBARU di data (bukan snapshot row saat modal dibuka — sisa bisa
+    // berubah sejak itu, mis. Tagihan Lama dialokasikan dari Kontrol atau dicatat dari HP Admin lain).
+    // Sebelumnya `terbayar` dibatasi ke nominalAwal tapi Kas Masuk/Keluar & jurnal tetap memakai nominal
+    // yang diketik, jadi Kas bisa lebih besar daripada yang tercatat terbayar (Kas dan Piutang selisih).
+    const row = hutangPiutangArr.find(h => h.id === bayarForm.row.id);
+    if (!row) return alert("Data hutang/piutang ini sudah dihapus. Tutup lalu muat ulang daftar.");
+    const sisaTerbaru = Math.max(0, (Number(row.nominalAwal) || 0) - (Number(row.terbayar) || 0));
+    if (sisaTerbaru <= 0) return alert("Sudah lunas, tidak ada sisa yang bisa dicatat.");
+    if (nominal > sisaTerbaru) return alert(`Nominal melebihi sisa (${fmtRp(sisaTerbaru)}). Kurangi nominalnya agar Kas dan saldo ${row.tipe === "hutang" ? "hutang" : "piutang"} tetap sama.`);
     const terbayarBaru = (Number(row.terbayar) || 0) + nominal;
-    updateRecord("hutangPiutang", row.id, { terbayar: Math.min(terbayarBaru, row.nominalAwal) });
+    updateRecord("hutangPiutang", row.id, { terbayar: terbayarBaru });
     // ✅ Auto-link ke Kas: hutang dibayar = Kas Keluar, piutang tertagih = Kas Masuk
     const kasId = genUniqueId("KAS");
     const kasTanggal = bayarForm.tanggal || todayStr();
@@ -1197,11 +1225,40 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 Tambah {hpTipeAktif === "hutang" ? "Hutang" : "Piutang"}
               </Btn>
             </div>
+            {hpTipeAktif === "piutang" && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600 }}>Wilayah</label>
+                <select value={hpFilterWilayah} onChange={e => setHpFilterWilayah(e.target.value)}
+                  style={{ padding: "6px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 12, fontFamily: "inherit" }}>
+                  <option value="">Semua wilayah</option>
+                  {(db.wilayah || []).map(w => <option key={w.id} value={w.id}>{w.nama}</option>)}
+                  <option value="__tanpa">Belum ada wilayah</option>
+                </select>
+                {hpFilterWilayah && (
+                  <span style={{ fontSize: 12, color: T.gray600 }}>
+                    {piutangTampil.length} piutang · sisa <b>{fmtRp(piutangTampil.reduce((s, r) => s + r.sisa, 0))}</b> (hanya Piutang Toko/Konsinyasi; kartu di atas tetap total semua)
+                  </span>
+                )}
+              </div>
+            )}
             <Table
-              data={(hpTipeAktif === "hutang" ? ringkasanHutang.rows : ringkasanPiutang.rows)}
+              data={(hpTipeAktif === "hutang" ? ringkasanHutang.rows : piutangTampil)}
               columns={[
-                { key: "pihak", label: "Pihak" },
+                { key: "pihak", label: "Pihak", render: (v, row) => {
+                  const lok = hpTipeAktif === "piutang" ? lokasiById.get(row.id) : null;
+                  return lok ? (
+                    <div>{v}<div style={{ fontSize: 10, color: T.gray400 }}>{lok.sumber === "kontrol" ? "otomatis dari kontrol" : "dicatat manual"}</div></div>
+                  ) : v;
+                } },
                 { key: "kategori", label: "Kategori" },
+                ...(hpTipeAktif === "piutang" ? [
+                  { key: "wilayahId", label: "Wilayah", render: (_, row) => {
+                    const lok = lokasiById.get(row.id);
+                    if (!lok) return "-";
+                    return lok.terlacak ? (lok.wilayahNama || "-") : <span style={{ color: T.orange, fontWeight: 600 }}>Belum ada wilayah</span>;
+                  } },
+                  { key: "ruteId", label: "Rute", render: (_, row) => lokasiById.get(row.id)?.ruteNama || "-" },
+                ] : []),
                 { key: "tanggal", label: "Tanggal" },
                 { key: "jatuhTempo", label: "Jatuh Tempo", render: v => v || "-" },
                 { key: "nominalAwal", label: "Nominal Awal", render: v => fmtRpDash(v) },
@@ -1250,6 +1307,30 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                   {(hpForm.tipe === "hutang" ? KATEGORI_HUTANG : KATEGORI_PIUTANG).map(k => <option key={k} value={k}>{k}</option>)}
                 </select>
               </div>
+              {hpForm.tipe === "piutang" && hpForm.kategori === KATEGORI_PIUTANG_TOKO && !hpForm.sumberKontrolId && (
+                <div className="gw-grid2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Wilayah (opsional)</label>
+                    <select value={hpForm.wilayahId || ""} onChange={e => setHpForm(f => ({ ...f, wilayahId: e.target.value, ruteId: "" }))}
+                      style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                      <option value="">— belum dipilih —</option>
+                      {(db.wilayah || []).map(w => <option key={w.id} value={w.id}>{w.nama}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Rute (opsional)</label>
+                    <select value={hpForm.ruteId || ""}
+                      onChange={e => { const r = (db.rute || []).find(x => x.id === e.target.value); setHpForm(f => ({ ...f, ruteId: e.target.value, wilayahId: r?.wilayahId || f.wilayahId || "" })); }}
+                      style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                      <option value="">— semua rute —</option>
+                      {(db.rute || []).filter(r => !hpForm.wilayahId || r.wilayahId === hpForm.wilayahId).map(r => <option key={r.id} value={r.id}>{r.nama}</option>)}
+                    </select>
+                  </div>
+                  <div style={{ gridColumn: "1 / -1", fontSize: 11, color: T.gray400 }}>
+                    Piutang yang dicatat manual tidak punya kunjungan asal, jadi wilayah/rutenya diisi di sini agar muncul di filter wilayah dan Rekap.
+                  </div>
+                </div>
+              )}
               <div className="gw-grid2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nominal Awal (Rp) *</label>
@@ -1290,6 +1371,9 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
             <Modal title={`Catat ${bayarForm.row.tipe === "hutang" ? "Pembayaran" : "Penagihan"} — ${bayarForm.row.pihak}`} onClose={() => setBayarForm(null)} width={420}>
               <div style={{ fontSize: 12, color: T.gray400, marginBottom: 14 }}>
                 Sisa saat ini: <b>{fmtRp(bayarForm.row.sisa)}</b>. Mencatat ini akan otomatis membuat entri {bayarForm.row.tipe === "hutang" ? "Kas Keluar" : "Kas Masuk"} di Buku Kas.
+                {bayarForm.row.tipe === "piutang" && bayarForm.row.kategori === KATEGORI_PIUTANG_TOKO && (
+                  <> Pelunasan ini langsung mengurangi <b>Sisa Piutang</b> di Rekap, tapi tidak menambah "Tagihan Lama Diterima" (itu khusus uang yang diterima Sales saat kunjungan).</>
+                )}
               </div>
               <div className="gw-grid2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
                 <div>

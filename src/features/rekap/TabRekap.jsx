@@ -10,6 +10,7 @@ import { namaWilayah } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
 import { ringkasanUangKontrol } from "../../lib/tagihanLamaHelpers";
+import { ringkasSisaPiutang } from "../../lib/piutangLokasi";
 import { hitungRankingToko, batasPeriodeRanking, labelPeriodeRanking } from "../../lib/rankingToko";
 
 function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears }) {
@@ -1024,6 +1025,23 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
     // `produkAktif` dikirim agar piutang produk rusak (ditanggung toko/sales) ikut di "Piutang Baru".
     return ringkasanUangKontrol(rows, produkAktif);
   }, [activeData, adaRingkasanUang, produkAktif]);
+  // ✅ BARU: "Sisa Piutang" — jembatan antara "Piutang Timbul (kotor)" di atas (arus, tidak pernah
+  // turun) dan saldo di Neraca Keuangan → Hutang/Piutang (sisa = nominalAwal − terbayar).
+  // Cakupannya SAMA dengan Ringkasan Uang (baris kontrol yang sama), jadi: timbul − terbayar = sisa.
+  // Hanya Admin/Manajer: Rules hutangPiutang menolak baca untuk Sales, jadi di device Sales
+  // angkanya pasti 0 dan menyesatkan kalau ditampilkan.
+  const sisaPiutang = useMemo(() => {
+    if (!adaRingkasanUang || isSalesRestricted) return null;
+    const rows = activeData.flatMap(g => g.rows || g.detail || []);
+    return ringkasSisaPiutang({
+      rows, hutangPiutang: db.hutangPiutang || [], db,
+      filterWilayahId: filterWilayah || "", filterRuteId: mode==="harian" ? (filterRute || "") : "",
+    });
+  }, [activeData, adaRingkasanUang, isSalesRestricted, db, filterWilayah, filterRute, mode]);
+  // Selisih "Piutang Timbul" (dihitung dari kontrol) vs yang sudah tercatat di Neraca. > 0 berarti ada
+  // kunjungan yang piutangnya belum dibuat (mis. disetujui otomatis 24 jam, belum dibuka Admin/Manajer).
+  const piutangBelumTercatat = sisaPiutang && ringkasanUang
+    ? Math.max(0, ringkasanUang.piutangBaru - sisaPiutang.timbulTercatat) : 0;
   // ✅ BARU: jumlah toko yang statusnya Non-Aktif ("ditarik" lewat fitur
   // Tarik/Nonaktifkan Toko), dibatasi sesuai filter Wilayah/Rute yang sedang
   // aktif di Rekap. Beda dengan Tutup/Tidak Terjual/Bermasalah yang dihitung
@@ -1393,10 +1411,11 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
             { wilayahNama:"Total Bonus (pcs)",         ruteNama:String(totalBonusAll),      totalRevFmt:"", totalBonus:"" },
             ...(ringkasanUang ? [
               { wilayahNama:"Diterima dari Penjualan",   ruteNama:fmtRp(ringkasanUang.diterima),    totalRevFmt:"", totalBonus:"" },
-              { wilayahNama:"Piutang Baru",              ruteNama:fmtRp(ringkasanUang.piutangBaru), totalRevFmt:"", totalBonus:"" },
+              { wilayahNama:"Piutang Timbul (kotor)",       ruteNama:fmtRp(ringkasanUang.piutangBaru), totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"  ↳ dari Setoran Kurang",   ruteNama:fmtRp(ringkasanUang.piutangSetoran),   totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"  ↳ dari Produk Rusak (Toko)",  ruteNama:fmtRp(ringkasanUang.piutangRusakToko),  totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"  ↳ dari Produk Rusak (Sales)", ruteNama:fmtRp(ringkasanUang.piutangRusakSales), totalRevFmt:"", totalBonus:"" },
+              ...(sisaPiutang ? [{ wilayahNama:"Sisa Piutang (belum lunas)", ruteNama:fmtRp(sisaPiutang.sisa), totalRevFmt:"", totalBonus:"" }] : []),
               { wilayahNama:"Tagihan Lama Diterima",     ruteNama:fmtRp(ringkasanUang.tagihanLama), totalRevFmt:"", totalBonus:"" },
               { wilayahNama:"Total Harus Disetor Sales", ruteNama:fmtRp(ringkasanUang.total),       totalRevFmt:"", totalBonus:"" },
             ] : []),
@@ -1854,12 +1873,20 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
             <StatCard label="Diterima dari Penjualan" value={fmtRp(ringkasanUang.diterima)}
               sub="nominal setoran (pas bila kosong)" icon={Icon.wallet} color={T.green}
               pending={dataStillSyncing} pendingTitle="Data kontrol masih disinkronkan di latar belakang — angka bisa masih bertambah" />
-            <StatCard label="Piutang Baru" value={fmtRp(ringkasanUang.piutangBaru)}
+            <StatCard label="Piutang Timbul (kotor)" value={fmtRp(ringkasanUang.piutangBaru)}
               sub={ringkasanUang.piutangRusak > 0
                 ? `setoran kurang ${fmtRp(ringkasanUang.piutangSetoran)} + produk rusak ${fmtRp(ringkasanUang.piutangRusak)} (toko ${fmtRp(ringkasanUang.piutangRusakToko)} · sales ${fmtRp(ringkasanUang.piutangRusakSales)})`
                 : "setoran kurang dari nilai penjualan"}
               icon={Icon.warning} color={T.orange}
               pending={dataStillSyncing} />
+            {sisaPiutang && (
+              <StatCard label="Sisa Piutang (belum lunas)" value={fmtRp(sisaPiutang.sisa)}
+                sub={`${sisaPiutang.nBelumLunas} belum lunas · sudah dibayar ${fmtRp(sisaPiutang.terbayar)}`
+                  + (sisaPiutang.terbayarLain > 0 ? ` (lewat Tagih/Neraca ${fmtRp(sisaPiutang.terbayarLain)})` : "")
+                  + (piutangBelumTercatat > 0 ? ` · ${fmtRp(piutangBelumTercatat)} belum tercatat di Neraca` : "")}
+                icon={Icon.scale || Icon.warning} color={T.red}
+                pending={dataStillSyncing} pendingTitle="Piutang masih disinkronkan — angka bisa berubah" />
+            )}
             <StatCard label="Tagihan Lama Diterima" value={fmtRp(ringkasanUang.tagihanLama)}
               sub={`${ringkasanUang.nTagihan} kunjungan`} icon={Icon.checkCircle} color={T.blue}
               pending={dataStillSyncing} />
@@ -1867,6 +1894,14 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
               sub={ringkasanUang.piutangRusakSales > 0 ? "diterima + tagihan lama + rusak ditanggung sales" : "diterima + tagihan lama"} icon={Icon.wallet} color={T.green}
               pending={dataStillSyncing} />
           </div>
+          {sisaPiutang && (sisaPiutang.manual.n > 0 || sisaPiutang.manual.nDikecualikanFilter > 0) && (
+            <div style={{ fontSize:11, color:T.gray500, margin:"6px 2px 0", lineHeight:1.5 }}>
+              Piutang manual Toko/Konsinyasi di Neraca (dicatat tanpa kunjungan, semua periode, tidak masuk "Piutang Timbul"):{" "}
+              <b>{sisaPiutang.manual.n} entri · sisa {fmtRp(sisaPiutang.manual.sisa)}</b>
+              {sisaPiutang.manual.nTanpaWilayah > 0 && ` · ${sisaPiutang.manual.nTanpaWilayah} entri belum diberi wilayah/rute (isi lewat Edit di Neraca → Hutang/Piutang)`}
+              {sisaPiutang.manual.nDikecualikanFilter > 0 && ` · ${sisaPiutang.manual.nDikecualikanFilter} entri wilayah/rute lain tidak ikut filter`}
+            </div>
+          )}
         </>
       )}
       {/* ✅ Ringkasan Toko khusus mode Siklus Wilayah (sama persis dengan

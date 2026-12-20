@@ -3244,7 +3244,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               { id:"", tokoNama:"Total Entri Luar Rute", wilayahNama:String(luarRuteDataForSummary.length), ruteNama:"", tanggal:"", totalRevFmt:"",                              totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Total Revenue",         wilayahNama:fmtRp(totalRevData),          ruteNama:"", tanggal:"", totalRevFmt:"",                              totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"Uang Diterima dari Penjualan", wilayahNama:fmtRp(ringkasanUang.diterima), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
-              { id:"", tokoNama:"Piutang Baru", wilayahNama:fmtRp(ringkasanUang.piutangBaru), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
+              { id:"", tokoNama:"Piutang Timbul (kotor)", wilayahNama:fmtRp(ringkasanUang.piutangBaru), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"  ↳ dari Setoran Kurang", wilayahNama:fmtRp(ringkasanUang.piutangSetoran), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"  ↳ dari Produk Rusak (Toko)", wilayahNama:fmtRp(ringkasanUang.piutangRusakToko), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
               { id:"", tokoNama:"  ↳ dari Produk Rusak (Sales)", wilayahNama:fmtRp(ringkasanUang.piutangRusakSales), ruteNama:"", tanggal:"", totalRevFmt:"", totalBonus:"", statusLabel:"", catatan:"" },
@@ -3709,7 +3709,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               sub="pcs terjual × harga" icon={Icon.wallet} color={T.gold} />
             <StatCard label="Diterima dari Penjualan" value={fmtRp(ringkasanUang.diterima)}
               sub="nominal setoran (pas bila kosong)" icon={Icon.wallet} color={T.green} />
-            <StatCard label="Piutang Baru" value={fmtRp(ringkasanUang.piutangBaru)}
+            <StatCard label="Piutang Timbul (kotor)" value={fmtRp(ringkasanUang.piutangBaru)}
               sub={ringkasanUang.piutangRusak > 0
                 ? `setoran kurang ${fmtRp(ringkasanUang.piutangSetoran)} + produk rusak ${fmtRp(ringkasanUang.piutangRusak)} (toko ${fmtRp(ringkasanUang.piutangRusakToko)} · sales ${fmtRp(ringkasanUang.piutangRusakSales)})`
                 : "setoran kurang dari nilai penjualan"}
