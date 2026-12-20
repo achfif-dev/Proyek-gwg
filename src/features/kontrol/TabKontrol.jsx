@@ -4182,6 +4182,16 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   style={{ accentColor:T.red, width:15, height:15, cursor:"pointer" }} />
                 Tampilkan cuma yang <b>Belum Kontrol</b> di siklus berjalan
               </label>
+              {modal==="add" && (db.toko||[]).length===0 && (
+                <div style={{ background:T.redLt, border:`1px solid ${T.red}`, borderRadius:8, padding:"8px 12px", marginBottom:8, fontSize:12, color:T.red }}>
+                  <Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/>{"Daftar toko di perangkat ini masih kosong. Sambungkan internet dan tunggu data toko terunduh dulu; kalau sinyal lemah ini bisa beberapa menit. Aplikasi tetap mencoba di latar belakang."}
+                </div>
+              )}
+              {modal==="add" && (db.toko||[]).length>0 && dataStillSyncing && (
+                <div style={{ background:T.orangeLt, border:`1px solid ${T.orange}`, borderRadius:8, padding:"8px 12px", marginBottom:8, fontSize:12, color:T.orange }}>
+                  <Icon.refresh size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/>{"Data toko masih dimuat dari server, jadi toko yang dicari mungkin belum muncul. Tunggu sampai tulisan memuat hilang."} ({(db.toko||[]).length} toko sejauh ini)
+                </div>
+              )}
               <SearchableSelect
                 label="Toko"
                 value={form.tokoId}

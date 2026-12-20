@@ -90,7 +90,9 @@ export function deriveSyncStatus({
 // → "tahan" sampai koneksi stabil `stabilMs` (data benar-benar sedikit/kosong di server).
 export function keputusanMuatAwal({ terhubung, jumlahBaru, jumlahLokal, lamaTerhubungMs = 0, ambang = 0.8, stabilMs = 45000 }) {
   if (!terhubung) return "tahan";
-  if (!(jumlahLokal > 0)) return "terima";
+  // Salinan lokal kosong (HP baru / data dihapus / login pertama): hasil 0 BUKAN bukti server kosong di sinyal
+  // lemah — tahan sampai koneksi stabil `stabilMs`. Begitu ada data yang tiba, terima (tak ada yang bisa hilang).
+  if (!(jumlahLokal > 0)) return jumlahBaru > 0 || lamaTerhubungMs >= stabilMs ? "terima" : "tahan";
   const menyusut = jumlahBaru === 0 || jumlahBaru < jumlahLokal * ambang;
   return menyusut && lamaTerhubungMs < stabilMs ? "tahan" : "terima";
 }

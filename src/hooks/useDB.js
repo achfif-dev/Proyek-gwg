@@ -11,6 +11,7 @@ import { App as CapApp } from "@capacitor/app";
 import { buatKredensial, entriSudahTerkirim, simpanAntreanKeLatar, ambilHasilLatar } from "../lib/latarBelakang";
 import { catatApp, aktifkanLogSDK, mulaiDiagAwal } from "../lib/diagLog";
 import { keputusanMuatAwal } from "../lib/syncStatus";
+import { seedPeta, pangkasPeta, bolehPangkas, idTerlindung } from "../lib/muatAwal";
 import { setTahunKontrolTidakTerlihat, LIST_TABLES, arrToMap, mapToArr, kontrolYearOf, encodeEmailKey, decodeEmailKey, hitungAgregatTahunKontrol } from "../lib/dataHelpers";
 import { DEFAULT_DAFTAR_AKUN, buatEntryJurnal, buatEntryPembalik } from "../lib/akuntansiHelpers";
 import { isSuperAdminEmail } from "../config/superAdmin";
@@ -47,12 +48,25 @@ export function useDB(user) {
   // karena kuota penuh — timpa state dengan versi IndexedDB yang lebih
   // lengkap. Ini membuat data offline tetap utuh walau app baru dibuka
   // ulang dalam kondisi tanpa internet sama sekali.
+  // Tabel yang sudah diisi dari SERVER tidak ditimpa salinan lama ini (balapan: hidrasi selesai belakangan
+  // pada HP lambat / data besar). Pemuatan toko/kontrol dari server juga MENUNGGU hidrasi selesai (maks 20 dtk),
+  // supaya jumlah salinan lokal yang dibandingkan akurat dan salinan itu bisa dipakai sebagai seed.
+  const hidrasiSelesaiRef = useRef(false);
+  const hidrasiRef = useRef(null);
+  const dariServerRef = useRef(new Set());
   useEffect(() => {
     let cancelled = false;
+    const batas = setTimeout(() => { hidrasiSelesaiRef.current = true; }, 20000);
     idbGet("gwg_db_v2").then((saved) => {
-      if (!cancelled && saved) setDB(saved);
-    });
-    return () => { cancelled = true; };
+      if (cancelled) return;
+      hidrasiRef.current = saved || null;
+      if (saved) setDB(prev => {
+        const next = { ...prev };
+        for (const k of Object.keys(saved)) if (!dariServerRef.current.has(k)) next[k] = saved[k];
+        return next;
+      });
+    }).catch(() => {}).finally(() => { hidrasiSelesaiRef.current = true; clearTimeout(batas); });
+    return () => { cancelled = true; clearTimeout(batas); };
   }, []);
   // Salinan terkini `db` untuk pelindung muat awal (dibaca dari callback listener).
   const dbRef = useRef(db);
@@ -77,6 +91,9 @@ export function useDB(user) {
   // UI untuk tetap menampilkan peringatan & menahan diri menganggap angka
   // revenue sudah final selama itu.
   const SYNC_ACTIVITY_QUIET_MS = 2500;
+  // Selama MUAT AWAL jeda tenang diperpanjang: di sinyal lemah jeda >2,5 dtk antar batch itu wajar, dan
+  // menganggapnya "selesai" membuat angka parsial tampil seperti final.
+  const SYNC_AWAL_QUIET_MS = 10000;
   // ✅ FIX v1 (setelah laporan "input kontrol jadi terasa stuck"): versi
   // paling awal langsung menyalakan `dataStillSyncing=true` di EVENT
   // PERTAMA apa pun — termasuk saat admin sendiri menulis 1 entri kontrol
@@ -117,6 +134,15 @@ export function useDB(user) {
     return true;
   }, []);
   const [dataStillSyncing, setDataStillSyncing] = useState(false);
+  // Muat awal ditahan (pelindung salinan lokal) sambil terhubung: UI harus tetap menandai "belum lengkap".
+  const [muatTertahan, setMuatTertahan] = useState(false);
+  const tertahanRef = useRef(new Set());
+  const muatAwalSelesaiRef = useRef(false);
+  const setTertahan = useCallback((key, ya) => {
+    const st = tertahanRef.current;
+    if (ya) st.add(key); else st.delete(key);
+    setMuatTertahan(st.size > 0);
+  }, []);
   const syncActivityTimerRef = useRef(null);
   const markSyncActivity = useCallback((table, id) => {
     if (table && isRecentLocalWrite(table, id)) return; // echo dari tulisan lokal sendiri — abaikan total
@@ -124,7 +150,8 @@ export function useDB(user) {
     if (syncActivityTimerRef.current) clearTimeout(syncActivityTimerRef.current);
     syncActivityTimerRef.current = setTimeout(() => {
       setDataStillSyncing(false);
-    }, SYNC_ACTIVITY_QUIET_MS);
+      if (tertahanRef.current.size === 0) muatAwalSelesaiRef.current = true;
+    }, muatAwalSelesaiRef.current ? SYNC_ACTIVITY_QUIET_MS : SYNC_AWAL_QUIET_MS);
   }, [isRecentLocalWrite]);
   // ✅ BARU: khusus menampung penolakan TULIS oleh security rules (bukan
   // gagal baca seperti syncError, dan bukan sekadar offline). Array berisi
@@ -174,6 +201,7 @@ export function useDB(user) {
   // tahun yang sudah dimuat — jadi seluruh tab/komponen yang sudah ada
   // TIDAK PERLU diubah sama sekali.
   const KONTROL_LIVE_YEARS = 1; // jumlah tahun terbaru yang otomatis live-sync — diturunkan dari 2 supaya hemat kuota unduhan Firebase menjelang pemakaian oleh sales lapangan (tahun lain tetap bisa dimuat manual dari menu Backup)
+  const kontrolSeedRef = useRef({}); // { "2026": Set(id seed tak terkonfirmasi server) }
   const kontrolByYearRef = useRef({}); // { "2026": { id1:{...}, id2:{...} }, "2025": {...} }
   const kontrolYearUnsubsRef = useRef({}); // { "2026": () => {...} }
   // Tahun yang SUDAH tercatat di kontrolYearsIndex menurut SERVER (bukan tebakan
@@ -327,6 +355,7 @@ export function useDB(user) {
               Object.assign(merged, yearMap);
             });
             remoteRef.current.kontrol = merged;
+            dariServerRef.current.add("kontrol");
             setDB(prev => {
               const next = { ...prev, kontrol: mapToArr(merged) };
               saveLocalDB(next);
@@ -339,21 +368,45 @@ export function useDB(user) {
             const yr = ref(rtdb, `gwg_data/shared/kontrol/${year}`);
             kontrolByYearRef.current[year] = kontrolByYearRef.current[year] || {};
             let settleTimer = null, postSettleTimer = null, cekUlang = null, firstBatchDone = false;
+            // Seed dari salinan lokal tahun ini (lihat lib/muatAwal.js) + pemangkasan item yang tak dikonfirmasi server.
+            const seed = new Set(); kontrolSeedRef.current[year] = seed;
+            let seedAwal = 0, kejadianTerakhir = Date.now(), pangkasTimer = null, sudahPangkas = false;
+            const ambilLokal = () => {
+              const a = dbRef.current?.kontrol;
+              return ((a && a.length) ? a : (hidrasiRef.current?.kontrol || [])).filter(rec => kontrolYearOf(rec) === year);
+            };
+            const jumlahServer = () => Object.keys(kontrolByYearRef.current[year] || {}).length - seed.size;
+            const cekPangkas = async () => {
+              if (sudahPangkas || !firstBatchDone) return;
+              if (seed.size === 0) { sudahPangkas = true; if (pangkasTimer) clearInterval(pangkasTimer); return; }
+              if (!bolehPangkas({ terhubung: muat.terhubung, lamaTerhubungMs: muat.terhubung ? Date.now() - muat.sejak : 0,
+                diamMs: Date.now() - kejadianTerakhir, jumlahServer: jumlahServer(), seedAwal })) return;
+              let antre;
+              try { antre = await queueGetAll(); } catch { return; } // tak bisa memastikan antrean → jangan pangkas
+              const n = pangkasPeta(kontrolByYearRef.current[year], seed, idTerlindung(antre, "kontrol", year));
+              if (n > 0) { catatApp("salinan lokal kontrol dipangkas (tak ada di server)", year, n); recomputeKontrolArr(); }
+              if (seed.size === 0) { sudahPangkas = true; if (pangkasTimer) clearInterval(pangkasTimer); }
+            };
             const cobaTerima = () => {
               if (firstBatchDone) return;
-              const baru = Object.values(kontrolByYearRef.current).reduce((n, m) => n + Object.keys(m).length, 0);
-              const lokal = (dbRef.current?.kontrol || []).length;
+              if (!hidrasiSelesaiRef.current) { settleTimer = setTimeout(cobaTerima, 300); return; } // tunggu salinan lokal terbaca
+              const baru = jumlahServer();
+              const lokal = ambilLokal().length;
               if (muat.putuskan(baru, lokal) === "tahan") {
                 catatApp("muat awal kontrol ditahan (salinan lokal dipertahankan): server", baru, "lokal", lokal);
+                setTertahan("kontrol", !!muat.terhubung);
                 if (countTowardBoot) markLoadedAndFlush("kontrol"); // app tetap bisa dipakai dgn salinan lokal
                 if (cekUlang) clearTimeout(cekUlang);
                 cekUlang = setTimeout(cobaTerima, 15000);
                 return;
               }
               firstBatchDone = true;
+              setTertahan("kontrol", false);
+              seedAwal = seedPeta(kontrolByYearRef.current[year], seed, ambilLokal());
               recomputeKontrolArr();
               setLoadedKontrolYears(prev => prev.includes(year) ? prev : [...prev, year].sort());
               if (countTowardBoot) markLoadedAndFlush("kontrol");
+              if (!pangkasTimer && !sudahPangkas) pangkasTimer = setInterval(cekPangkas, 15000);
             };
             const settle = () => {
               if (settleTimer) clearTimeout(settleTimer);
@@ -371,12 +424,12 @@ export function useDB(user) {
               postSettleTimer = setTimeout(recomputeKontrolArr, 300);
             };
             const uAdd = onChildAdded(yr, snap => {
-              kontrolByYearRef.current[year][snap.key] = snap.val();
+              kontrolByYearRef.current[year][snap.key] = snap.val(); seed.delete(snap.key); kejadianTerakhir = Date.now();
               markSyncActivity("kontrol", snap.key);
               if (!firstBatchDone) settle(); else recomputeDebounced();
             }, (err) => { setSyncError(err.message); if (countTowardBoot) markLoadedAndFlush("kontrol"); });
-            onChildChanged(yr, snap => { kontrolByYearRef.current[year][snap.key] = snap.val(); markSyncActivity("kontrol", snap.key); if (firstBatchDone) recomputeDebounced(); });
-            onChildRemoved(yr, snap => { delete kontrolByYearRef.current[year][snap.key]; markSyncActivity("kontrol", snap.key); if (firstBatchDone) recomputeDebounced(); });
+            onChildChanged(yr, snap => { kontrolByYearRef.current[year][snap.key] = snap.val(); seed.delete(snap.key); kejadianTerakhir = Date.now(); markSyncActivity("kontrol", snap.key); if (firstBatchDone) recomputeDebounced(); });
+            onChildRemoved(yr, snap => { delete kontrolByYearRef.current[year][snap.key]; seed.delete(snap.key); kejadianTerakhir = Date.now(); markSyncActivity("kontrol", snap.key); if (firstBatchDone) recomputeDebounced(); });
             // ✅ Diperpanjang (dari 3 detik) — sama alasannya seperti tabel
             // toko: di jaringan sangat lambat, record pertama yang memang
             // ada tapi belum sempat tiba jangan sampai dikira "tahun ini
@@ -385,7 +438,7 @@ export function useDB(user) {
             // Sambung ulang setelah putus saat muat awal → nilai ulang begitu aliran diam.
             const pendengar = (kembali) => { if (kembali && !firstBatchDone) settle(); };
             muat.pendengar.add(pendengar);
-            kontrolYearUnsubsRef.current[year] = () => { off(yr); muat.pendengar.delete(pendengar); if (settleTimer) clearTimeout(settleTimer); if (postSettleTimer) clearTimeout(postSettleTimer); if (cekUlang) clearTimeout(cekUlang); clearTimeout(emptyFallback); };
+            kontrolYearUnsubsRef.current[year] = () => { off(yr); muat.pendengar.delete(pendengar); if (settleTimer) clearTimeout(settleTimer); if (postSettleTimer) clearTimeout(postSettleTimer); if (cekUlang) clearTimeout(cekUlang); if (pangkasTimer) clearInterval(pangkasTimer); clearTimeout(emptyFallback); };
             unsubs.push(kontrolYearUnsubsRef.current[year]);
           };
 
@@ -439,6 +492,12 @@ export function useDB(user) {
         if (LARGE_TABLES.has(key)) {
           // ── Sinkronisasi INKREMENTAL untuk tabel besar (kontrol/toko) ──
           const localMap = {};
+          // Seed dari salinan lokal (lihat lib/muatAwal.js): peta tidak lagi hanya berisi yang SUDAH tiba dari server,
+          // sehingga hasil parsial di sinyal lemah tidak menyusutkan daftar toko / salinan lokal.
+          const seed = new Set();
+          let seedAwal = 0, kejadianTerakhir = Date.now(), pangkasTimer = null, sudahPangkas = false;
+          const ambilLokal = () => { const a = dbRef.current?.[key]; return (a && a.length) ? a : (hidrasiRef.current?.[key] || []); };
+          const jumlahServer = () => Object.keys(localMap).length - seed.size;
           let settleTimer = null;
           let postSettleTimer = null; // ✅ debounce update SETELAH batch pertama juga
           let cekUlang = null;
@@ -446,6 +505,7 @@ export function useDB(user) {
 
           const flushToState = () => {
             remoteRef.current[key] = { ...localMap };
+            dariServerRef.current.add(key);
             setDB(prev => {
               const next = { ...prev, [key]: mapToArr(localMap) };
               saveLocalDB(next);
@@ -466,20 +526,39 @@ export function useDB(user) {
             postSettleTimer = setTimeout(flushToState, 300);
           };
 
+          // Pangkas item seed yang tak pernah dikonfirmasi server (mis. toko dihapus di server saat HP offline) —
+          // hanya bila koneksi stabil & aliran diam lama, dan tidak untuk item yang masih menunggu di antrean kirim.
+          const cekPangkas = async () => {
+            if (sudahPangkas || !firstBatchDone) return;
+            if (seed.size === 0) { sudahPangkas = true; if (pangkasTimer) clearInterval(pangkasTimer); return; }
+            if (!bolehPangkas({ terhubung: muat.terhubung, lamaTerhubungMs: muat.terhubung ? Date.now() - muat.sejak : 0,
+              diamMs: Date.now() - kejadianTerakhir, jumlahServer: jumlahServer(), seedAwal })) return;
+            let antre;
+            try { antre = await queueGetAll(); } catch { return; } // tak bisa memastikan antrean → jangan pangkas
+            const n = pangkasPeta(localMap, seed, idTerlindung(antre, key));
+            if (n > 0) { catatApp("salinan lokal", key, "dipangkas (tak ada di server):", n); flushToState(); }
+            if (seed.size === 0) { sudahPangkas = true; if (pangkasTimer) clearInterval(pangkasTimer); }
+          };
+
           const cobaTerima = () => {
             if (firstBatchDone) return;
-            const baru = Object.keys(localMap).length;
-            const lokal = (dbRef.current?.[key] || []).length;
+            if (!hidrasiSelesaiRef.current) { settleTimer = setTimeout(cobaTerima, 300); return; } // tunggu salinan lokal terbaca
+            const baru = jumlahServer();
+            const lokal = ambilLokal().length;
             if (muat.putuskan(baru, lokal) === "tahan") {
               catatApp("muat awal", key, "ditahan (salinan lokal dipertahankan): server", baru, "lokal", lokal);
+              setTertahan(key, !!muat.terhubung);
               markLoadedAndFlush(key); // app tetap bisa dipakai dgn salinan lokal
               if (cekUlang) clearTimeout(cekUlang);
               cekUlang = setTimeout(cobaTerima, 15000);
               return;
             }
             firstBatchDone = true;
+            setTertahan(key, false);
+            seedAwal = seedPeta(localMap, seed, ambilLokal());
             flushToState();
             markLoadedAndFlush(key);
+            if (!pangkasTimer && !sudahPangkas) pangkasTimer = setInterval(cekPangkas, 15000);
           };
 
           const scheduleSettle = () => {
@@ -496,20 +575,20 @@ export function useDB(user) {
           };
 
           const unsubAdd = onChildAdded(r, snap => {
-            localMap[snap.key] = snap.val();
+            localMap[snap.key] = snap.val(); seed.delete(snap.key); kejadianTerakhir = Date.now();
             markSyncActivity(key, snap.key);
             if (!firstBatchDone) scheduleSettle();
             else flushToStateDebounced();
           }, (err) => { setSyncError(err.message); markLoadedAndFlush(key); });
 
           const unsubChg = onChildChanged(r, snap => {
-            localMap[snap.key] = snap.val();
+            localMap[snap.key] = snap.val(); seed.delete(snap.key); kejadianTerakhir = Date.now();
             markSyncActivity(key, snap.key);
             if (firstBatchDone) flushToStateDebounced();
           });
 
           const unsubRem = onChildRemoved(r, snap => {
-            delete localMap[snap.key];
+            delete localMap[snap.key]; seed.delete(snap.key); kejadianTerakhir = Date.now();
             markSyncActivity(key, snap.key);
             if (firstBatchDone) flushToStateDebounced();
           });
@@ -525,7 +604,7 @@ export function useDB(user) {
           const pendengar = (kembali) => { if (kembali && !firstBatchDone) scheduleSettle(); };
           muat.pendengar.add(pendengar);
 
-          unsubs.push(() => { off(r); muat.pendengar.delete(pendengar); if (settleTimer) clearTimeout(settleTimer); if (postSettleTimer) clearTimeout(postSettleTimer); if (cekUlang) clearTimeout(cekUlang); clearTimeout(emptyFallback); });
+          unsubs.push(() => { off(r); muat.pendengar.delete(pendengar); if (settleTimer) clearTimeout(settleTimer); if (postSettleTimer) clearTimeout(postSettleTimer); if (cekUlang) clearTimeout(cekUlang); if (pangkasTimer) clearInterval(pangkasTimer); clearTimeout(emptyFallback); });
           return;
         }
 
@@ -533,6 +612,7 @@ export function useDB(user) {
         // onValue seperti semula — aman karena ukurannya tidak akan
         // membesar signifikan seiring waktu. ──
         const unsub = onValue(r, snap => {
+          dariServerRef.current.add(key);
           const val = snap.val();
           if (key === "tutupBuku") TB("onValue tutupBuku dari server, id =", JSON.stringify(Object.keys(val || {})));
           remoteRef.current[key] = val;
@@ -559,6 +639,7 @@ export function useDB(user) {
       unsubs.forEach(fn => fn());
       basePathRef.current = null;
       remoteRef.current = {};
+      tertahanRef.current.clear(); setMuatTertahan(false);
       if (syncActivityTimerRef.current) clearTimeout(syncActivityTimerRef.current);
     };
   }, [user]);
@@ -2191,7 +2272,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
 }
 
 
