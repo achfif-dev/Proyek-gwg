@@ -1,4 +1,5 @@
 import { pengaturanLokasi } from "../../lib/lokasi";
+import { pengaturanFoto } from "../../lib/wajibFoto";
 import React, { useState } from "react";
 import { Badge, Btn, Card, ExportMenu, Input, Modal, Table } from "../../components/ui";
 import { SUPER_ADMIN_CANONICAL_ID, SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "../../config/superAdmin";
@@ -17,7 +18,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
   // "Aktif" (sedang dipakai) atau "Diam" (terhubung tapi tidak sedang dipakai) per baris.
   const presenceByEmail = new Map((activeUsers||[]).filter(a => a.email).map(a => [a.email.toLowerCase(), a]));
   const [modal, setModal] = useState(null);
-  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false, bolehTentukanRusak:false, langsungDisetujui:false, bebasLokasi:false });
+  const [form, setForm] = useState({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false, bolehTentukanRusak:false, langsungDisetujui:false, bebasLokasi:false, bebasFoto:false });
   const f = (k,v) => setForm(p=>({...p,[k]:v}));
   const ROLE_C = { Admin:T.red, Manajer:T.purple, Sales:T.green, Viewer:T.gray600 };
 
@@ -53,9 +54,16 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     else addRecord("pengaturan", { id: "lokasi", ...isi });
   }
 
+  const aturanFoto = pengaturanFoto(db);
+  function ubahWajibFoto(wajib) {
+    const isi = { wajib };
+    if (aturanFoto) updateRecord("pengaturan", "foto", isi);
+    else addRecord("pengaturan", { id: "foto", ...isi });
+  }
+
   const jumlahAdmin = (db.pengguna||[]).filter(p => p.role === "Admin").length;
 
-  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false, bolehTentukanRusak:false, langsungDisetujui:false, bebasLokasi:false }); setModal("add"); }
+  function openAdd() { setForm({ nama:"", email:"", role:"Viewer", wilayahId:"", bolehFotoToko:false, bolehUbahNamaToko:false, bolehPindahRuteToko:false, bolehTambahToko:false, bolehTentukanRusak:false, langsungDisetujui:false, bebasLokasi:false, bebasFoto:false }); setModal("add"); }
   function openEdit(row) {
     // SUPER ADMIN: baris ini terkunci total dari UI — tidak ada Admin lain
     // (atau siapapun) yang bisa mengubah role/email-nya lewat tab Pengguna.
@@ -107,7 +115,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     const wilayahTugas = wilayahPengguna(form);
     if (form.role === "Sales" && !wilayahTugas.length
       && !window.confirm("Sales ini belum diberi wilayah, jadi tidak akan melihat toko maupun data apa pun. Tetap simpan?")) return;
-    const dataBaris = { ...form, ...fieldWilayah(wilayahTugas), email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko, bolehTentukanRusak: form.role === "Sales" && !!form.bolehTentukanRusak, langsungDisetujui: form.role === "Sales" && !!form.langsungDisetujui, bebasLokasi: form.role === "Sales" && !!form.bebasLokasi };
+    const dataBaris = { ...form, ...fieldWilayah(wilayahTugas), email: emailBaru, bolehFotoToko: form.role === "Sales" && !!form.bolehFotoToko, bolehUbahNamaToko: form.role === "Sales" && !!form.bolehUbahNamaToko, bolehPindahRuteToko: form.role === "Sales" && !!form.bolehPindahRuteToko, bolehTambahToko: form.role === "Sales" && !!form.bolehTambahToko, bolehTentukanRusak: form.role === "Sales" && !!form.bolehTentukanRusak, langsungDisetujui: form.role === "Sales" && !!form.langsungDisetujui, bebasLokasi: form.role === "Sales" && !!form.bebasLokasi, bebasFoto: form.role === "Sales" && !!form.bebasFoto };
     if (modal === "add") {
       addRecord("pengguna", { ...dataBaris, id: idBenar });
     } else if (form.id === idBenar) {
@@ -115,7 +123,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     } else {
       // Email diubah, atau baris lama ber-ID acak → pindahkan ke ID yang benar.
       if (!pindahIdPengguna) return alert("Fitur pemindahan ID belum tersedia.");
-      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId, ...(dataBaris.wilayahIds ? { wilayahIds: dataBaris.wilayahIds } : {}), bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko, bolehTentukanRusak: !!dataBaris.bolehTentukanRusak, langsungDisetujui: !!dataBaris.langsungDisetujui, bebasLokasi: !!dataBaris.bebasLokasi });
+      const hasil = await pindahIdPengguna(form.id, { id: idBenar, nama: dataBaris.nama, email: emailBaru, role: dataBaris.role, wilayahId: dataBaris.wilayahId, ...(dataBaris.wilayahIds ? { wilayahIds: dataBaris.wilayahIds } : {}), bolehFotoToko: !!dataBaris.bolehFotoToko, bolehUbahNamaToko: !!dataBaris.bolehUbahNamaToko, bolehPindahRuteToko: !!dataBaris.bolehPindahRuteToko, bolehTambahToko: !!dataBaris.bolehTambahToko, bolehTentukanRusak: !!dataBaris.bolehTentukanRusak, langsungDisetujui: !!dataBaris.langsungDisetujui, bebasLokasi: !!dataBaris.bebasLokasi, bebasFoto: !!dataBaris.bebasFoto });
       if (!hasil.ok) return alert("Gagal menyimpan: " + hasil.message);
     }
     setModal(null);
@@ -138,7 +146,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     let berhasil = 0; const gagal = [];
     for (const row of perluDiperbaiki) {
       const emailNorm = row.email.trim().toLowerCase();
-      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.wilayahIds ? { wilayahIds: row.wilayahIds } : {}), ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}), ...(row.bolehTentukanRusak ? { bolehTentukanRusak: true } : {}), ...(row.langsungDisetujui ? { langsungDisetujui: true } : {}), ...(row.bebasLokasi ? { bebasLokasi: true } : {}) });
+      const hasil = await pindahIdPengguna(row.id, { id: idBenarDari(emailNorm), nama: row.nama, email: emailNorm, role: row.role, wilayahId: row.wilayahId ?? "", ...(row.wilayahIds ? { wilayahIds: row.wilayahIds } : {}), ...(row.bolehFotoToko ? { bolehFotoToko: true } : {}), ...(row.bolehUbahNamaToko ? { bolehUbahNamaToko: true } : {}), ...(row.bolehPindahRuteToko ? { bolehPindahRuteToko: true } : {}), ...(row.bolehTambahToko ? { bolehTambahToko: true } : {}), ...(row.bolehTentukanRusak ? { bolehTentukanRusak: true } : {}), ...(row.langsungDisetujui ? { langsungDisetujui: true } : {}), ...(row.bebasLokasi ? { bebasLokasi: true } : {}), ...(row.bebasFoto ? { bebasFoto: true } : {}) });
       if (hasil.ok) berhasil++; else gagal.push(`${row.email}: ${hasil.message}`);
     }
     setMemperbaiki(false);
@@ -206,6 +214,11 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
         <input type="checkbox" checked={!!aturanLokasi?.wajib} onChange={e=>ubahWajibLokasi(e.target.checked)} style={{ marginTop:3 }} />
         <span><b>Wajib tag lokasi setiap kunjungan sales</b>
           <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol dan penjualan luar rute. Lokasi hanya terlihat oleh Admin/Manajer. Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
+      </label>
+      <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
+        <input type="checkbox" checked={!!aturanFoto?.wajib} onChange={e=>ubahWajibFoto(e.target.checked)} style={{ marginTop:3 }} />
+        <span><b>Wajib foto setiap kunjungan sales</b>
+          <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol: Sales harus melampirkan minimal 1 foto (toko, produk, atau etalase). Tidak berlaku jika foto belum diaktifkan (Cloudinary). Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
       </label>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16, flexWrap:"wrap", gap:12 }}>
         <div>
@@ -346,6 +359,12 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
             <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, margin:"4px 0 12px", cursor:"pointer" }}>
               <input type="checkbox" checked={!!form.bebasLokasi} onChange={e=>f("bebasLokasi", e.target.checked)} style={{ marginTop:3 }} />
               <span><b>Bebaskan dari wajib tag lokasi</b></span>
+            </label>
+          )}
+          {form.role === "Sales" && (
+            <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, margin:"4px 0 12px", cursor:"pointer" }}>
+              <input type="checkbox" checked={!!form.bebasFoto} onChange={e=>f("bebasFoto", e.target.checked)} style={{ marginTop:3 }} />
+              <span><b>Bebaskan dari wajib foto kunjungan</b></span>
             </label>
           )}
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>

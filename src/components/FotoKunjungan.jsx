@@ -60,13 +60,13 @@ function SlotInput({ slot, file, tokenAda, kontrolId, onPilih, onHapus }) {
 
 // Dipakai di modal Tambah/Edit Kontrol. `draft` = { toko: File, ... } (state TERPISAH dari `form`,
 // supaya File tidak ikut ter-spread ke record RTDB lewat `{ ...form }`).
-export function FotoKunjunganInput({ draft, setDraft, record, kontrolId }) {
+export function FotoKunjunganInput({ draft, setDraft, record, kontrolId, wajib = false }) {
   if (!fotoAktif()) return null;
   const pilih = (key, file) => setDraft(p => ({ ...p, [key]: file }));
   const hapus = (key) => setDraft(p => { const n = { ...p }; delete n[key]; return n; });
   return (
     <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 13, fontWeight: 600, color: T.gray800, marginBottom: 2 }}>Foto Kunjungan (opsional)</div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: wajib ? T.red : T.gray800, marginBottom: 2 }}>{wajib ? "Foto Kunjungan (wajib, minimal 1 foto)" : "Foto Kunjungan (opsional)"}</div>
       <div style={{ fontSize: 11.5, color: T.gray600, marginBottom: 8 }}>
         Foto dikompres otomatis & dikirim di latar belakang — aman walau sinyal lemah.
       </div>
