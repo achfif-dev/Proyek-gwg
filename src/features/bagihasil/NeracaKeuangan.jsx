@@ -14,6 +14,7 @@ import {
   KATEGORI_GUDANG_MASUK, KATEGORI_GUDANG_KELUAR, migrasiBebanUsahaLama,
 } from "../../lib/neracaHelpers";
 import { bangunBarisJurnalKas, bangunBarisJurnalAsetPerolehan, bangunBarisJurnalAmortisasi, bangunBarisJurnalHutangPiutangAwal, bangunBarisJurnalPelunasanHutangPiutang, bangunBarisJurnalApropriasiDanaCadangan, bangunBarisJurnalAkrualBebanUsaha, bangunBarisJurnalPengakuanBagiHasil, bulanSebelumnya, hitungSnapshotSaldoAkun, hitungSaldoAkunTerkini, ringkasanSaldoAkunPerTipe, getTipeAkunDariKode, getNormalBalance, DEFAULT_DAFTAR_AKUN } from "../../lib/akuntansiHelpers";
+import { akuntansiBerlaku, akuntansiAktif, SECTION_AKUNTANSI } from "../../lib/akuntansiAktif";
 
 const todayStr = () => tglLokal();
 
@@ -23,7 +24,11 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
   // Amortisasi) selalu balik ke "ringkasan" walau user sedang di bagian lain
   // — beda dari tab-tab lain yang semuanya sudah pakai usePersistedState.
   // Disamakan di sini supaya ikut tersimpan & pulih setelah refresh.
-  const [section, setSection] = usePersistedState("neraca.section", "ringkasan"); // ringkasan | kas | stok | amortisasi
+  const [sectionTersimpan, setSection] = usePersistedState("neraca.section", "ringkasan"); // ringkasan | kas | stok | amortisasi
+  // Akuntansi mati → section khusus akuntansi disembunyikan; kalau yang tersimpan salah satunya
+  // (mis. "ringkasan" bawaan), jatuh ke Hutang/Piutang yang tetap dipakai Kontrol.
+  const akuntansiOn = akuntansiAktif(db);
+  const section = (!akuntansiOn && SECTION_AKUNTANSI.includes(sectionTersimpan)) ? "hutangpiutang" : sectionTersimpan;
 
   const produkArr = db.produk || [];
   const tokoArr = db.toko || [];
@@ -292,7 +297,14 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
     if (sisaTerbaru <= 0) return alert("Sudah lunas, tidak ada sisa yang bisa dicatat.");
     if (nominal > sisaTerbaru) return alert(`Nominal melebihi sisa (${fmtRp(sisaTerbaru)}). Kurangi nominalnya agar Kas dan saldo ${row.tipe === "hutang" ? "hutang" : "piutang"} tetap sama.`);
     const terbayarBaru = (Number(row.terbayar) || 0) + nominal;
-    updateRecord("hutangPiutang", row.id, { terbayar: terbayarBaru });
+    // Akuntansi mati: cukup ubah `terbayar` + simpan riwayat bayarnya di record piutang (tanpa Kas
+    // dan tanpa jurnal — Kas/Neraca belum dipakai, entri Kas tunggal justru menyesatkan).
+    const tanggalBayar = bayarForm.tanggal || todayStr();
+    const kasAktif = akuntansiBerlaku(db, tanggalBayar);
+    const patch = { terbayar: terbayarBaru };
+    if (!kasAktif) patch.riwayatBayar = [...(Array.isArray(row.riwayatBayar) ? row.riwayatBayar : []), { tanggal: tanggalBayar, nominal }];
+    updateRecord("hutangPiutang", row.id, patch);
+    if (!kasAktif) { setBayarForm(null); return; }
     // ✅ Auto-link ke Kas: hutang dibayar = Kas Keluar, piutang tertagih = Kas Masuk
     const kasId = genUniqueId("KAS");
     const kasTanggal = bayarForm.tanggal || todayStr();
@@ -659,7 +671,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
     { key: "neraca", label: "Laporan Neraca", icon: Icon.spreadsheet },
     { key: "tutupbuku", label: "Tutup Buku", icon: Icon.checklist },
     { key: "jurnalpembuka", label: "Jurnal Pembuka (Setup)", icon: Icon.piggyBank },
-  ];
+  ].filter(s => akuntansiOn || !SECTION_AKUNTANSI.includes(s.key));
 
   return (
     <div>
@@ -1370,11 +1382,19 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
           {bayarForm && (
             <Modal title={`Catat ${bayarForm.row.tipe === "hutang" ? "Pembayaran" : "Penagihan"} — ${bayarForm.row.pihak}`} onClose={() => setBayarForm(null)} width={420}>
               <div style={{ fontSize: 12, color: T.gray400, marginBottom: 14 }}>
-                Sisa saat ini: <b>{fmtRp(bayarForm.row.sisa)}</b>. Mencatat ini akan otomatis membuat entri {bayarForm.row.tipe === "hutang" ? "Kas Keluar" : "Kas Masuk"} di Buku Kas.
+                Sisa saat ini: <b>{fmtRp(bayarForm.row.sisa)}</b>. {akuntansiBerlaku(db, bayarForm.tanggal || todayStr())
+                  ? <>Mencatat ini akan otomatis membuat entri {bayarForm.row.tipe === "hutang" ? "Kas Keluar" : "Kas Masuk"} di Buku Kas.</>
+                  : <>Akuntansi belum diaktifkan, jadi tidak membuat entri Kas — pelunasan hanya tercatat di daftar ini.</>}
                 {bayarForm.row.tipe === "piutang" && bayarForm.row.kategori === KATEGORI_PIUTANG_TOKO && (
                   <> Pelunasan ini langsung mengurangi <b>Sisa Piutang</b> di Rekap, tapi tidak menambah "Tagihan Lama Diterima" (itu khusus uang yang diterima Sales saat kunjungan).</>
                 )}
               </div>
+              {Array.isArray(bayarForm.row.riwayatBayar) && bayarForm.row.riwayatBayar.length > 0 && (
+                <div style={{ fontSize: 11, color: T.gray600, marginBottom: 12, lineHeight: 1.6 }}>
+                  <b>Riwayat pembayaran:</b>{" "}
+                  {bayarForm.row.riwayatBayar.map((r, i) => <span key={i}>{i > 0 ? " · " : ""}{r.tanggal} {fmtRp(r.nominal)}</span>)}
+                </div>
+              )}
               <div className="gw-grid2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nominal (Rp)</label>
@@ -1389,7 +1409,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                 <Btn variant="secondary" onClick={() => setBayarForm(null)}>Batal</Btn>
-                <Btn onClick={submitBayar} icon={Icon.save}>Simpan & Catat ke Kas</Btn>
+                <Btn onClick={submitBayar} icon={Icon.save}>{akuntansiBerlaku(db, bayarForm.tanggal || todayStr()) ? "Simpan & Catat ke Kas" : "Simpan Pelunasan"}</Btn>
               </div>
             </Modal>
           )}

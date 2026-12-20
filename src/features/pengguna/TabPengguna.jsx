@@ -10,6 +10,8 @@ import { fieldWilayah, namaWilayah, wilayahPengguna } from "../../lib/wilayahAks
 import { teksDiam } from "../../lib/presenceHelpers";
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
+import { pengaturanAkuntansi, tanggalMulaiAkuntansi } from "../../lib/akuntansiAktif";
+import { tglLokal } from "../../lib/format";
 
 function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergencyAdmin, listDeletedUsers, restoreDeletedUser, activeUsers, pindahIdPengguna, viewerIsSuperAdmin }) {
   // Akun Super Admin disembunyikan dari pengguna lain (hanya tampilan). Logika lain tetap pakai db.pengguna lengkap.
@@ -59,6 +61,24 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
     const isi = { wajib };
     if (aturanFoto) updateRecord("pengaturan", "foto", isi);
     else addRecord("pengaturan", { id: "foto", ...isi });
+  }
+
+  // ✅ Saklar akuntansi (jurnal + Neraca lengkap). Mati = bawaan.
+  const aturanAkuntansi = pengaturanAkuntansi(db);
+  const mulaiAkuntansi = tanggalMulaiAkuntansi(db);
+  const [tglMulaiAkunt, setTglMulaiAkunt] = useState("");
+  function simpanAkuntansi(isi) {
+    if (aturanAkuntansi) updateRecord("pengaturan", "akuntansi", isi);
+    else addRecord("pengaturan", { id: "akuntansi", ...isi });
+  }
+  function aktifkanAkuntansi() {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tglMulaiAkunt)) return alert("Pilih tanggal mulai akuntansi dulu.");
+    if (tglMulaiAkunt < tglLokal() && !confirm(`Tanggal mulai (${tglMulaiAkunt}) sudah lewat. Transaksi sebelum hari ini TIDAK akan dijurnal, jadi hasilnya baru lengkap kalau Jurnal Pembuka di tanggal itu diisi dengan saldo yang benar. Lanjutkan?`)) return;
+    simpanAkuntansi({ mulai: tglMulaiAkunt });
+  }
+  function matikanAkuntansi() {
+    if (!confirm("Matikan akuntansi? Jurnal dan Kas otomatis tidak dibuat lagi. Jurnal yang sudah ada tetap tersimpan.")) return;
+    simpanAkuntansi({ mulai: "" });
   }
 
   const jumlahAdmin = (db.pengguna||[]).filter(p => p.role === "Admin").length;
@@ -220,6 +240,24 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
         <span><b>Wajib foto setiap kunjungan sales</b>
           <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol: Sales harus melampirkan minimal 1 foto (toko, produk, atau etalase). Tidak berlaku jika foto belum diaktifkan (Cloudinary). Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
       </label>
+      <div style={{ fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
+        <b>Akuntansi (jurnal & Neraca lengkap)</b>{" "}
+        <span style={{ fontSize:11.5, color:mulaiAkuntansi ? T.green : T.gray600, fontWeight:700 }}>{mulaiAkuntansi ? `Aktif sejak ${mulaiAkuntansi}` : "Belum diaktifkan"}</span>
+        <span style={{ display:"block", fontSize:11.5, color:T.gray600, margin:"4px 0 8px" }}>
+          Mati = Kontrol, Bagi Hasil, dan Hutang/Piutang tetap berjalan tanpa jurnal dan tanpa entri Kas otomatis; tab Kas, Laporan Neraca, Tutup Buku, dan Jurnal Pembuka disembunyikan.
+          Kalau diaktifkan, hanya transaksi sejak tanggal mulai yang dijurnal — isi <b>Jurnal Pembuka</b> di tanggal yang sama.
+        </span>
+        <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
+          {!mulaiAkuntansi && (
+            <>
+              <input type="date" value={tglMulaiAkunt} onChange={e=>setTglMulaiAkunt(e.target.value)}
+                style={{ padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:12, fontFamily:"inherit" }} />
+              <Btn size="sm" onClick={aktifkanAkuntansi}>Aktifkan mulai tanggal ini</Btn>
+            </>
+          )}
+          {mulaiAkuntansi && <Btn size="sm" variant="secondary" onClick={matikanAkuntansi}>Matikan akuntansi</Btn>}
+        </div>
+      </div>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16, flexWrap:"wrap", gap:12 }}>
         <div>
           <div style={{ fontSize:18, fontWeight:700, color:T.gray800, display:"flex", alignItems:"center", gap:7 }}><Icon.user size={19} strokeWidth={2} /> Manajemen Pengguna</div>

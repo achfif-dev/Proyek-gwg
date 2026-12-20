@@ -19,6 +19,7 @@ import { downloadJSON } from "../lib/fileSave";
 import { ambilSnapshotServer, simpanBackupCloud, daftarBackupMeta, ambilIsiBackup, jalankanReset, jalankanRestore, snapshotKosong } from "../lib/backupRestore";
 import { tglLokal } from "../lib/format";
 import { pisahRecordProduk, polosProduk, bersihkanProdukHpp, gabungkanHppKeProduk, bangunMigrasiHpp } from "../lib/hppRahasia";
+import { akuntansiBerlaku } from "../lib/akuntansiAktif.js";
 
 // [TB-DIAG] Logging sementara untuk melacak kenapa record tutupBuku hilang. Filter Console dengan "[TB]".
 const TB = (...a) => { try { console.log("[TB]", new Date().toISOString().slice(11, 23), ...a); } catch { /* noop */ } };
@@ -2136,11 +2137,15 @@ export function useDB(user) {
   // validateJurnal di akuntansiHelpers.js) — SENGAJA gagal keras, bukan
   // menyimpan entry timpang. `createdBy` sebaiknya diisi email/id user aktif
   // (dari App.jsx) untuk audit trail.
+  // ✅ Saklar akuntansi (lib/akuntansiAktif.js): kalau mati, atau transaksinya bertanggal sebelum
+  // "mulai", jurnal TIDAK diposting (return null). Semua pemanggil memakai try/catch dan tidak
+  // bergantung pada nilai kembaliannya, jadi melewatkan posting aman.
   const postJurnal = useCallback(({ tanggal, sumberTipe, sumberId, keterangan, baris, createdBy }) => {
+    if (!akuntansiBerlaku({ pengaturan: db.pengaturan }, tanggal)) return null;
     const entry = buatEntryJurnal({ tanggal, sumberTipe, sumberId, keterangan, baris, createdBy });
     addRecord("jurnalUmum", entry);
     return entry;
-  }, [addRecord]);
+  }, [addRecord, db.pengaturan]);
 
   // Batalkan 1 entry jurnal: entry LAMA ditandai void:true (TIDAK dihapus —
   // audit trail harus utuh), lalu entry BARU dibuat berisi baris kebalikan
@@ -2159,11 +2164,14 @@ export function useDB(user) {
     // menyertakan entry pembalik sejak awal — guard ini cuma jaring
     // pengaman kedua kalau ada jalur lain yang lolos.
     if (entryLama.isPembalik) return { ok: false, message: "Entry ini adalah entry pembalik — tidak boleh dibatalkan lagi." };
+    // Akuntansi mati / entri ini sebelum tanggal mulai: jurnal lama dibiarkan apa adanya (tidak
+    // dibalik), konsisten dengan postJurnal yang juga tidak membuat jurnal pengganti.
+    if (!akuntansiBerlaku({ pengaturan: db.pengaturan }, entryLama.tanggal)) return { ok: true, dilewati: true };
     const entryBalik = buatEntryPembalik(entryLama, { keterangan: alasan, createdBy });
     updateRecord("jurnalUmum", entryId, { void: true, voidAt: Date.now(), voidKeterangan: alasan || "" });
     addRecord("jurnalUmum", entryBalik);
     return { ok: true, entryBalik };
-  }, [db.jurnalUmum, updateRecord, addRecord]);
+  }, [db.jurnalUmum, db.pengaturan, updateRecord, addRecord]);
 
   // Isi `daftarAkun` dengan Chart of Accounts default — HANYA kalau memang
   // masih kosong (instalasi baru/migrasi pertama). Sengaja TIDAK dipanggil

@@ -12,6 +12,7 @@ import { NeracaKeuangan } from "./NeracaKeuangan.jsx";
 import { LaporanPajak } from "./LaporanPajak.jsx";
 import { periodeBounds, hitungAmortisasiPeriode, migrasiBebanUsahaLama, hitungDanaCadanganPeriode, hitungHppPeriode, hitungJumlahBulanPeriode } from "../../lib/neracaHelpers";
 import { bangunBarisJurnalKas, hitungAkuntansiHistoris } from "../../lib/akuntansiHelpers";
+import { akuntansiBerlaku } from "../../lib/akuntansiAktif";
 
 function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, deleteRecord, archivedKontrolYears, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, createdBy }) {
   const { totalRev, labaBersih, produkStats, kontrol, penjualanLuar } = analytics;
@@ -116,7 +117,10 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
     const kasId = genUniqueId("KAS");
     const kasRec = { id: kasId, tanggal: tglLokal(), tipe:"keluar",
       kategori:"Pencairan Bagi Hasil", nominal: p.nominal, keterangan: `Bagi hasil ${p.nama} — ${PERIODE_LABELS[periodeMode]}` };
-    addRecord("kasTransaksi", kasRec);
+    // Akuntansi mati: tidak ada Kas/jurnal, tapi distribusiLog tetap dibuat supaya status "sudah
+    // dicairkan" untuk periode & pihak ini tetap tercatat dan tidak bisa dicairkan dobel.
+    const kasAktif = akuntansiBerlaku(db, kasRec.tanggal);
+    if (kasAktif) addRecord("kasTransaksi", kasRec);
     // ✅ FIX BUG (audit lanjutan): sebelumnya fungsi ini menulis kasTransaksi
     // LANGSUNG tanpa lewat postJurnal() sama sekali — beda dari submitKas()
     // di NeracaKeuangan.jsx yang selalu memposting jurnal. Akibatnya
@@ -130,7 +134,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
     // diwariskan, sama pola dengan disclaimer lain di CHANGES-fase*.md,
     // bukan diperbaiki penuh di sini karena butuh desain baru (pengakuan
     // kewajiban Bagi Hasil saat SHU final, bukan saat dicairkan).
-    if (postJurnal) {
+    if (kasAktif && postJurnal) {
       try {
         const baris = bangunBarisJurnalKas(kasRec);
         if (baris) postJurnal({ tanggal: kasRec.tanggal, sumberTipe: "kasTransaksi", sumberId: kasId,
@@ -140,7 +144,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
       }
     }
     addRecord("distribusiLog", { id: genUniqueId("DIST"), periodeKey, periodeLabel: PERIODE_LABELS[periodeMode],
-      pihakId: p.id, pihakNama: p.nama, nominal: p.nominal, tanggal: tglLokal(), kasTransaksiId: kasId });
+      pihakId: p.id, pihakNama: p.nama, nominal: p.nominal, tanggal: tglLokal(), ...(kasAktif ? { kasTransaksiId: kasId } : {}) });
   }
   function batalkanPencairan(log) {
     if (!confirm(`Batalkan pencairan "${log.pihakNama}" & hapus entri Kas terkait?`)) return;
