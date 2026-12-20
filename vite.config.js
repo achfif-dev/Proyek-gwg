@@ -13,8 +13,24 @@ export default defineConfig(({ mode }) => {
   const description = env.VITE_APP_DESCRIPTION || 'Aplikasi manajemen Generasi Wangi Group'
   const themeColor = env.VITE_THEME_COLOR || '#000000'
 
+  // %VITE_*% di index.html hanya diganti Vite bila variabelnya ada di .env.
+  // Di CI tanpa .env judul tab akan tertulis literal "%VITE_APP_TITLE%".
+  // Plugin ini mengisi nilai bawaan yang sama dengan manifest PWA di atas.
+  const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+  const htmlEnvDefaults = {
+    name: 'html-env-defaults',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html
+        .replace(/%VITE_APP_TITLE%/g, esc(appTitle))
+        .replace(/%VITE_APP_SHORT_NAME%/g, esc(shortName))
+        .replace(/%VITE_THEME_COLOR%/g, esc(themeColor)),
+    },
+  }
+
   return {
   plugins: [
+    htmlEnvDefaults,
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -54,7 +70,9 @@ export default defineConfig(({ mode }) => {
         ],
       },
       devOptions: {
-        enabled: true,
+        // Service worker saat `npm run dev` membuat file lama ter-cache dan
+        // membingungkan saat pengembangan. Aktifkan hanya bila menguji PWA.
+        enabled: false,
       },
     }),
   ],
@@ -95,10 +113,6 @@ export default defineConfig(({ mode }) => {
     include: ['xlsx'],
     // Don't pre-bundle Firebase CDN imports
     exclude: [],
-  },
-  // Required for Netlify SPA routing
-  server: {
-    historyApiFallback: true,
   },
   }
 })

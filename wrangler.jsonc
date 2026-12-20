@@ -1,0 +1,15 @@
+// Konfigurasi Cloudflare Workers (static assets) untuk GWG SuperApp.
+// Tanpa file ini, "npx wrangler deploy" mencoba auto-konfigurasi dan GAGAL
+// karena Vite 5 ("... update the Vite version to at least 6.0.0").
+// Dengan file ini wrangler hanya meng-upload folder dist/ hasil "npm run build".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Nama Worker. Workflow deploy memakai nama yang sama (lihat deploy-cloudflare.yml).
+  "name": "gwg-superapp",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // SPA: semua path yang tidak ada file-nya dilayani index.html
+    "not_found_handling": "single-page-application"
+  }
+}
