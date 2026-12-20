@@ -6,6 +6,8 @@ import { exportExcel } from "../../lib/exportUtils";
 import { loadAppConfig } from "../../config/appConfig";
 import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash, tglLokal } from "../../lib/format";
 import { T } from "../../theme/tokens";
+import { tahunDiPeriode } from "../../lib/tahunKontrol";
+import { BannerTahunBelumDimuat } from "../../components/BannerTahunBelumDimuat";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon } from "../../theme/icons.jsx";
 import { NeracaKeuangan } from "./NeracaKeuangan.jsx";
@@ -14,7 +16,7 @@ import { periodeBounds, hitungAmortisasiPeriode, migrasiBebanUsahaLama, hitungDa
 import { bangunBarisJurnalKas, hitungAkuntansiHistoris } from "../../lib/akuntansiHelpers";
 import { akuntansiBerlaku } from "../../lib/akuntansiAktif";
 
-function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, deleteRecord, archivedKontrolYears, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, createdBy }) {
+function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, deleteRecord, archivedKontrolYears, tahunBelumDimuat, onMuatTahun, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, createdBy }) {
   const { totalRev, labaBersih, produkStats, kontrol, penjualanLuar } = analytics;
   const [activeSubTab, setActiveSubTab] = usePersistedState("bagihasil.subtab", "ringkasan");
 
@@ -106,6 +108,9 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
     if (!archivedKontrolYears?.length || !bounds?.start || !bounds?.end) return [];
     return archivedKontrolYears.filter(y => `${y}-01-01` <= bounds.end && `${y}-12-31` >= bounds.start);
   }, [archivedKontrolYears, bounds]);
+  // Tahun di cloud yang belum dimuat tapi disentuh periode ini → angka di bawah belum lengkap (bukan Rp 0 sungguhan).
+  const periodeBelumDimuat = useMemo(
+    () => tahunDiPeriode(tahunBelumDimuat, bounds?.start, bounds?.end), [tahunBelumDimuat, bounds]);
   // Kunci unik per-periode (dipakai supaya "Cairkan ke Kas" tidak mencatat dobel
   // untuk periode & pihak yang sama)
   const periodeKey = `${bounds.start}_${bounds.end}`;
@@ -439,6 +444,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
         </div>
       </Card>
 
+      <BannerTahunBelumDimuat tahun={periodeBelumDimuat} onMuat={onMuatTahun} konteks="Angka Pendapatan, Laba, Neraca, dan Pajak di bawah ini" />
       {periodeArsipOverlap.length > 0 && (
         <div style={{ display:"flex", gap:10, alignItems:"flex-start", padding:"12px 14px", background:T.orangeLt,
           border:`1.5px solid ${T.orange}55`, borderRadius:10, marginBottom:16 }}>

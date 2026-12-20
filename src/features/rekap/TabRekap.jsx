@@ -6,6 +6,7 @@ import { autoUpgradeBaruToAktif } from "../../lib/dataHelpers";
 import { fmt, fmtRp, naturalCompare, sortProdukByUrutan, fmtDash, fmtRpDash, tglLokal } from "../../lib/format";
 import { computeSiklusSegmentsPerWilayah, statusTokoPadaTanggal } from "../../lib/dataHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
+import { BannerTahunBelumDimuat } from "../../components/BannerTahunBelumDimuat";
 import { namaWilayah } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
@@ -13,7 +14,7 @@ import { ringkasanUangKontrol } from "../../lib/tagihanLamaHelpers";
 import { ringkasSisaPiutang } from "../../lib/piutangLokasi";
 import { hitungRankingToko, batasPeriodeRanking, labelPeriodeRanking } from "../../lib/rankingToko";
 
-function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears }) {
+function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears, tahunBelumDimuat, onMuatTahun }) {
   const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
   const bolehWilayah = useCallback(
     (wilayahId) => !isSalesRestricted || salesWilayahIds.includes(wilayahId),
@@ -113,8 +114,11 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
     (db.kontrol||[]).forEach(k => { if(k.tanggal) years.add(k.tanggal.slice(0,4)); });
     const cur = String(new Date().getFullYear());
     years.add(cur);
-    return [...years].sort().reverse().map(y=>({ value:y, label:y }));
-  }, [db.kontrol]);
+    // Tahun yang ada di cloud tapi belum dimuat tetap bisa dipilih (banner menawarkan memuatnya).
+    const belum = new Set((tahunBelumDimuat || []).map(String));
+    belum.forEach(y => years.add(y));
+    return [...years].sort().reverse().map(y=>({ value:y, label: belum.has(y) && !(db.kontrol||[]).some(k => k.tanggal?.startsWith(y)) ? `${y} (belum dimuat)` : y }));
+  }, [db.kontrol, tahunBelumDimuat]);
 
   // Enrich kontrol dengan info wilayah/rute
   const enrichKontrol = useMemo(
@@ -210,9 +214,10 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
   // Bulanan, Siklus Wilayah, dan Perputaran Stok (submode Bulanan) pakai
   // input tanggal bebas, jadi admin masih bisa memilih tanggal yang jatuh
   // di tahun yang sudah diarsipkan → rekap tampil kosong tanpa penjelasan.
-  const periodeArsipOverlapRekap = useMemo(() => {
-    if (!archivedKontrolYears?.length) return [];
+  // Tahun yang disentuh periode aktif (dipakai banner arsip & banner "belum dimuat").
+  const tahunPeriodeRekap = useMemo(() => {
     const tahunSet = new Set();
+    if ((mode === "kuartal" || mode === "tahunan") && filterTahun) tahunSet.add(String(filterTahun));
     if (mode === "harian" && filterTanggal) tahunSet.add(filterTanggal.slice(0,4));
     if (mode === "bulanan" && filterBulan) tahunSet.add(filterBulan.slice(0,4));
     if (mode === "siklus" && siklusCombinedRange) {
@@ -221,8 +226,12 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
       for (; y <= yEnd; y++) tahunSet.add(String(y));
     }
     if (mode === "perputaran" && perputaranPeriodeType === "bulanan" && filterBulan) tahunSet.add(filterBulan.slice(0,4));
-    return archivedKontrolYears.filter(y => tahunSet.has(y));
-  }, [archivedKontrolYears, mode, filterTanggal, filterBulan, siklusCombinedRange, perputaranPeriodeType]);
+    return tahunSet;
+  }, [mode, filterTanggal, filterBulan, filterTahun, siklusCombinedRange, perputaranPeriodeType]);
+  const periodeArsipOverlapRekap = useMemo(
+    () => (archivedKontrolYears || []).filter(y => tahunPeriodeRekap.has(y)), [archivedKontrolYears, tahunPeriodeRekap]);
+  const periodeBelumDimuatRekap = useMemo(
+    () => (tahunBelumDimuat || []).filter(y => tahunPeriodeRekap.has(y)), [tahunBelumDimuat, tahunPeriodeRekap]);
 
   // ─── HELPER: agregasi produk per entri kontrol ───
   function sumProduk(rows) {
@@ -1830,6 +1839,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
         })()}
       </div>
 
+      <BannerTahunBelumDimuat tahun={periodeBelumDimuatRekap} onMuat={onMuatTahun} konteks="Rekap di bawah ini" />
       {periodeArsipOverlapRekap.length > 0 && (
         <div style={{ display:"flex", gap:10, alignItems:"flex-start", padding:"12px 14px", background:T.orangeLt,
           border:`1.5px solid ${T.orange}55`, borderRadius:10, marginBottom:16 }}>

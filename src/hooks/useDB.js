@@ -201,6 +201,7 @@ export function useDB(user) {
   // tahun yang sudah dimuat — jadi seluruh tab/komponen yang sudah ada
   // TIDAK PERLU diubah sama sekali.
   const KONTROL_LIVE_YEARS = 1; // jumlah tahun terbaru yang otomatis live-sync — diturunkan dari 2 supaya hemat kuota unduhan Firebase menjelang pemakaian oleh sales lapangan (tahun lain tetap bisa dimuat manual dari menu Backup)
+  const jurnalYearUnsubsRef = useRef({}); // { "2026": () => off(...) } — jurnal tahun lama yang dimuat manual
   const kontrolSeedRef = useRef({}); // { "2026": Set(id seed tak terkonfirmasi server) }
   const kontrolByYearRef = useRef({}); // { "2026": { id1:{...}, id2:{...} }, "2025": {...} }
   const kontrolYearUnsubsRef = useRef({}); // { "2026": () => {...} }
@@ -703,6 +704,24 @@ export function useDB(user) {
     onChildRemoved(yr, snap => { delete kontrolByYearRef.current[year][snap.key]; markSyncActivity("kontrol", snap.key); if (firstBatchDone) recomputeDebounced(); });
     setTimeout(terima, 12000);
     kontrolYearUnsubsRef.current[year] = () => { off(yr); if (settleTimer) clearTimeout(settleTimer); if (postSettleTimer) clearTimeout(postSettleTimer); };
+
+    // ✅ Jurnal umum tahun yang sama IKUT dimuat. Sebelumnya hanya kontrol yang dimuat, sehingga saldo akuntansi /
+    // neraca (snapshot bulan tertutup + jurnal yang termuat) kehilangan jurnal tahun lama tanpa ada jalan memuatnya.
+    if (jurnalByYearRef.current[year] === undefined && !jurnalYearUnsubsRef.current[year]) {
+      const { onValue } = firebaseDB;
+      const jr = ref(rtdb, `gwg_data/shared/jurnalUmum/${year}`);
+      onValue(jr, snap => {
+        jurnalByYearRef.current[year] = snap.val() || {};
+        // Tunggu jurnal tahun berjalan tiba dulu (listener-nya menggabungkan semua tahun) supaya state tidak
+        // sempat hanya berisi tahun lama.
+        if (jurnalByYearRef.current[String(new Date().getFullYear())] === undefined) return;
+        const merged = {};
+        Object.values(jurnalByYearRef.current).forEach(m => Object.assign(merged, m));
+        remoteRef.current.jurnalUmum = merged;
+        setDB(prev => { const next = { ...prev, jurnalUmum: mapToArr(merged) }; saveLocalDB(next); return next; });
+      }, (err) => setSyncError(err.message));
+      jurnalYearUnsubsRef.current[year] = () => off(jr);
+    }
   }, [user]);
 
   // ─────────────────────────────────────────────────────────────────────
@@ -1994,6 +2013,8 @@ export function useDB(user) {
         delete kontrolYearUnsubsRef.current[year];
       }
       delete kontrolByYearRef.current[year];
+      if (jurnalYearUnsubsRef.current[year]) { jurnalYearUnsubsRef.current[year](); delete jurnalYearUnsubsRef.current[year]; }
+      delete jurnalByYearRef.current[year];
 
       // ✅ FIX BUG #3: sebelum baris ini, kalau salah satu langkah di bawah
       // gagal (mis. karena permission-denied di rules), error-nya lolos ke

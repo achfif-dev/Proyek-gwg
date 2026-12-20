@@ -5,6 +5,7 @@ import { useDB } from "../../hooks/useDB";
 import { fmt, fmtRp, sortProdukByUrutan } from "../../lib/format";
 import { hitungHppPeriode } from "../../lib/neracaHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
+import { BannerTahunBelumDimuat } from "../../components/BannerTahunBelumDimuat";
 import { Icon } from "../../theme/icons.jsx";
 import { isSuperAdminEmail } from "../../config/superAdmin";
 import { PerhatianToko } from "./PerhatianToko.jsx";
@@ -20,7 +21,7 @@ export function MiniBar({ value, max, color }) {
   );
 }
 
-function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, bolehAturPeringatan, lihatTerlewat }) {
+function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, bolehAturPeringatan, lihatTerlewat, tahunBelumDimuat, onMuatTahun }) {
   const hasilTerlewat = useTokoTerlewat(db, !!lihatTerlewat);
   const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
   const bolehWilayah = (id) => !isSalesRestricted || salesWilayahIds.includes(id);
@@ -161,6 +162,7 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
 
   return (
     <div>
+      <BannerTahunBelumDimuat tahun={tahunBelumDimuat} onMuat={onMuatTahun} konteks="Total Pendapatan dan riwayat di Dashboard" />
       {isSalesRestricted && (
         <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:10,
           padding:"10px 16px", marginBottom:14, fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8, fontWeight:600 }}>

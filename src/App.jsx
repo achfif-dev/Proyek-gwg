@@ -1,5 +1,6 @@
 import { useAksesServer } from "./hooks/useAksesServer";
 import { wajibLokasi } from "./lib/lokasi";
+import { tahunBelumDimuat, tahunSebelumnyaOtomatis, BULAN_AKHIR_MUAT_TAHUN_SEBELUMNYA } from "./lib/tahunKontrol";
 import { wajibFoto } from "./lib/wajibFoto";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { wilayahPengguna } from "./lib/wilayahAkses";
@@ -52,6 +53,7 @@ import { Icon } from "./theme/icons.jsx";
 // (bukan memblokir render pertama), bukan lagi bagian dari 1 bundle raksasa.
 // Tab Toko tidak punya mode "semua wilayah" untuk non-Manajer.
 const TANPA_WILAYAH = [];
+const TAHUN_KOSONG = [];
 const TabWilayah   = lazy(() => import("./features/wilayah/TabWilayah").then(m => ({ default: m.TabWilayah })));
 const TabRute      = lazy(() => import("./features/rute/TabRute").then(m => ({ default: m.TabRute })));
 const TabToko      = lazy(() => import("./features/toko/TabToko").then(m => ({ default: m.TabToko })));
@@ -874,6 +876,17 @@ export default function GWGSuperApp() {
     : (currentUserRecord?.role || "Viewer"); // default Viewer (paling aman) jika tidak ditemukan & tidak darurat
   const isAdmin = userRole === "Admin";
   const isManajer = userRole === "Manajer" || isAdmin;
+
+  // Tahun kontrol yang ada di cloud tapi belum dimuat (useDB hanya memuat tahun berjalan otomatis).
+  // Admin/Manajer: Januari-Maret tahun sebelumnya ikut dimuat otomatis (tutup buku / rekap akhir tahun).
+  const tahunBelumDimuatSemua = useMemo(
+    () => tahunBelumDimuat(availableKontrolYears, loadedKontrolYears, archivedKontrolYears),
+    [availableKontrolYears, loadedKontrolYears, archivedKontrolYears]);
+  const tahunOtomatis = tahunSebelumnyaOtomatis({
+    isManajer, available: availableKontrolYears, loaded: loadedKontrolYears, archived: archivedKontrolYears });
+  useEffect(() => { if (tahunOtomatis) loadKontrolYear(tahunOtomatis); }, [tahunOtomatis, loadKontrolYear]);
+  const tahunBelumDimuatDashboard = (isManajer && new Date().getMonth() + 1 <= BULAN_AKHIR_MUAT_TAHUN_SEBELUMNYA)
+    ? tahunBelumDimuatSemua : TAHUN_KOSONG;
   // Toko terlewat di rute (hanya dihitung untuk Admin/Manajer): dipakai banner dan kartu Dashboard.
   const terlewat = useTokoTerlewat(db, isManajer);
   // Wilayah yang boleh dilihat: null = semua (Admin/Manajer, dan Viewer tanpa wilayah); Sales selalu
@@ -1363,7 +1376,7 @@ export default function GWGSuperApp() {
             mengingat tab mana yang aktif lintas refresh, yang ini menjaga
             state DI DALAM tiap tab tetap utuh saat pindah-pindah tab. */}
         <div style={{ display: activeTab==="dashboard" ? "block" : "none" }}>
-          <Dashboard db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} lihatTerlewat={isManajer} />
+          <Dashboard db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} lihatTerlewat={isManajer} tahunBelumDimuat={tahunBelumDimuatDashboard} onMuatTahun={loadKontrolYear} />
         </div>
         {/* ✅ CODE-SPLITTING: 1 Suspense boundary membungkus semua tab yang
             di-lazy-load. Tab yang gagal lolos canAccessTab() tidak pernah
@@ -1400,13 +1413,13 @@ export default function GWGSuperApp() {
             <div style={{ display: activeTab==="rekap" ? "block" : "none" }}>
               <TabRekap     db={db} analytics={analytics} salesWilayahIds={salesWilayahIds}
                 addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} isManajer={isManajer} dataStillSyncing={dataStillSyncing}
-                archivedKontrolYears={archivedKontrolYears} />
+                archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} />
             </div>
           )}
           {canAccessTab("bagihasil",{ isAdmin, isManajer }) && (
             <div style={{ display: activeTab==="bagihasil" ? "block" : "none" }}>
               <TabBagiHasil db={db} analytics={analytics} save={save} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord}
-                archivedKontrolYears={archivedKontrolYears} archivedKontrolAgregat={archivedKontrolAgregat}
+                archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} archivedKontrolAgregat={archivedKontrolAgregat}
                 recalcArchivedYearAgregat={recalcArchivedYearAgregat} totalArsipPcsTerjual={totalArsipPcsTerjual}
                 postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} />
             </div>
@@ -1528,8 +1541,9 @@ export default function GWGSuperApp() {
 
             <div style={{ fontSize:13, fontWeight:600, color:T.gray800, marginBottom:8, display:"flex", alignItems:"center", gap:6 }}><Icon.calendar size={15} strokeWidth={2}/> Data Penjualan (Kontrol) per Tahun</div>
             <div style={{ fontSize:12, color:T.gray400, marginBottom:10, lineHeight:1.6 }}>
-              Untuk hemat kuota Firebase gratis, hanya <b>{new Date().getFullYear()}</b> &amp; <b>{new Date().getFullYear()-1}</b> yang otomatis dimuat.
-              Tahun lain dimuat manual di sini bila perlu dilihat di laporan/rekap.
+              Untuk hemat kuota Firebase gratis, hanya tahun berjalan (<b>{new Date().getFullYear()}</b>) yang otomatis dimuat. Pada Januari–Maret,
+              Admin/Manajer juga otomatis memuat <b>{new Date().getFullYear()-1}</b> (untuk tutup buku &amp; rekap akhir tahun).
+              Tahun lain dimuat manual di sini bila perlu dilihat di laporan/rekap — data kontrol <b>dan</b> jurnal tahun itu ikut dimuat.
             </div>
             <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:16 }}>
               {availableKontrolYears.length === 0 && (
