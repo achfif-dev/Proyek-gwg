@@ -8,18 +8,9 @@ import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { BannerTahunBelumDimuat } from "../../components/BannerTahunBelumDimuat";
 import { Icon } from "../../theme/icons.jsx";
 import { isSuperAdminEmail } from "../../config/superAdmin";
+import { DashboardAnalitik } from "./DashboardAnalitik.jsx";
 import { PerhatianToko } from "./PerhatianToko.jsx";
 import { TokoTerlewat, useTokoTerlewat } from "./TokoTerlewat.jsx";
-
-export function MiniBar({ value, max, color }) {
-  const pct = max>0 ? Math.round((value/max)*100) : 0;
-  return (
-    <div style={{ position:"relative", height:6, background:T.gray100, borderRadius:99, overflow:"hidden", flex:1 }}>
-      <div style={{ position:"absolute", left:0, top:0, height:"100%", width:`${pct}%`,
-        background:color, borderRadius:99, transition:"width .5s" }} />
-    </div>
-  );
-}
 
 function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, bolehAturPeringatan, lihatTerlewat, tahunBelumDimuat, onMuatTahun }) {
   const hasilTerlewat = useTokoTerlewat(db, !!lihatTerlewat);
@@ -79,8 +70,6 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
   const ruteTotalScoped = isSalesRestricted
     ? (db.rute||[]).filter(r=>bolehWilayah(r.wilayahId)).length
     : (db.rute||[]).length;
-  const maxRev = Math.max(...perWilayah.map(w=>w.rev),1);
-
   // ✅ FIX SINKRONISASI: StatCard "Total Pendapatan" sebelumnya diberi
   // caption statis "bulan ini", padahal `totalRev` di atas menjumlahkan
   // SELURUH data `kontrol` yang sedang termuat di aplikasi (tanpa filter
@@ -102,30 +91,6 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
     : tahunKontrolTermuat.length === 1
       ? `akumulasi tahun ${tahunKontrolTermuat[0]}`
       : `akumulasi ${tahunKontrolTermuat[0]}–${tahunKontrolTermuat[tahunKontrolTermuat.length-1]}`;
-
-  // ✅ FIX SINKRONISASI: Entri Kontrol, Total Bonus, dan Performa Produk
-  // sebelumnya SELALU dihitung dari `db.kontrol`/`analytics.kontrol`/
-  // `analytics.produkStats` TANPA filter wilayah — jadi Sales yang wilayahnya
-  // di-restrict tetap melihat angka gabungan SEMUA wilayah (bukan cuma
-  // wilayahnya sendiri), padahal StatCard lain (Toko Aktif, Revenue, dsb)
-  // sudah di-scope. Sekarang ketiganya dihitung dari `kontrolUntukRentang`
-  // (kontrol yang sudah di-filter ke salesWilayahId) supaya konsisten.
-  const produkStatsScoped = isSalesRestricted
-    ? (() => {
-        const produkArr = sortProdukByUrutan(db.produk);
-        const map = new Map(produkArr.map(p => [p.id, { ...p, terjual:0, rev:0 }]));
-        const luarScoped = (analytics.penjualanLuar||[]).filter(pl => bolehWilayah(pl.wilayahId));
-        [...kontrolUntukRentang, ...luarScoped].forEach(k => {
-          produkArr.forEach(p => {
-            const terjual = k[`terjual_${p.id}`] || 0;
-            if (!terjual) return;
-            const agg = map.get(p.id);
-            if (agg) { agg.terjual += terjual; agg.rev += terjual * (p.harga||0); }
-          });
-        });
-        return Array.from(map.values());
-      })()
-    : produkStats;
 
   // ✅ Ekspor Dashboard — tiga kolom (Kategori, Metrik, Nilai) agar lebih rapi & terkelompok
   const _totalBonus = kontrolUntukRentang.reduce((s,k)=>s+(k.totalBonus||0),0);
@@ -175,19 +140,12 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
       </div>
       <div style={{ fontSize:12, color:T.gray400, marginBottom:20 }}>Data real-time dari semua master data & kontrol bulanan</div>
 
+      <DashboardAnalitik db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} labaTotal={labaBersih} />
+
       <div className="gw-stat-grid gw-dash-stats" style={{ marginBottom:20 }}>
         <StatCard label="Toko Aktif"      value={tokoAktif}            sub={`dari ${tokoTotalScoped} total`} icon={Icon.toko} color={T.green} />
         <StatCard label="Total Wilayah"   value={isSalesRestricted ? 1 : (db.wilayah||[]).length} sub={`${ruteTotalScoped} rute`}   icon={Icon.wilayah} color={T.teal} />
-        <StatCard label="Total Pendapatan" value={fmtRp(totalRev)}      sub={totalPendapatanSub}                 icon={Icon.wallet} color={T.gold}
-          pending={dataStillSyncing} pendingTitle="Data kontrol masih disinkronkan di latar belakang — Total Pendapatan bisa masih bertambah" />
-        {/* Opsi C: laba disembunyikan dari Sales */}
-        {!isSalesRestricted && (
-          <StatCard label="Laba Bersih Est." value={fmtRp(labaBersih)}    sub={metodeHppGlobal === "otomatis" ? `HPP Produk Riil · ${totalPendapatanSub}` : `${marginPctGlobal}% margin · ${totalPendapatanSub}`} icon={Icon.rekap} color={T.green}
-            pending={dataStillSyncing} pendingTitle="Dihitung dari Total Pendapatan yang masih disinkronkan" />
-        )}
         <StatCard label="Total Produk"    value={(db.produk||[]).filter(p=>p.aktif!==false).length+" produk"} sub="aktif" icon={Icon.produk} color={T.purple} />
-        <StatCard label="Entri Kontrol"   value={kontrolUntukRentang.length} sub="total transaksi"                  icon={Icon.kontrol} color={T.blue}
-          pending={dataStillSyncing} pendingTitle="Jumlah entri kontrol masih bertambah, data sedang disinkronkan" />
         <StatCard label="Total Bonus"     value={`${fmt(_totalBonus)} pcs`} sub="diberikan ke toko" icon={Icon.gift} color={T.orange}
           pending={dataStillSyncing} pendingTitle="Dihitung dari data kontrol yang masih disinkronkan" />
         <StatCard label="Pengguna"        value={(db.pengguna||[]).filter(p => !isSuperAdminEmail(p.email)).length} sub="terdaftar"                       icon={Icon.user} color={T.gray600} />
@@ -195,72 +153,6 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
 
       {lihatTerlewat && <TokoTerlewat db={db} hasil={hasilTerlewat} dataStillSyncing={dataStillSyncing} />}
       <PerhatianToko db={db} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAtur={!!bolehAturPeringatan} />
-
-      <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginBottom:16 }}>
-        <Card>
-          <div style={{ fontSize:14, fontWeight:700, color:T.gray800, marginBottom:14, display:"flex", alignItems:"center", gap:6 }}>
-            <Icon.wilayah size={16} strokeWidth={2} style={{display:"inline", verticalAlign:"-3px"}}/>Revenue per Wilayah
-            {/* ✅ FIX (audit): StatCard "Total Pendapatan" di atas sudah
-                menandai dataStillSyncing, tapi rincian per-wilayah di kartu
-                ini (sumbernya sama persis) belum — disamakan supaya tidak
-                kelihatan seperti angka final saat masih disinkronkan. */}
-            {dataStillSyncing && (
-              <span title="Data kontrol masih disinkronkan di latar belakang — revenue per wilayah bisa masih bertambah"
-                style={{ fontSize:11, color:T.gold, fontWeight:700 }}>
-                <Icon.refresh size={11} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:3}}/>masih memuat…
-              </span>
-            )}
-          </div>
-          {perWilayah.length===0 && <div style={{ color:T.gray400, fontSize:12 }}>Belum ada data</div>}
-          {perWilayah.map(w => (
-            <div key={w.id} style={{ marginBottom:14 }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:4 }}>
-                <span style={{ fontSize:13, fontWeight:600, color:T.gray800 }}>{w.nama}</span>
-                <span style={{ fontSize:12, color:T.green, fontWeight:700 }}>{fmtRp(w.rev)}</span>
-              </div>
-              <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                <MiniBar value={w.rev} max={maxRev} color={T.green} />
-                <span style={{ fontSize:11, color:T.gray400, minWidth:60, textAlign:"right" }}>{w.tokoCount} toko</span>
-              </div>
-            </div>
-          ))}
-        </Card>
-
-        <Card>
-          <div style={{ fontSize:14, fontWeight:700, color:T.gray800, marginBottom:14, display:"flex", alignItems:"center", gap:6 }}>
-            <Icon.produk size={16} strokeWidth={2} style={{display:"inline", verticalAlign:"-3px"}}/>Performa Produk
-            {dataStillSyncing && (
-              <span title="Data kontrol masih disinkronkan di latar belakang — angka per produk bisa masih bertambah"
-                style={{ fontSize:11, color:T.gold, fontWeight:700 }}>
-                <Icon.refresh size={11} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:3}}/>masih memuat…
-              </span>
-            )}
-          </div>
-          {produkStatsScoped.length===0 && <div style={{ color:T.gray400, fontSize:12 }}>Belum ada data produk</div>}
-          {produkStatsScoped.map((p, i) => {
-            const maxP = Math.max(...produkStatsScoped.map(x=>x.terjual),1);
-            const COLORS = [T.green,T.blue,T.orange,T.purple,T.teal,T.red,T.gold];
-            const color = COLORS[i % COLORS.length];
-            return (
-              <div key={p.id} style={{ marginBottom:14 }}>
-                <div style={{ display:"flex", justifyContent:"space-between", marginBottom:4 }}>
-                  <span style={{ fontSize:13, fontWeight:600 }}>{p.nama}</span>
-                  <span style={{ fontSize:12, fontWeight:700, color }}>{fmt(p.terjual)} pcs</span>
-                </div>
-                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                  <MiniBar value={p.terjual} max={maxP} color={color} />
-                  <span style={{ fontSize:11, color:T.gray400, minWidth:80, textAlign:"right" }}>{fmtRp(p.rev)}</span>
-                </div>
-                {p.bonus>0 && (
-                  <div style={{ fontSize:11, color:T.gold, marginTop:2 }}>
-                    Bonus default: {p.bonus} pcs/kunjungan
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </Card>
-      </div>
 
       <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginBottom:16 }}>
         <Card>
