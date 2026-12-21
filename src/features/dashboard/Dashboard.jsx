@@ -238,11 +238,11 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
           <div style={{ textAlign:"center", color:T.gray400, padding:20 }}>Belum ada data kontrol</div>
         ) : (
           <div style={{ overflowX:"auto" }}>
-            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+            <table className="da-kontrol" style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
               <thead>
                 <tr style={{ background:T.gray50, borderBottom:`2px solid ${T.gray200}` }}>
-                  {["Toko","Wilayah","Tanggal","Revenue","Status"].map(h=>(
-                    <th key={h} style={{ padding:"10px 14px", textAlign:"left", fontWeight:700, color:T.gray600, fontSize:11, textTransform:"uppercase" }}>{h}</th>
+                  {["Toko","Wilayah","Tanggal","Revenue","Status"].map((h,j)=>(
+                    <th key={h} className={j===1 ? "da-lebar" : undefined} style={{ padding:"10px 14px", textAlign:"left", fontWeight:700, color:T.gray600, fontSize:11, textTransform:"uppercase" }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -257,10 +257,10 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
                   const cs = CATATAN_STATUS[k.catatanStatus]||CATATAN_STATUS.manual;
                   return (
                     <tr key={k.id} style={{ borderBottom:`1px solid ${T.gray100}`, background:i%2===0?T.white:T.gray50 }}>
-                      <td style={{ padding:"10px 14px" }}><b>{k.tokoNama}</b></td>
-                      <td style={{ padding:"10px 14px" }}><Badge color={T.green}>{k.wilayahNama}</Badge></td>
-                      <td style={{ padding:"10px 14px" }}>{k.tanggal}</td>
-                      <td style={{ padding:"10px 14px" }}><b style={{ color:T.green }}>{fmtRp(k.totalRev)}</b></td>
+                      <td style={{ padding:"10px 14px" }}><b>{k.tokoNama}</b><div className="da-hp" style={{ fontSize:10, color:T.gray400 }}>{k.wilayahNama}</div></td>
+                      <td className="da-lebar" style={{ padding:"10px 14px" }}><Badge color={T.green}>{k.wilayahNama}</Badge></td>
+                      <td style={{ padding:"10px 14px", whiteSpace:"nowrap" }}>{k.tanggal?.slice(8,10)}/{k.tanggal?.slice(5,7)}<span className="da-lebar">/{k.tanggal?.slice(0,4)}</span></td>
+                      <td style={{ padding:"10px 14px" }}><b style={{ color:T.green, whiteSpace:"nowrap" }}>{fmtRp(k.totalRev)}</b></td>
                       <td style={{ padding:"10px 14px" }}><Badge color={cs.color} bg={cs.bg}>{cs.label}</Badge></td>
                     </tr>
                   );

@@ -7,6 +7,8 @@ const BULAN = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov"
 const WARNA = [T.teal, "#E8743B", "#3BA272", "#E3B505", T.purple, T.blue, T.gray400];
 const CSS = `
 .da-filter{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.da-toggle{display:none}
+.da-hp{display:none}
 .da-chip{border:1px solid ${T.gray200};background:${T.white};color:${T.gray600};border-radius:6px;padding:6px 10px;font:600 12px inherit;font-family:inherit;cursor:pointer}
 .da-chip[aria-pressed="true"]{background:${T.green};border-color:${T.green};color:#fff}
 .da-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;margin:12px 0 16px}
@@ -14,7 +16,14 @@ const CSS = `
 .da-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .da-card{background:${T.white};border:1px solid ${T.gray200};border-radius:10px;padding:14px;min-width:0}
 @media (max-width:900px){.da-layout{grid-template-columns:minmax(0,1fr)}.da-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.da-charts{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.da-charts{grid-template-columns:minmax(0,1fr)}.da-chip{min-height:36px}
+.da-toggle{display:flex;width:100%;min-height:40px;justify-content:space-between;align-items:center;gap:8px;background:none;border:0;padding:0;font-family:inherit;font-size:13px;font-weight:700;color:${T.gray800};text-align:left;cursor:pointer}
+.da-filter{padding-top:6px;padding-bottom:6px}
+.da-filter[data-buka="true"]{padding-bottom:14px}
+.da-filter[data-buka="false"] > :not(.da-toggle){display:none !important}
+.da-hp{display:block}
+.da-kontrol .da-lebar{display:none}
+.da-kontrol th,.da-kontrol td{padding:8px 5px !important}}
 `;
 
 const ringkas = (n) => n >= 1e9 ? `${+(n/1e9).toFixed(1)} M` : n >= 1e6 ? `${+(n/1e6).toFixed(1)} jt` : n >= 1e3 ? `${Math.round(n/1e3)} rb` : String(Math.round(n));
@@ -25,18 +34,21 @@ function Judul({ children }) {
 
 function Tren({ data }) {
   const max = Math.max(...data, 1);
-  const x = (i) => 40 + i * (350/11), y = (v) => 150 - (v/max) * 125;
+  const x = (i) => 40 + i * (266/11), y = (v) => 156 - (v/max) * 132;
+  // Angka hanya di titik tertinggi, terendah, dan terakhir yang berisi, supaya terbaca di HP
+  const isi = data.filter(v => v > 0);
+  const tanda = new Set(isi.length ? [data.indexOf(Math.max(...isi)), data.indexOf(Math.min(...isi)), data.lastIndexOf(isi[isi.length-1])] : []);
   return (
-    <svg viewBox="0 0 400 172" width="100%" role="img" aria-label={"Pendapatan per bulan: " + data.map((v,i)=>`${BULAN[i]} ${fmtRp(v)}`).join(", ")}>
+    <svg viewBox="0 0 320 180" width="100%" role="img" aria-label={"Pendapatan per bulan: " + data.map((v,i)=>`${BULAN[i]} ${fmtRp(v)}`).join(", ")}>
       {[0, .5, 1].map(f => <g key={f}>
-        <line x1="36" x2="394" y1={y(max*f)} y2={y(max*f)} stroke={T.gray100} />
-        <text x="32" y={y(max*f)+3} textAnchor="end" fontSize="9" fill={T.gray400}>{ringkas(max*f)}</text>
+        <line x1="36" x2="312" y1={y(max*f)} y2={y(max*f)} stroke={T.gray100} />
+        <text x="32" y={y(max*f)+3} textAnchor="end" fontSize="10" fill={T.gray400}>{ringkas(max*f)}</text>
       </g>)}
       <polyline fill="none" stroke={T.green} strokeWidth="2.5" strokeLinejoin="round" points={data.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} />
       {data.map((v,i) => <g key={i}>
         <circle cx={x(i)} cy={y(v)} r="3.5" fill={T.green}><title>{`${BULAN[i]}: ${fmtRp(v)}`}</title></circle>
-        {v > 0 && <text x={x(i)} y={y(v)-8} textAnchor="middle" fontSize="8" fill={T.gray600}>{ringkas(v)}</text>}
-        <text x={x(i)} y="166" textAnchor="middle" fontSize="9" fill={T.gray400}>{BULAN[i]}</text>
+        {tanda.has(i) && <text x={x(i)} y={v === Math.min(...isi) && v !== Math.max(...isi) ? y(v)+16 : Math.min(y(v), y(data[i-1] ?? v), y(data[i+1] || v))-7} textAnchor={i===11?"end":"middle"} fontSize="11" fontWeight="700" fill={T.gray600}>{ringkas(v)}</text>}
+        <text x={x(i)} y="174" textAnchor="middle" fontSize="10" fill={T.gray400}>{BULAN[i][0]}</text>
       </g>)}
     </svg>
   );
@@ -86,6 +98,7 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
   const [bulan, setBulan] = useState("");
   const [wilayah, setWilayah] = useState("");
   const [rute, setRute] = useState("");
+  const [buka, setBuka] = useState(false); // hanya berpengaruh di layar HP
   const restricted = Array.isArray(salesWilayahIds);
   const boleh = (id) => !restricted || salesWilayahIds.includes(id);
 
@@ -152,10 +165,17 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
     </label>
   );
 
+  // Ditampilkan di tombol saat filter tertutup, supaya filter aktif tidak terlupa
+  const ringkasan = [tahun || "Semua tahun", bulan && BULAN[Number(bulan)-1],
+    wilayahOpsi.find(w=>w.id===wilayah)?.nama, ruteOpsi.find(r=>r.id===rute)?.nama].filter(Boolean).join(", ");
+
   return (
     <div>
       <style>{CSS}</style>
-      <div className="da-card da-filter">
+      <div className="da-card da-filter" data-buka={buka}>
+        <button type="button" className="da-toggle" aria-expanded={buka} onClick={()=>setBuka(!buka)}>
+          <span>Filter: {ringkasan}</span><span aria-hidden="true">{buka ? "▲" : "▼"}</span>
+        </button>
         <div style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
           {chip(!tahun, ()=>setTahun(""), "Semua tahun")}
           {daftarTahun.map(t => chip(tahun===t, ()=>setTahun(t), t))}
@@ -169,9 +189,9 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
       {dataStillSyncing && <div style={{ fontSize:12, color:T.gold, fontWeight:700, marginTop:8 }}>Data masih disinkronkan, angka bisa bertambah.</div>}
       <div className="da-layout">
         <div className="da-kpi">
-          {kpi.map(k => <div key={k.label} style={{ background:k.bg, borderRadius:10, padding:14, borderLeft:`4px solid ${k.c}` }}>
+          {kpi.map(k => <div key={k.label} style={{ background:k.bg, borderRadius:10, padding:14, borderLeft:`4px solid ${k.c}`, containerType:"inline-size", minWidth:0 }}>
             <div style={{ fontSize:12, color:T.gray600, fontWeight:600 }}>{k.label}</div>
-            <div style={{ fontSize:20, fontWeight:800, color:T.gray800, margin:"4px 0" }}>{k.nilai}</div>
+            <div style={{ fontSize:"clamp(13px, 11cqw, 20px)", whiteSpace:"nowrap", fontWeight:800, color:T.gray800, margin:"4px 0" }}>{k.nilai}</div>
             {k.sub && <div style={{ fontSize:11, color:k.sub.startsWith("▲")?T.green:T.red }}>{k.sub}</div>}
           </div>)}
         </div>
