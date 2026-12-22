@@ -1,4 +1,5 @@
-import { awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../../lib/bebanUsaha";
+import { computeSiklusSegmentsPerWilayah } from "../../lib/dataHelpers";
+import { daftarSiklus, sinkronSiklus, awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../../lib/bebanUsaha";
 import React, { useMemo, useState } from "react";
 import { Btn, Card, Modal, StatCard } from "../../components/ui";
 import { Dashboard } from "../../features/dashboard/Dashboard";
@@ -499,7 +500,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                       ({fmtRp(b.nominalBulanan)}/bln × {b.multiplier} bln)
                     </span>
                   )}
-                  {b.frekuensi==="siklus" && (<span style={{ fontSize:10, color:T.gray400, marginLeft:6 }}>(siklus {b.tanggalMulai||"?"} s/d {b.tanggalSelesai||"?"})</span>)}
+                  {b.frekuensi==="siklus" && (<span style={{ fontSize:10, color:T.gray400, marginLeft:6 }}>({daftarSiklus(b).length} siklus)</span>)}
                   {b.frekuensi==="sekali" && (
                     <span style={{ fontSize:10, color:T.gray400, marginLeft:6 }}>(sekali)</span>
                   )}
@@ -870,10 +871,33 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                 </button>
               </div>
               <div style={{ display:"flex", gap:6, margin:"-2px 0 10px", flexWrap:"wrap", fontSize:11, color:T.gray600 }}>
-                {b.frekuensi==="siklus" ? (<>
-                  <label>Kerja dari <input type="date" value={b.tanggalMulai||""} onChange={e=>updateBebanUsaha(b.id,"tanggalMulai",e.target.value)} /></label>
-                  <label>sampai <input type="date" value={b.tanggalSelesai||""} onChange={e=>updateBebanUsaha(b.id,"tanggalSelesai",e.target.value)} /></label>
-                </>) : b.frekuensi!=="sekali" && (<>
+                {b.frekuensi==="siklus" ? (
+                  <div style={{ width:"100%" }}>
+                    <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                      <select value={b.wilayahId||""} onChange={e=>updateBebanUsaha(b.id,"wilayahId",e.target.value)}>
+                        <option value="">Pilih wilayah</option>
+                        {(db.wilayah||[]).map(w=><option key={w.id} value={w.id}>{w.nama}</option>)}
+                      </select>
+                      <button type="button" disabled={!b.wilayahId}
+                        onClick={()=>updateBebanUsaha(b.id,"siklus",sinkronSiklus(b, computeSiklusSegmentsPerWilayah(kontrol, db.rute)[b.wilayahId]))}>
+                        Sinkron Siklus Wilayah
+                      </button>
+                      <button type="button" onClick={()=>updateBebanUsaha(b.id,"siklus",[...daftarSiklus(b), { mulai:"", selesai:"", nominal:b.nominal||0 }])}>+ Manual</button>
+                    </div>
+                    {daftarSiklus(b).map((c,i)=>{
+                      const ubah = (f,v)=>updateBebanUsaha(b.id,"siklus",daftarSiklus(b).map((x,j)=>j===i?{...x,[f]:v}:x));
+                      return (
+                        <div key={i} style={{ display:"flex", gap:4, marginTop:4, flexWrap:"wrap", alignItems:"center" }}>
+                          <span>{i+1}.</span>
+                          <input type="date" value={c.mulai||""} onChange={e=>ubah("mulai",e.target.value)} />
+                          <input type="date" value={c.selesai||""} onChange={e=>ubah("selesai",e.target.value)} />
+                          <input type="number" style={{ width:90 }} value={nilaiInput(c.nominal)} onChange={e=>ubah("nominal",e.target.value)} />
+                          <button type="button" onClick={()=>updateBebanUsaha(b.id,"siklus",daftarSiklus(b).filter((_,j)=>j!==i))}>✕</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : b.frekuensi!=="sekali" && (<>
                   <label>Mulai <input type="month" value={b.mulai||""} onChange={e=>updateBebanUsaha(b.id,"mulai",e.target.value)} /></label>
                 </>)}
               </div>

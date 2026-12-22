@@ -161,6 +161,11 @@ export function computeSiklusSegmentsPerWilayah(kontrolList, ruteList) {
     // Set rute yang sudah kebagian giliran DALAM segmen yang sedang berjalan.
     let ruteSeenInSegment = new Set(sorted[0].ruteId ? [sorted[0].ruteId] : []);
 
+    // Putaran bersambung tanpa libur: dikenali dari toko yang dikunjungi LAGI.
+    const tokoPerTanggal = {};
+    sorted.forEach(e => (tokoPerTanggal[e.tanggal] ||= new Set()).add(e.tokoId));
+    let pertama = new Map([[sorted[0].tokoId, sorted[0].tanggal]]);
+
     for (let i = 1; i < sorted.length; i++) {
       const cur = sorted[i];
       const diffDays = (new Date(cur.tanggal) - new Date(segEnd)) / 86400000;
@@ -170,12 +175,23 @@ export function computeSiklusSegmentsPerWilayah(kontrolList, ruteList) {
       const putaranLengkap = totalRuteWilayah > 0 && ruteSeenInSegment.size >= totalRuteWilayah;
       const thresholdUmum = putaranLengkap ? SIKLUS_GAP_DAYS_SETELAH_LENGKAP : SIKLUS_GAP_DAYS;
 
-      if (diffDays > thresholdUmum) {
+      // Siklus baru juga jika di hari baru MAYORITAS toko (min. 5) sudah dikunjungi
+      // ≥12 hari lalu pada siklus ini. Susulan segelintir toko tidak memenuhi.
+      let putaranUlang = false;
+      if (cur.tanggal !== segEnd && ruteSeenInSegment.size * 2 >= totalRuteWilayah) {
+        const hariIni = [...tokoPerTanggal[cur.tanggal]];
+        const ulang = hariIni.filter(id => pertama.has(id) && (new Date(cur.tanggal) - new Date(pertama.get(id))) / 86400000 >= 12);
+        putaranUlang = ulang.length >= 5 && ulang.length * 2 > hariIni.length;
+      }
+
+      if (diffDays > thresholdUmum || putaranUlang) {
+        pertama = new Map();
         segments.push({ start: segStart, end: segEnd });
         segStart = cur.tanggal;
         ruteSeenInSegment = new Set();
       }
       if (cur.ruteId) ruteSeenInSegment.add(cur.ruteId);
+      if (!pertama.has(cur.tokoId)) pertama.set(cur.tokoId, cur.tanggal);
       segEnd = cur.tanggal;
     }
     segments.push({ start: segStart, end: segEnd });
