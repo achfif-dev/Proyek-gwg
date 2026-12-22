@@ -1,3 +1,4 @@
+import { awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../../lib/bebanUsaha";
 import React, { useMemo, useState } from "react";
 import { Btn, Card, Modal, StatCard } from "../../components/ui";
 import { Dashboard } from "../../features/dashboard/Dashboard";
@@ -184,14 +185,9 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
     // default-nya "bulanan" — supaya konsisten dengan asumsi awal (nominal
     // yang diisi admin di form = biaya per bulan, seperti gaji karyawan).
     // Item "sekali" tidak dikali jumlah bulan periode.
-    const bebanUsahaDetail = bebanUsahaList.map(b => {
-      const frekuensi = b.frekuensi === "sekali" ? "sekali" : "bulanan";
-      const nominalBulanan = Number(b.nominal) || 0;
-      const multiplier = frekuensi === "sekali" ? 1 : jumlahBulanPeriode;
-      const totalPeriode = nominalBulanan * multiplier;
-      return { ...b, frekuensi, nominalBulanan, multiplier, totalPeriode };
-    });
-    const bebanUsahaTotal = bebanUsahaDetail.reduce((s,b)=>s+b.totalPeriode, 0);
+    const awal = awalData(kontrol, penjualanLuar);
+    const bebanUsahaDetail = rincianBeban(bebanUsahaList, bounds, awal);
+    const bebanUsahaTotal = totalBeban(bebanUsahaDetail);
     // Nilai beban usaha BULANAN MURNI (1 bulan, item "sekali" dikecualikan) —
     // dipakai khusus oleh estimasi Tren 12 Bulan di bawah, yang selalu
     // menghitung per bulan kalender individual TERLEPAS dari periode filter
@@ -213,31 +209,20 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
 
     // ✅ HPP: kalau produk sudah diisi Harga Modal, bisa dipakai sebagai dasar
     // Laba Kotor RIIL (akuntansi yang benar) menggantikan asumsi Margin %.
-    const hppInfo = hitungHppPeriode(revPeriode, db.produk||[]);
+    const hppInfo = hitungHppPeriode(revPeriode, db.produk||[], { bonus: !!config?.bonusMasukHpp });
     const metodeHpp = config.metodeHpp === "otomatis" ? "otomatis" : "manual";
     const marginPct = Number(config.marginLaba)||70;
 
-    let labaKotor, labaSebelumCadangan;
-    if (metodeHpp === "otomatis") {
-      // Laba Kotor (Gross Profit) = Pendapatan − HPP riil (bukan asumsi %)
-      labaKotor = pendapatan - hppInfo.totalHpp;
-      // Laba Usaha = Laba Kotor − Beban Usaha − Amortisasi (tanpa dikali Margin% lagi,
-      // karena HPP sudah jadi dasar biaya yang akurat)
-      labaSebelumCadangan = Math.max(labaKotor - totalBiaya, 0);
-    } else {
-      // Metode lama (tetap sama persis seperti sebelumnya, demi kompatibilitas):
-      // Laba Kotor = Pendapatan − Beban Usaha − Amortisasi, lalu Laba Bersih = Laba Kotor × Margin%
-      labaKotor = pendapatan - totalBiaya;
-      labaSebelumCadangan = Math.max(labaKotor * (marginPct/100), 0);
-    }
+    const labaKotor = metodeHpp === "otomatis" ? pendapatan - hppInfo.totalHpp : pendapatan - totalBiaya;
+    const labaSblm = labaSebelumCadangan(metodeHpp, metodeHpp === "otomatis" ? labaKotor - totalBiaya : labaKotor, marginPct);
 
     // ✅ Kewajiban Dana Cadangan (OPSIONAL, per white-label beda kebijakan):
     // sekian Rupiah per pcs terjual disisihkan sebelum sisanya dibagi ke pihak.
     const danaCadanganPeriode = hitungDanaCadanganPeriode(revPeriode.terjualTotal, config.danaCadangan);
-    const labaBersihFinal = Math.max(labaSebelumCadangan - danaCadanganPeriode, 0);
+    const labaBersihFinal = labaSblm - danaCadanganPeriode;
 
     const pihakList = (config.pihak||[]).map(p => {
-      const basis = p.basis === "laba" ? labaBersihFinal : pendapatan;
+      const basis = p.basis === "laba" ? Math.max(labaBersihFinal, 0) : pendapatan;
       const nominal = basis * (p.pct / 100);
       return { ...p, nominal, basisNilai: basis };
     });
@@ -247,7 +232,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
       pendapatan, biayaOps, biayaBonus, biayaLogistik, biayaLain, biayaAmortisasi, totalBiaya,
       bebanUsahaList, bebanUsahaDetail, bebanUsahaTotal, bebanUsahaBulananTotal, jumlahBulanPeriode, metodeHpp, hppInfo, marginPct,
       danaCadanganPeriode,
-      labaKotor, labaSebelumCadangan, labaBersihFinal,
+      labaKotor, labaSebelumCadangan: labaSblm, labaBersihFinal,
       pihakList, totalDibagi,
     };
   }, [revPeriode, config, db.asetAmortisasi, db.produk, bounds, jumlahBulanPeriode]);
@@ -325,8 +310,8 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
       { keterangan:"Toko Aktif Dikunjungi", nilai: revPeriode.tokoUnik },
       { keterangan:"", nilai:"" },
       { keterangan:"=== BEBAN USAHA ===", nilai:"" },
-      ...(akuntansi.metodeHpp==="otomatis" ? [{ keterangan:"HPP (Harga Pokok Penjualan)", nilai: fmtRp(akuntansi.hppInfo.totalHpp) }] : []),
-      ...akuntansi.bebanUsahaDetail.map(b=>({ keterangan: b.frekuensi==="bulanan" ? `${b.nama} (${fmtRp(b.nominalBulanan)}/bln × ${b.multiplier} bln)` : `${b.nama} (sekali)`, nilai: fmtRp(b.totalPeriode) })),
+      ...(akuntansi.metodeHpp==="otomatis" ? [{ keterangan: config.bonusMasukHpp ? `HPP (termasuk modal bonus ${fmtRp(akuntansi.hppInfo.totalModalBonus)})` : "HPP (Harga Pokok Penjualan)", nilai: fmtRp(akuntansi.hppInfo.totalHpp) }] : []),
+      ...akuntansi.bebanUsahaDetail.map(b=>({ keterangan: b.frekuensi==="bulanan" ? `${b.nama} (${fmtRp(b.nominalBulanan)}/bln × ${b.multiplier} bln)` : `${b.nama} (${b.frekuensi})`, nilai: fmtRp(b.totalPeriode) })),
       { keterangan:"Biaya Amortisasi (Aset Tetap)", nilai: fmtRp(akuntansi.biayaAmortisasi) },
       { keterangan:"TOTAL BEBAN USAHA", nilai: fmtRp(akuntansi.totalBiaya) },
       { keterangan:`Laba Kotor${akuntansi.metodeHpp==="otomatis"?" (Riil, dari HPP)":""}`, nilai: fmtRp(akuntansi.labaKotor) },
@@ -514,6 +499,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                       ({fmtRp(b.nominalBulanan)}/bln × {b.multiplier} bln)
                     </span>
                   )}
+                  {b.frekuensi==="siklus" && (<span style={{ fontSize:10, color:T.gray400, marginLeft:6 }}>(siklus {b.tanggalMulai||"?"} s/d {b.tanggalSelesai||"?"})</span>)}
                   {b.frekuensi==="sekali" && (
                     <span style={{ fontSize:10, color:T.gray400, marginLeft:6 }}>(sekali)</span>
                   )}
@@ -729,17 +715,11 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             // bulan kalau ada aset baru/selesai umur di tengah jalan).
             const monthBounds = { start: `${key}-01`, end: `${key}-${String(new Date(d.getFullYear(),d.getMonth()+1,0).getDate()).padStart(2,"0")}` };
             const amortisasiBulan = hitungAmortisasiPeriode(db.asetAmortisasi||[], monthBounds).total;
-            let labaKotorBulan, labaSblmCadangan;
-            if (akuntansi.metodeHpp === "otomatis") {
-              const hppBulan = hitungHppPeriode({ rows, luarRows }, produkArr).totalHpp;
-              labaKotorBulan = rev - hppBulan;
-              labaSblmCadangan = Math.max(labaKotorBulan - akuntansi.bebanUsahaBulananTotal - amortisasiBulan, 0);
-            } else {
-              labaKotorBulan = rev - akuntansi.bebanUsahaBulananTotal - amortisasiBulan;
-              labaSblmCadangan = Math.max(labaKotorBulan * (akuntansi.marginPct/100), 0);
-            }
+            const bebanBulan = totalBeban(rincianBeban(akuntansi.bebanUsahaList.filter(b=>b.frekuensi!=="sekali"), monthBounds, awalData(kontrol, penjualanLuar)));
+            const hppBulan = akuntansi.metodeHpp === "otomatis" ? hitungHppPeriode({ rows, luarRows }, produkArr, { bonus: !!config?.bonusMasukHpp }).totalHpp : 0;
+            const labaSblmCadangan = labaSebelumCadangan(akuntansi.metodeHpp, rev - hppBulan - bebanBulan - amortisasiBulan, akuntansi.marginPct);
             const cadanganBulan = hitungDanaCadanganPeriode(terjual, config.danaCadangan);
-            const laba = Math.max(labaSblmCadangan - cadanganBulan, 0);
+            const laba = labaSblmCadangan - cadanganBulan;
             months.push({ key, label, rev, laba });
           }
           const maxRev = Math.max(...months.map(m=>m.rev), 1);
@@ -755,7 +735,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                       <div style={{ flex:1, height:`${(m.rev/maxRev*100)||1}%`, background:T.green,
                         borderRadius:"4px 4px 0 0", transition:"height .5s", minHeight:3 }}
                         title={`Revenue: ${fmtRp(m.rev)}`} />
-                      <div style={{ flex:1, height:`${(m.laba/maxRev*100)||1}%`, background:T.teal,
+                      <div style={{ flex:1, height:`${Math.max(m.laba/maxRev*100, 1)}%`, background:T.teal,
                         borderRadius:"4px 4px 0 0", transition:"height .5s", minHeight:3 }}
                         title={`Laba: ${fmtRp(m.laba)}`} />
                     </div>
@@ -817,6 +797,21 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                 </button>
               ))}
             </div>
+            {cfgDraft.metodeHpp==="otomatis" && (
+              <div style={{ marginBottom:12 }}>
+                <div style={{ fontSize:12, fontWeight:600, color:T.gray600, marginBottom:4 }}>Modal produk bonus</div>
+                <div style={{ display:"flex", gap:8 }}>
+                  {[{ v:false, l:"Tidak dihitung" }, { v:true, l:"Dihitung" }].map(o=>(
+                    <button key={o.l} onClick={()=>setCfgDraft(p=>({...p, bonusMasukHpp:o.v}))}
+                      style={{ flex:1, padding:"8px 10px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700,
+                        border:`1.5px solid ${!!cfgDraft.bonusMasukHpp===o.v?T.green:T.gray200}`,
+                        background:!!cfgDraft.bonusMasukHpp===o.v?T.greenLt:T.white, color:!!cfgDraft.bonusMasukHpp===o.v?T.green:T.gray600 }}>
+                      {o.l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {(cfgDraft.metodeHpp||"manual")==="manual" ? (
               <div style={{ display:"flex", alignItems:"center", gap:12 }}>
                 <div style={{ flex:1 }}>
@@ -855,6 +850,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             {(cfgDraft.bebanUsaha||[]).length === 0 ? (
               <div style={{ fontSize:12, color:T.gray400, padding:"10px 0" }}>Belum ada item. Klik "Tambah Item" — cth: Gaji Karyawan, Gaji Sales/Komisi, Sewa Tempat, Listrik, dll.</div>
             ) : (cfgDraft.bebanUsaha||[]).map(b=>(
+              <React.Fragment key={b.id}>
               <div key={b.id} style={{ display:"flex", gap:8, marginBottom:8, alignItems:"center" }}>
                 <input value={b.nama} onChange={e=>updateBebanUsaha(b.id,"nama",e.target.value)} placeholder="Nama beban, cth: Gaji Karyawan"
                   style={{ flex:"1.4 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
@@ -865,6 +861,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                   style={{ flex:"0.9 1 0%", minWidth:0, padding:"7px 8px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }}>
                   <option value="bulanan">Bulanan</option>
                   <option value="sekali">Sekali</option>
+                  <option value="siklus">Siklus</option>
                 </select>
                 <button onClick={()=>hapusBebanUsaha(b.id)} title="Hapus item"
                   style={{ border:"none", background:T.redLt, color:T.red, borderRadius:6, width:28, height:28, display:"flex",
@@ -872,17 +869,22 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                   <Icon.delete size={13} strokeWidth={2} />
                 </button>
               </div>
+              <div style={{ display:"flex", gap:6, margin:"-2px 0 10px", flexWrap:"wrap", fontSize:11, color:T.gray600 }}>
+                {b.frekuensi==="siklus" ? (<>
+                  <label>Kerja dari <input type="date" value={b.tanggalMulai||""} onChange={e=>updateBebanUsaha(b.id,"tanggalMulai",e.target.value)} /></label>
+                  <label>sampai <input type="date" value={b.tanggalSelesai||""} onChange={e=>updateBebanUsaha(b.id,"tanggalSelesai",e.target.value)} /></label>
+                </>) : b.frekuensi!=="sekali" && (<>
+                  <label>Mulai <input type="month" value={b.mulai||""} onChange={e=>updateBebanUsaha(b.id,"mulai",e.target.value)} /></label>
+                </>)}
+              </div>
+              </React.Fragment>
             ))}
             <div style={{ fontSize:11, color:T.gray400, marginBottom:8 }}>
               <b>Bulanan</b>: nominal = biaya per bulan, otomatis dikali jumlah bulan periode laporan yang dipilih (persis seperti Amortisasi). <b>Sekali</b>: nominal dihitung utuh 1× tanpa dikali, cocok untuk biaya non-rutin.
             </div>
             <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 4px", fontSize:12, fontWeight:700, color:T.gray700, borderTop:`1px solid ${T.gray100}`, marginTop:4 }}>
               <span>Total Beban Usaha untuk periode terpilih ({jumlahBulanPeriode} bln, belum termasuk Amortisasi otomatis)</span>
-              <span>{fmtRp((cfgDraft.bebanUsaha||[]).reduce((s,b)=>{
-                const nominal = Number(b.nominal)||0;
-                const mult = b.frekuensi==="sekali" ? 1 : jumlahBulanPeriode;
-                return s + nominal*mult;
-              },0))}</span>
+              <span>{fmtRp(totalBeban(rincianBeban(cfgDraft.bebanUsaha, bounds, awalData(kontrol, penjualanLuar))))}</span>
             </div>
           </div>
           <div style={{ marginBottom:16 }}>
@@ -982,7 +984,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
           <div style={{ background:T.goldLt, borderRadius:8, padding:"10px 14px", marginBottom:16, fontSize:13 }}>
             <div style={{ color:T.gray600 }}>Preview nominal ({formPihak.pct}% dari {formPihak.basis==="laba"?"laba bersih":"revenue"}):</div>
             <div style={{ fontSize:16, fontWeight:800, color:T.gold }}>
-              {fmtRp((formPihak.basis==="laba" ? akuntansi.labaBersihFinal : akuntansi.pendapatan) * ((Number(formPihak.pct)||0)/100))}
+              {fmtRp((formPihak.basis==="laba" ? Math.max(akuntansi.labaBersihFinal,0) : akuntansi.pendapatan) * ((Number(formPihak.pct)||0)/100))}
             </div>
           </div>
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end" }}>

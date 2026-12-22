@@ -153,20 +153,26 @@ export function hitungSaldoKas(kasArr, saldoAwal, uptoDate) {
 // Estimasi HPP (Harga Pokok Penjualan) terjual pada periode terpilih, dari
 // field opsional `hargaModal` di Produk (default 0 kalau belum diisi —
 // artinya belum bisa dihitung akurat, ditandai `terisi:false` per produk).
-export function hitungHppPeriode(revPeriode, produkArr) {
-  let totalHpp = 0, totalPendapatan = 0, adaYangBelumIsi = false;
+// opsi.bonus: ikutkan modal produk bonus ke HPP (config.bonusMasukHpp). Jurnal akuntansi tidak terpengaruh.
+export function hitungHppPeriode(revPeriode, produkArr, opsi) {
+  let totalModalBonus = 0, totalHpp = 0, totalPendapatan = 0, adaYangBelumIsi = false;
   const detail = (produkArr || []).map(p => {
     const terjual = (revPeriode?.rows || []).reduce((s, k) => s + (k[`terjual_${p.id}`] || 0), 0)
       + (revPeriode?.luarRows || []).reduce((s, k) => s + (k[`terjual_${p.id}`] || 0), 0);
     const hargaModal = Number(p.hargaModal) || 0;
     const terisi = p.hargaModal !== undefined && p.hargaModal !== null && p.hargaModal !== "";
     if (terjual > 0 && !terisi) adaYangBelumIsi = true;
-    const hpp = terjual * hargaModal;
+    const pcsBonus = !opsi?.bonus ? 0
+      : (revPeriode?.rows || []).reduce((s, k) => s + Number(k[`bonusInput_${p.id}`] ?? p.bonus ?? 0), 0)
+      + (revPeriode?.luarRows || []).reduce((s, k) => s + Number(k[`bonusInput_${p.id}`] || 0), 0);
+    if (pcsBonus > 0 && !terisi) adaYangBelumIsi = true;
+    totalModalBonus += pcsBonus * hargaModal;
+    const hpp = (terjual + pcsBonus) * hargaModal;
     const rev = terjual * (Number(p.harga) || 0);
     totalHpp += hpp; totalPendapatan += rev;
     return { produkId: p.id, nama: p.nama, terjual, hargaModal, hpp, rev, terisi };
   });
-  return { totalHpp, totalPendapatan, labaKotorRiil: totalPendapatan - totalHpp, adaYangBelumIsi, detail };
+  return { totalHpp, totalModalBonus, totalPendapatan, labaKotorRiil: totalPendapatan - totalHpp, adaYangBelumIsi, detail };
 }
 
 // ── Tutup Buku (kunci periode) ──────────────────────────────────────────

@@ -1006,12 +1006,12 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
   const totalHppAll = useMemo(() => {
     if (metodeHppRekap !== "otomatis" || isPerputaran) return 0;
     return activeData.reduce((s,r) => s + produkAktif.reduce((s2,p) =>
-      s2 + (Number(r[`terjual_${p.id}`])||0) * (Number(p.hargaModal)||0), 0), 0);
-  }, [activeData, produkAktif, metodeHppRekap, isPerputaran]);
+      s2 + ((Number(r[`terjual_${p.id}`])||0) + (analytics.bonusMasukHpp ? Number(r[`bonus_${p.id}`])||0 : 0)) * (Number(p.hargaModal)||0), 0), 0);
+  }, [activeData, produkAktif, metodeHppRekap, isPerputaran, analytics.bonusMasukHpp]);
   const labaBersihAll = metodeHppRekap === "otomatis"
-    ? Math.max(totalRevAll - totalHppAll, 0)
+    ? totalRevAll - totalHppAll
     : totalRevAll * (marginPctRekap/100);
-  const labaLabelRekap = metodeHppRekap === "otomatis" ? "Laba Est. (HPP Riil)" : `Laba Est. (${marginPctRekap}%)`;
+  const labaLabelRekap = metodeHppRekap === "otomatis" ? "Laba Kotor Est. (HPP)" : `Margin ${marginPctRekap}% (asumsi)`;
   const totalKunjungan = isPerputaran ? 0 : activeData.reduce((s,r)=>s+(r.jumlahToko||r.jumlahKunjungan||0),0);
   const totalBonusAll = isPerputaran ? 0 : activeData.reduce((s,r)=>s+(r.totalBonus||0),0);
   const totalTutupAll = isPerputaran ? 0 : activeData.reduce((s,r)=>s+(r.jumlahTutup||0),0);
@@ -1983,7 +1983,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
                 </div>
                 {!isSalesRestricted && (
                   <div>
-                    <div style={{ fontSize:11, color:T.gray500 }}>Laba Bersih Est.</div>
+                    <div style={{ fontSize:11, color:T.gray500 }}>{labaLabelRekap}</div>
                     <div style={{ fontSize:18, fontWeight:800, color:T.gold }}>{fmtRp(labaBersihAll)}</div>
                   </div>
                 )}

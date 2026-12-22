@@ -1,3 +1,4 @@
+import { awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../../lib/bebanUsaha";
 import React, { useMemo, useState } from "react";
 import { Btn, Card, Modal, StatCard, Table } from "../../components/ui";
 import { fmt, fmtRp, genUniqueId, nilaiInput, fmtRpDash, tglLokal } from "../../lib/format";
@@ -53,7 +54,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
   const modalDisetor = Number(config.modalDisetor) || 0;
   const roePeriodePct = modalDisetor > 0 ? (akuntansi.labaBersihFinal / modalDisetor) * 100 : null;
   const roeSetahunPct = roePeriodePct !== null && periodeMode === "bulanan" ? roePeriodePct * 12 : null;
-  const hppPeriode = useMemo(() => hitungHppPeriode(revPeriode, produkArr), [revPeriode, produkArr]);
+  const hppPeriode = useMemo(() => hitungHppPeriode(revPeriode, produkArr, { bonus: !!config?.bonusMasukHpp }), [revPeriode, produkArr, config]);
 
   // ── Kas ──────────────────────────────────────────────────────────
   const kasLedgerTerkini = useMemo(() => hitungSaldoKas(kasArr, config.kasSaldoAwal || 0, null), [kasArr, config.kasSaldoAwal]);
@@ -505,10 +506,9 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
     let barisBebanUsaha = null;
     const bebanUsahaListTutup = Array.isArray(config.bebanUsaha) ? config.bebanUsaha : migrasiBebanUsahaLama(config);
     const itemSekaliBaruDiakru = bebanUsahaListTutup.filter(b => b.frekuensi === "sekali" && !b.diakruPadaBulan);
-    const totalBebanUsahaTutup = bebanUsahaListTutup.reduce((s,b) => {
-      if (b.frekuensi === "sekali") return s + (b.diakruPadaBulan ? 0 : (Number(b.nominal)||0));
-      return s + (Number(b.nominal)||0); // "bulanan" (atau kosong/data lama) — selalu ikut tiap bulan
-    }, 0);
+    const totalBebanUsahaTutup = totalBeban(rincianBeban(
+      bebanUsahaListTutup.filter(b => !(b.frekuensi === "sekali" && b.diakruPadaBulan)),
+      bounds, awalData(db.kontrol, db.penjualanLuar)));
     if (postJurnal) {
       try {
         barisBebanUsaha = bangunBarisJurnalAkrualBebanUsaha(totalBebanUsahaTutup);

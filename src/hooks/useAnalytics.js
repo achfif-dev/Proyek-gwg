@@ -1,3 +1,4 @@
+import { awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../lib/bebanUsaha";
 import { useMemo } from "react";
 import { naturalCompare, sortProdukByUrutan, tglLokal } from "../lib/format";
 import { statusSetelahPenjualan } from "../lib/statusKunjungan";
@@ -186,25 +187,23 @@ export function useAnalytics(db) {
     const jumlahBulanYtd = hitungJumlahBulanPeriode(boundsYtd);
     const bebanUsahaListGlobal = Array.isArray(db.bagiHasilConfig?.bebanUsaha)
       ? db.bagiHasilConfig.bebanUsaha : migrasiBebanUsahaLama(db.bagiHasilConfig);
-    const bebanUsahaTotalYtd = bebanUsahaListGlobal.reduce((s,b) => {
-      const frekuensi = b.frekuensi === "sekali" ? "sekali" : "bulanan";
-      const multiplier = frekuensi === "sekali" ? 1 : jumlahBulanYtd;
-      return s + (Number(b.nominal)||0) * multiplier;
-    }, 0);
+    const awal = awalData(enrichKontrol, enrichLuarRute);
+    const bebanUsahaTotalYtd = totalBeban(rincianBeban(bebanUsahaListGlobal, boundsYtd, awal));
+    // Laba & bagi hasil hanya memakai tahun berjalan, sama dengan cakupan bebannya.
+    const tahunIni = todayYmd.slice(0,4);
+    const rowsThn = enrichKontrol.filter(k => k.tanggal?.startsWith(tahunIni));
+    const luarThn = enrichLuarRute.filter(k => k.tanggal?.startsWith(tahunIni));
+    const revThn = [...rowsThn, ...luarThn].reduce((s,k) => s + k.totalRev, 0);
     const biayaAmortisasiYtd = hitungAmortisasiPeriode(db.asetAmortisasi||[], boundsYtd).total;
     const totalBiayaYtd = bebanUsahaTotalYtd + biayaAmortisasiYtd;
 
-    let labaKotorGlobal, labaSebelumCadanganGlobal;
-    if (metodeHppGlobal === "otomatis") {
-      labaKotorGlobal = totalRev - hitungHppPeriode({ rows: enrichKontrol, luarRows: enrichLuarRute }, produkArr).totalHpp;
-      labaSebelumCadanganGlobal = Math.max(labaKotorGlobal - totalBiayaYtd, 0);
-    } else {
-      labaKotorGlobal = totalRev - totalBiayaYtd;
-      labaSebelumCadanganGlobal = Math.max(labaKotorGlobal * (marginPctGlobal/100), 0);
-    }
-    const terjualTotalYtd = enrichKontrol.reduce((s,k) => s+k.totalTerjual, 0) + enrichLuarRute.reduce((s,k)=>s+k.totalTerjual, 0);
+    const labaKotorGlobal = metodeHppGlobal === "otomatis"
+      ? revThn - hitungHppPeriode({ rows: rowsThn, luarRows: luarThn }, produkArr, { bonus: !!db.bagiHasilConfig?.bonusMasukHpp }).totalHpp - totalBiayaYtd
+      : revThn - totalBiayaYtd;
+    const labaSebelumCadanganGlobal = labaSebelumCadangan(metodeHppGlobal, labaKotorGlobal, marginPctGlobal);
+    const terjualTotalYtd = [...rowsThn, ...luarThn].reduce((s,k) => s+k.totalTerjual, 0);
     const danaCadanganYtd = hitungDanaCadanganPeriode(terjualTotalYtd, db.bagiHasilConfig?.danaCadangan);
-    const labaBersih = Math.max(labaSebelumCadanganGlobal - danaCadanganYtd, 0);
+    const labaBersih = labaSebelumCadanganGlobal - danaCadanganYtd;
 
     // Jumlah toko per rute & per wilayah — dihitung 1x scan toko (bukan
     // filter toko berulang per wilayah seperti sebelumnya).
@@ -254,7 +253,7 @@ export function useAnalytics(db) {
       { nama:"Karyawan Pool", pct:10, basis:"laba" },
     ];
     const bagiHasil = pihakConfig.map(p => {
-      const basisNilai = p.basis === "laba" ? labaBersih : totalRev;
+      const basisNilai = p.basis === "laba" ? Math.max(labaBersih, 0) : revThn;
       return {
         nama: p.nama,
         pct: (Number(p.pct)||0)/100,
@@ -264,7 +263,7 @@ export function useAnalytics(db) {
     });
 
     return { kontrol: enrichKontrol, penjualanLuar: enrichLuarRute, totalRevLuarRute,
-      totalRev, labaBersih, marginPctGlobal, metodeHppGlobal, tokoAktif, perWilayah, perRute, produkStats, bagiHasil };
+      totalRev, labaBersih, marginPctGlobal, metodeHppGlobal, bonusMasukHpp: !!db.bagiHasilConfig?.bonusMasukHpp, tokoAktif, perWilayah, perRute, produkStats, bagiHasil };
   }, [db]);
 }
 

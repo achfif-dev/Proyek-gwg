@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { fmt, fmtRp } from "../../lib/format";
+import { fmt, fmtRp, tglLokal } from "../../lib/format";
 import { hitungHppPeriode } from "../../lib/neracaHelpers";
 import { T } from "../../theme/tokens";
 
@@ -47,7 +47,7 @@ function Tren({ data }) {
       <polyline fill="none" stroke={T.green} strokeWidth="2.5" strokeLinejoin="round" points={data.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} />
       {data.map((v,i) => <g key={i}>
         <circle cx={x(i)} cy={y(v)} r="3.5" fill={T.green}><title>{`${BULAN[i]}: ${fmtRp(v)}`}</title></circle>
-        {tanda.has(i) && <text x={x(i)} y={v === Math.min(...isi) && v !== Math.max(...isi) ? y(v)+16 : Math.min(y(v), y(data[i-1] ?? v), y(data[i+1] || v))-7} textAnchor={i===11?"end":"middle"} fontSize="11" fontWeight="700" fill={T.gray600}>{ringkas(v)}</text>}
+        {tanda.has(i) && <text x={x(i)} y={v === Math.min(...isi) && v !== Math.max(...isi) ? y(v)+16 : y(v)-8} textAnchor={i===11?"end":"middle"} fontSize="11" fontWeight="700" fill={T.gray600}>{ringkas(v)}</text>}
         <text x={x(i)} y="174" textAnchor="middle" fontSize="10" fill={T.gray400}>{BULAN[i][0]}</text>
       </g>)}
     </svg>
@@ -122,17 +122,22 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
   if (tahun && bulan) {
     const d = new Date(Number(tahun), Number(bulan)-2, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
-    const r = lokasi.filter(k => k.tanggal?.startsWith(key));
-    if (r.length) lalu = { total:jumlah(r), n:r.length, rata:jumlah(r)/r.length, label:BULAN[d.getMonth()] };
+    // Bulan berjalan dibandingkan dengan rentang tanggal yang sama di bulan lalu
+    const berjalan = `${tahun}-${bulan}` === tglLokal().slice(0,7);
+    const batas = berjalan ? rows.reduce((m,k) => Math.max(m, Number(k.tanggal.slice(8,10))), 0) : 31;
+    const r = lokasi.filter(k => k.tanggal?.startsWith(key) && Number(k.tanggal.slice(8,10)) <= batas);
+    const n = r.filter(k => k.totalTerjual > 0).length;
+    if (n) lalu = { total:jumlah(r), n, rata:jumlah(r)/n, label:BULAN[d.getMonth()] + (berjalan ? ` tgl 1–${batas}` : "") };
   }
   const delta = (kini, dulu) => (lalu && dulu) ? `${kini>=dulu?"▲":"▼"} ${Math.abs((kini-dulu)/dulu*100).toFixed(1)}% dari ${lalu.label}` : null;
 
   // Laba: tanpa filter pakai Laba Bersih resmi; dengan filter hanya laba kotor (biaya tidak bisa dibagi per filter)
   const difilter = !!(tahun || bulan || wilayah || rute || restricted);
   const laba = !difilter ? labaTotal : analytics.metodeHppGlobal === "otomatis"
-    ? Math.max(total - hitungHppPeriode({ rows:rows.filter(k=>!k._luar), luarRows:rows.filter(k=>k._luar) }, db.produk||[]).totalHpp, 0)
+    ? total - hitungHppPeriode({ rows:rows.filter(k=>!k._luar), luarRows:rows.filter(k=>k._luar) }, db.produk||[], { bonus: !!db.bagiHasilConfig?.bonusMasukHpp }).totalHpp
     : total * analytics.marginPctGlobal / 100;
 
+  const laku = rows.filter(k => k.totalTerjual > 0);
   const perProduk = analytics.produkStats.map(p => ({ id:p.id, nama:p.nama, nilai:rows.reduce((s,k)=>s+(k[`terjual_${p.id}`]||0)*(p.harga||0), 0) }))
     .filter(p=>p.nilai>0).sort((a,b)=>b.nilai-a.nilai).slice(0,8);
   const grup = (idKey, namaKey, src) => {
@@ -149,9 +154,9 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
 
   const kpi = [
     { label:"Total Penjualan", nilai:fmtRp(total), sub:delta(total, lalu?.total), bg:T.blueLt, c:T.blue },
-    !restricted && { label: difilter ? "Laba Kotor (estimasi)" : "Laba Bersih (estimasi)", nilai:fmtRp(laba), bg:T.greenLt, c:T.green },
-    { label:"Total Transaksi", nilai:fmt(rows.length), sub:delta(rows.length, lalu?.n), bg:T.orangeLt, c:T.orange },
-    { label:"Rata-rata per Transaksi", nilai:fmtRp(rows.length ? Math.round(total/rows.length) : 0), sub:delta(rows.length ? total/rows.length : 0, lalu?.rata), bg:T.redLt, c:T.red },
+    !restricted && { label: difilter ? (analytics.metodeHppGlobal === "otomatis" ? "Laba Kotor (estimasi)" : `Margin ${analytics.marginPctGlobal}% (asumsi)`) : `Laba Bersih ${tglLokal().slice(0,4)} (estimasi)`, nilai:fmtRp(laba), bg:T.greenLt, c:T.green },
+    { label:"Total Transaksi", nilai:fmt(laku.length), sub:delta(laku.length, lalu?.n), bg:T.orangeLt, c:T.orange },
+    { label:"Rata-rata per Transaksi", nilai:fmtRp(laku.length ? Math.round(total/laku.length) : 0), sub:delta(laku.length ? total/laku.length : 0, lalu?.rata), bg:T.redLt, c:T.red },
   ].filter(Boolean);
 
   const wilayahOpsi = (db.wilayah||[]).filter(w => boleh(w.id));
