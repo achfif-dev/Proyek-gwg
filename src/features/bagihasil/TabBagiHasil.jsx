@@ -1,5 +1,5 @@
 import { computeSiklusSegmentsPerWilayah } from "../../lib/dataHelpers";
-import { daftarSiklus, sinkronSiklus, awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../../lib/bebanUsaha";
+import { daftarSiklus, sinkronSiklus, kunciSinkron, awalData, rincianBeban, totalBeban, labaSebelumCadangan } from "../../lib/bebanUsaha";
 import React, { useMemo, useState } from "react";
 import { Btn, Card, Modal, StatCard } from "../../components/ui";
 import { Dashboard } from "../../features/dashboard/Dashboard";
@@ -878,8 +878,24 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                         <option value="">Pilih wilayah</option>
                         {(db.wilayah||[]).map(w=><option key={w.id} value={w.id}>{w.nama}</option>)}
                       </select>
+                      <select value={b.wilayahId2||""} onChange={e=>updateBebanUsaha(b.id,"wilayahId2",e.target.value)}>
+                        <option value="">Wilayah ke-2 (opsional)</option>
+                        {(db.wilayah||[]).filter(w=>w.id!==b.wilayahId).map(w=><option key={w.id} value={w.id}>{w.nama}</option>)}
+                      </select>
+                      {b.wilayahId2 && [["wilayah","Bayar per wilayah"],["gabungan","Per putaran gabungan"]].map(([v,l])=>(
+                        <button key={v} type="button" onClick={()=>updateBebanUsaha(b.id,"modeSiklus",v)}
+                          style={{ fontWeight:(b.modeSiklus||"wilayah")===v?700:400, border:`1.5px solid ${(b.modeSiklus||"wilayah")===v?T.green:T.gray200}`, borderRadius:6, background:(b.modeSiklus||"wilayah")===v?T.greenLt:T.white }}>
+                          {l}
+                        </button>
+                      ))}
                       <button type="button" disabled={!b.wilayahId}
-                        onClick={()=>updateBebanUsaha(b.id,"siklus",sinkronSiklus(b, computeSiklusSegmentsPerWilayah(kontrol, db.rute)[b.wilayahId]))}>
+                        onClick={()=>{
+                          // Ganti wilayah/cara bayar: daftar lama harus disusun ulang, bukan ditumpuk.
+                          const ganti = daftarSiklus(b).length > 0 && b.kunciSinkron && b.kunciSinkron !== kunciSinkron(b);
+                          if (ganti && !window.confirm("Wilayah atau cara bayar berubah. Daftar siklus lama diganti, lanjutkan?")) return;
+                          updateBebanUsaha(b.id,"siklus",sinkronSiklus(ganti ? { ...b, siklus:[] } : b, computeSiklusSegmentsPerWilayah(kontrol, db.rute)));
+                          updateBebanUsaha(b.id,"kunciSinkron",kunciSinkron(b));
+                        }}>
                         Sinkron Siklus Wilayah
                       </button>
                       <button type="button" onClick={()=>updateBebanUsaha(b.id,"siklus",[...daftarSiklus(b), { mulai:"", selesai:"", nominal:b.nominal||0 }])}>+ Manual</button>
@@ -888,7 +904,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                       const ubah = (f,v)=>updateBebanUsaha(b.id,"siklus",daftarSiklus(b).map((x,j)=>j===i?{...x,[f]:v}:x));
                       return (
                         <div key={i} style={{ display:"flex", gap:4, marginTop:4, flexWrap:"wrap", alignItems:"center" }}>
-                          <span>{i+1}.</span>
+                          <span>{i+1}. {(db.wilayah||[]).find(w=>w.id===c.wilayahId)?.nama||""}</span>
                           <input type="date" value={c.mulai||""} onChange={e=>ubah("mulai",e.target.value)} />
                           <input type="date" value={c.selesai||""} onChange={e=>ubah("selesai",e.target.value)} />
                           <input type="number" style={{ width:90 }} value={nilaiInput(c.nominal)} onChange={e=>ubah("nominal",e.target.value)} />

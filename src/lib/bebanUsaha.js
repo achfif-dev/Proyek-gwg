@@ -40,14 +40,34 @@ export function rincianBeban(list, bounds, awal) {
 export const daftarSiklus = (b) => b.siklus ||
   (b.tanggalMulai ? [{ mulai: b.tanggalMulai, selesai: b.tanggalSelesai, nominal: b.nominal }] : []);
 
-// Sinkron dengan hasil deteksi Rekap → Siklus Wilayah. Entri lama tidak diubah
-// nominalnya; hanya siklus terakhir yang tanggal selesainya boleh maju.
-export function sinkronSiklus(b, segmen) {
+// Sales pemegang 2 wilayah: mode "wilayah" = dibayar tiap siklus wilayah selesai,
+// mode "gabungan" = sekali per putaran kedua wilayah.
+export const kunciSinkron = (b) =>
+  [b.wilayahId, b.wilayahId2 || "", b.wilayahId2 ? (b.modeSiklus || "wilayah") : ""].join("|");
+
+function segmenItem(b, peta) {
+  const ids = [b.wilayahId, b.wilayahId2].filter((id, i, a) => id && a.indexOf(id) === i);
+  const semua = ids.flatMap(id => (peta[id] || []).map(s => ({ ...s, wilayahId: id })))
+    .sort((x, y) => x.start.localeCompare(y.start));
+  if (ids.length < 2 || b.modeSiklus !== "gabungan") return semua;
+  const grup = [];
+  semua.forEach(s => {
+    const g = grup[grup.length - 1];
+    if (!g || g.isi.includes(s.wilayahId)) grup.push({ start: s.start, end: s.end, isi: [s.wilayahId] });
+    else { g.isi.push(s.wilayahId); if (s.end > g.end) g.end = s.end; }
+  });
+  return grup;
+}
+
+export function sinkronSiklus(b, peta) {
   const hasil = daftarSiklus(b).map(c => ({ ...c }));
-  (segmen || []).forEach((s, i) => {
-    const kena = hasil.filter(c => c.mulai <= s.end && (c.selesai || c.mulai) >= s.start);
-    if (!kena.length) hasil.push({ mulai: s.start, selesai: s.end, nominal: b.nominal || 0 });
-    else if (i === segmen.length - 1 && kena.length === 1 && kena[0].selesai < s.end) kena[0].selesai = s.end;
+  const segmen = segmenItem(b, peta);
+  segmen.forEach((s, i) => {
+    const sama = (c) => !s.wilayahId || !c.wilayahId || c.wilayahId === s.wilayahId;
+    const kena = hasil.filter(c => sama(c) && c.mulai <= s.end && (c.selesai || c.mulai) >= s.start);
+    const terakhir = !segmen.slice(i + 1).some(x => x.wilayahId === s.wilayahId);
+    if (!kena.length) hasil.push({ mulai: s.start, selesai: s.end, nominal: b.nominal || 0, ...(s.wilayahId ? { wilayahId: s.wilayahId } : {}) });
+    else if (terakhir && kena.length === 1 && kena[0].selesai < s.end) kena[0].selesai = s.end;
   });
   return hasil.sort((x, y) => String(x.mulai).localeCompare(String(y.mulai)));
 }
