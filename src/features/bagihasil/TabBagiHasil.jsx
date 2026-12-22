@@ -257,6 +257,9 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
     setCfgDraft(p => ({ ...p, bebanUsaha: (p.bebanUsaha||[]).filter(b => b.id!==id) }));
   }
 
+  // Pratinjau di modal mengikuti pilihan yang BELUM disimpan.
+  const pratinjauHpp = hitungHppPeriode(revPeriode, db.produk||[], { bonus: !!cfgDraft?.bonusMasukHpp });
+
   function saveConfig(newCfg) {
     // FIX: bentuk fungsi (state TERBARU), bukan save({ ...db, ... }). `db` di
     // closure ini bisa basi (dari render sebelumnya) -> save() menganggap record
@@ -833,7 +836,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                 {akuntansi.hppInfo.adaYangBelumIsi ? (
                   <><Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} />Ada produk terjual yang belum diisi <b>Harga Modal/HPP</b> di Master Produk — HPP-nya dihitung Rp0 sementara, jadi Laba Kotor bisa <b>terlalu tinggi</b>. Lengkapi dulu di tab Master Produk untuk hasil akurat.</>
                 ) : (
-                  <>Laba Kotor riil periode ini: <b>{fmtRp(akuntansi.hppInfo.labaKotorRiil)}</b> (dari HPP total {fmtRp(akuntansi.hppInfo.totalHpp)}). Diambil dari field Harga Modal di Master Produk.</>
+                  <>Laba Kotor riil periode ini: <b>{fmtRp(pratinjauHpp.labaKotorRiil)}</b> {cfgDraft.bonusMasukHpp ? " (termasuk modal bonus " + fmtRp(pratinjauHpp.totalModalBonus) + ")" : ""} (dari HPP total {fmtRp(pratinjauHpp.totalHpp)}). Diambil dari field Harga Modal di Master Produk.</>
                 )}
               </div>
             )}
