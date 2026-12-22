@@ -181,7 +181,18 @@ export function computeSiklusSegmentsPerWilayah(kontrolList, ruteList) {
       if (cur.tanggal !== segEnd && ruteSeenInSegment.size * 2 >= totalRuteWilayah) {
         const hariIni = [...tokoPerTanggal[cur.tanggal]];
         const ulang = hariIni.filter(id => pertama.has(id) && (new Date(cur.tanggal) - new Date(pertama.get(id))) / 86400000 >= 12);
-        putaranUlang = ulang.length >= 5 && ulang.length * 2 > hariIni.length;
+        if (ulang.length >= 5 && ulang.length * 2 > hariIni.length) {
+          // Susulan berhenti cepat; putaran baru terus berjalan. Syarat: rangkaian kunjungan
+          // mulai hari ini (jeda ≤7 hari) mencapai ≥30% jumlah toko siklus berjalan.
+          const lanjut = new Set();
+          let akhir = cur.tanggal;
+          for (let j = i; j < sorted.length; j++) {
+            if ((new Date(sorted[j].tanggal) - new Date(akhir)) / 86400000 > SIKLUS_GAP_DAYS_SETELAH_LENGKAP) break;
+            akhir = sorted[j].tanggal;
+            lanjut.add(sorted[j].tokoId);
+          }
+          putaranUlang = lanjut.size >= pertama.size * 0.3;
+        }
       }
 
       if (diffDays > thresholdUmum || putaranUlang) {
