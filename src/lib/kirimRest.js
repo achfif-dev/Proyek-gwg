@@ -11,12 +11,14 @@ export function urlTulisRest(dbUrl, basePath, path, token) {
   return `${dasar}/${root ? root + "/" : ""}${segmen}.json?print=silent&auth=${encodeURIComponent(token)}`;
 }
 
+import { tandaUntuk, WAKTU_SERVER } from "./sinkronDelta.js";
+
 const versiOf = (e) => (e ? (e.v ?? e.ts) : undefined);
 
 // Kirim berurutan menurut `ts` (toko sebelum kontrol). Berhenti di galat jaringan/server supaya urutan
 // terjaga. 401 → perbarui token sekali lalu ulang entri itu. 403 → dilewati (bukan ditandai ditolak:
 // jalur SDK-lah yang mencatat penolakan resmi). `boleh(entry)` = penjaga tambahan (false → dilewati).
-export async function kirimEntriRest({ entries, dbUrl, basePath, ambilToken, boleh, fetchImpl, timeoutMs = 15000, maks = 100 }) {
+export async function kirimEntriRest({ entries, dbUrl, basePath, ambilToken, boleh, fetchImpl, timeoutMs = 15000, maks = 100, tanda = tandaUntuk }) {
   const f = fetchImpl || (typeof fetch === "function" ? fetch.bind(globalThis) : null);
   const hasil = { terkirim: [], ditolak: 0, dilewati: 0, berhenti: "" };
   if (!f) { hasil.berhenti = "fetch tidak tersedia"; return hasil; }
@@ -29,12 +31,18 @@ export async function kirimEntriRest({ entries, dbUrl, basePath, ambilToken, bol
   const put = async (e) => {
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const t = setTimeout(() => { try { ctl && ctl.abort(); } catch { /* abaikan */ } }, timeoutMs);
+    const nilai = e.value === undefined ? null : e.value;
+    const m = tanda(e.path);
+    // Dengan penanda: PATCH multi-path (atomik) di basePath.
+    const url = m
+      ? `${String(dbUrl).replace(/\/+$/, "")}/${basePath}.json?print=silent&auth=${encodeURIComponent(token)}`
+      : urlTulisRest(dbUrl, basePath, e.path, token);
     try {
       const batas = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs + 500));
       return await Promise.race([
-        f(urlTulisRest(dbUrl, basePath, e.path, token), {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(e.value === undefined ? null : e.value), signal: ctl ? ctl.signal : undefined,
+        f(url, {
+          method: m ? "PATCH" : "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(m ? { [e.path]: nilai, [m]: WAKTU_SERVER } : nilai), signal: ctl ? ctl.signal : undefined,
         }),
         batas,
       ]);

@@ -51,3 +51,18 @@ export function idTerlindung(entries, tabel, tahun) {
   }
   return s;
 }
+
+// Rasio `bolehPangkas` menahan selamanya bila datanya sedikit (hapus 1 dari 2 toko = 50% < 80%).
+// Untuk seed yang sedikit, tanyakan server satu per satu: yang benar-benar null dibuang.
+export async function pangkasTerkonfirmasi(peta, seed, terlindung, ambil, maks = 50) {
+  const ids = [...seed].filter((id) => !terlindung.has(id));
+  if (!ids.length || ids.length > maks) return 0;
+  let n = 0;
+  for (const id of ids) {
+    let ada;
+    try { ada = await ambil(id); } catch { continue; } // tak bisa memastikan → pertahankan
+    if (!seed.has(id)) continue; // keburu dikirim server
+    if (ada == null) { delete peta[id]; seed.delete(id); n++; }
+  }
+  return n;
+}

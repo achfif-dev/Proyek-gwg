@@ -105,3 +105,13 @@ test("entriSudahTerkirim: cocok path+versi; edit ulang (versi beda) tidak ikut",
   assert.deepEqual(entriSudahTerkirim(hasil, lokal).map((e) => e.path), ["a/1"]);
   assert.deepEqual(entriSudahTerkirim(null, lokal), []);
 });
+
+import { buatPenyalinLatar } from "../src/lib/latarBelakang.js";
+test("antrean disalin saat berubah; gagal dicoba lagi; yang sama tidak diulang", async () => {
+  let antre = [{ path: "toko/a", ts: 1 }], ok = false; const kiriman = [];
+  const p = buatPenyalinLatar({ ambilAntrean: async () => antre, ambilKredensial: () => ({ a: 1 }),
+    simpan: async (x) => { kiriman.push(x.entries.length); return ok ? {} : null; } });
+  await p.salin(); ok = true; await p.salin(); await p.salin();
+  antre = []; await p.salin();
+  assert.deepEqual(kiriman, [1, 1, 0]);
+});

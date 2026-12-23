@@ -19,3 +19,11 @@ test("pemasangan baru (lokal kosong) → terima setelah koneksi stabil, termasuk
   assert.equal(k({ terhubung: true, jumlahBaru: 0, jumlahLokal: 0, lamaTerhubungMs: 46000 }), "terima");
   assert.equal(k({ terhubung: true, jumlahBaru: 3, jumlahLokal: 0, lamaTerhubungMs: 1000 }), "terima");
 });
+
+import { pangkasTerkonfirmasi } from "../src/lib/muatAwal.js";
+test("data sedikit: seed yang null di server dibuang, yang ada/antre/galat dipertahankan", async () => {
+  const peta = { hapus: 1, ada: 2, antre: 3, galat: 4 }, seed = new Set(Object.keys(peta));
+  const n = await pangkasTerkonfirmasi(peta, seed, new Set(["antre"]), async (id) => { if (id === "galat") throw new Error(); return id === "ada" ? {} : null; });
+  assert.equal(n, 1);
+  assert.deepEqual(Object.keys(peta), ["ada", "antre", "galat"]);
+});

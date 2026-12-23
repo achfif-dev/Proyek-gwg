@@ -69,7 +69,16 @@ function pastikanToken(kred, paksa) {
 // Kirim satu entri. Hasil: "ok" | "ditolak" (403) | "ulang-token" (401) | lempar error (jaringan/server).
 function kirimSatu(kred, e) {
   var opsi = { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(e.value === undefined ? null : e.value) };
-  return fetchBatas(urlTulis(kred, e.path, kred.idToken), opsi).then(function (res) {
+  var url = urlTulis(kred, e.path, kred.idToken);
+  if (e.tanda) { // PATCH atomik: data + penanda perubahan
+    var isi = {};
+    isi[e.path] = e.value === undefined ? null : e.value;
+    isi[e.tanda] = { ".sv": "timestamp" };
+    opsi.method = "PATCH";
+    opsi.body = JSON.stringify(isi);
+    url = String(kred.dbUrl).replace(/\/+$/, "") + "/" + kred.basePath + ".json?print=silent&auth=" + encodeURIComponent(kred.idToken);
+  }
+  return fetchBatas(url, opsi).then(function (res) {
     if (res.ok) return "ok";
     if (res.status === 401) return "ulang-token";
     if (res.status === 403) return "ditolak";

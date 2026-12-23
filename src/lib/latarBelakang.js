@@ -6,6 +6,8 @@ export const LABEL_RUNNER = "com.gwg.superapp.sync";
 export const MAKS_ENTRI = 500;
 export const MAKS_BYTE = 1500000;
 
+import { tandaUntuk } from "./sinkronDelta.js";
+
 const versiOf = (e) => (e ? (e.v ?? e.ts) : undefined);
 
 // Salinan antrean untuk runner: tanpa entri `denied`, urut `ts`, dipotong bila terlalu besar
@@ -16,6 +18,8 @@ export function siapkanAntrean(entries, { maksEntri = MAKS_ENTRI, maksByte = MAK
   const hasil = []; let byte = 0, terpotong = false;
   for (const e of urut) {
     const item = { path: e.path, value: e.value === undefined ? null : e.value, ts: e.ts || 0, v: versiOf(e) };
+    const m = tandaUntuk(e.path);
+    if (m) item.tanda = m;
     const ukuran = JSON.stringify(item).length;
     if (hasil.length >= maksEntri || byte + ukuran > maksByte) { terpotong = true; break; }
     hasil.push(item); byte += ukuran;
@@ -57,3 +61,24 @@ export const simpanAntreanKeLatar = ({ entries, kredensial }) =>
   kirim("simpanAntrean", { ...siapkanAntrean(entries), kredensial: kredensial || null }, 8000);
 export const ambilHasilLatar = (timeoutMs = 4000) => kirim("ambilHasil", {}, timeoutMs);
 export const hapusKredensialLatar = () => kirim("hapusKredensial", {}, 4000);
+
+// Salin antrean ke runner SELAGI aplikasi masih terbuka. Menyalin saat app masuk background terlambat:
+// plugin mematikan runner di onStop, sehingga dispatchEvent gagal diam-diam dan antrean tak pernah tersalin.
+export function buatPenyalinLatar({ ambilAntrean, ambilKredensial, simpan = simpanAntreanKeLatar, jedaMs = 300 }) {
+  let tunda = null, terakhir = null, rantai = Promise.resolve();
+  const salin = () => {
+    rantai = rantai.then(async () => {
+      const entries = await ambilAntrean();
+      const kredensial = ambilKredensial();
+      const tanda = JSON.stringify([!!kredensial, entries.filter((e) => !e.denied).map((e) => [e.path, versiOf(e)])]);
+      if (tanda === terakhir) return;
+      if (await simpan({ entries, kredensial })) terakhir = tanda; // gagal → dicoba lagi pada panggilan berikutnya
+    }).catch(() => {});
+    return rantai;
+  };
+  return {
+    jadwalkan: () => { if (!tunda) tunda = setTimeout(() => { tunda = null; salin(); }, jedaMs); },
+    salin,
+    batal: () => { clearTimeout(tunda); tunda = null; },
+  };
+}

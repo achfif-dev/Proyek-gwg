@@ -19,6 +19,7 @@ const PROPERTI_BOLEH = new Set(["length", "token", "email", "email_verified", "u
 
 function* semuaExpr(node, path = "") {
   for (const [k, v] of Object.entries(node)) {
+    if (k === ".indexOn") continue; // berisi nama field (boleh ".value"), bukan ekspresi
     if (typeof v === "string" && k.startsWith(".")) yield [`${path}/${k}`, v];
     else if (v && typeof v === "object") yield* semuaExpr(v, `${path}/${k}`);
   }
