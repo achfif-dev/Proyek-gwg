@@ -49,7 +49,7 @@ test("delta hanya mengambil yang berubah; hapus terbawa; antrean dilindungi; kur
   const r = await jalan(p, { v: 2, epoch: 0, kursor: 500_000, penuhAt: 999_000 }, 3);
   assert.deepEqual(p.unduh.sort(), ["s/toko/antre", "s/toko/baru", "s/toko/hapus"]);
   assert.deepEqual(r.terapan[0].data, { baru: { id: "baru" }, hapus: null });
-  assert.equal(r.simpan.at(-1).kursor, 900_002 - MARGIN_MS);
+  assert.equal(r.simpan.at(-1).kursor, 900_001 - MARGIN_MS);
 });
 test("tanpa kursor → unduh penuh sekali", async () => {
   const p = palsu({ "s/toko": { a: { id: "a" } } }, {});

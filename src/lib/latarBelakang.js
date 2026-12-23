@@ -41,36 +41,71 @@ export function entriSudahTerkirim(hasil, antreanLokal) {
   return (antreanLokal || []).filter((e) => !e.denied && sudah.has(`${e.path}|${versiOf(e)}`));
 }
 
-async function plugin() {
+// ── Akses penyimpanan runner ───────────────────────────────────────────────────────────────
+// SharedPreferences bernama LABEL_RUNNER = tempat CapacitorKV milik runner. Ditulis langsung, TANPA
+// dispatchEvent: runner dimatikan plugin saat app di latar belakang, sehingga salinan tak bisa diperbarui.
+// JANGAN mengembalikan objek plugin Capacitor dari fungsi async: Promise menganggapnya "thenable"
+// (memanggil plugin.then()) dan menggantung selamanya. Kembalikan objek biasa.
+export const KUNCI = { antrean: "cq_antrean", kred: "cq_kred", terkirim: "cq_terkirim" };
+
+async function penyimpananNative() {
   const { Capacitor } = await import("@capacitor/core");
   if (!Capacitor.isNativePlatform()) return null;
-  return (await import("@capacitor/background-runner")).BackgroundRunner;
-}
-async function kirim(event, details, timeoutMs) {
-  try {
-    const br = await plugin();
-    if (!br) return null;
-    const p = br.dispatchEvent({ label: LABEL_RUNNER, event, details: details || {} });
-    if (!timeoutMs) return await p;
-    // dispatchEvent bisa tak pernah selesai saat app di foreground → jangan menunggu selamanya.
-    return await Promise.race([p, new Promise((r) => setTimeout(() => r(null), timeoutMs))]);
-  } catch { return null; }
+  const { Preferences } = await import("@capacitor/preferences");
+  await Preferences.configure({ group: LABEL_RUNNER });
+  return {
+    get: async (key) => (await Preferences.get({ key })).value,
+    set: (key, value) => Preferences.set({ key, value }),
+    remove: (key) => Preferences.remove({ key }),
+  };
 }
 
-export const simpanAntreanKeLatar = ({ entries, kredensial }) =>
-  kirim("simpanAntrean", { ...siapkanAntrean(entries), kredensial: kredensial || null }, 8000);
-export const ambilHasilLatar = (timeoutMs = 4000) => kirim("ambilHasil", {}, timeoutMs);
-export const hapusKredensialLatar = () => kirim("hapusKredensial", {}, 4000);
+let keluar = false;               // true setelah logout: kredensial tidak boleh ditulis lagi
+let rantaiSimpan = Promise.resolve(); // operasi berurutan (salin vs hapus tidak saling menyalip)
+function antre(buka, kerja) {
+  const p = rantaiSimpan.then(async () => {
+    const s = await buka();
+    return s ? kerja(s) : null;
+  }).catch(() => null);
+  rantaiSimpan = p;
+  return p;
+}
 
-// Salin antrean ke runner SELAGI aplikasi masih terbuka. Menyalin saat app masuk background terlambat:
-// plugin mematikan runner di onStop, sehingga dispatchEvent gagal diam-diam dan antrean tak pernah tersalin.
+export const simpanAntreanKeLatar = ({ entries, kredensial }, buka = penyimpananNative) =>
+  antre(buka, async (s) => {
+    if (kredensial && !keluar) {
+      let lama = {};
+      try { lama = JSON.parse(await s.get(KUNCI.kred)) || {}; } catch { /* kosong */ }
+      // token sama → biarkan idToken yang sudah diperbarui runner
+      if (lama.refreshToken !== kredensial.refreshToken) await s.set(KUNCI.kred, JSON.stringify(kredensial));
+    }
+    const hasil = siapkanAntrean(entries);
+    await s.set(KUNCI.antrean, JSON.stringify(hasil.entries));
+    return { disimpan: hasil.entries.length };
+  });
+
+// cq_terkirim hanya ditulis runner (tidak dihapus di sini → tidak ada balapan).
+export const ambilHasilLatar = (buka = penyimpananNative) =>
+  antre(buka, async (s) => {
+    let terkirim = [];
+    try { terkirim = JSON.parse(await s.get(KUNCI.terkirim)) || []; } catch { /* kosong */ }
+    return { terkirim };
+  });
+
+export const hapusKredensialLatar = (buka = penyimpananNative) => {
+  keluar = true;
+  return antre(buka, async (s) => { for (const k of Object.values(KUNCI)) await s.remove(k); return true; });
+};
+
+// Salin antrean ke penyimpanan runner setiap kali antrean berubah (termasuk saat app di latar belakang).
 export function buatPenyalinLatar({ ambilAntrean, ambilKredensial, simpan = simpanAntreanKeLatar, jedaMs = 300 }) {
+  keluar = false; // sesi login baru
   let tunda = null, terakhir = null, rantai = Promise.resolve();
   const salin = () => {
     rantai = rantai.then(async () => {
       const entries = await ambilAntrean();
       const kredensial = ambilKredensial();
-      const tanda = JSON.stringify([!!kredensial, entries.filter((e) => !e.denied).map((e) => [e.path, versiOf(e)])]);
+      const tanda = JSON.stringify([kredensial && kredensial.refreshToken, entries.filter((e) => !e.denied).map((e) => [e.path, versiOf(e)])]);
       if (tanda === terakhir) return;
       if (await simpan({ entries, kredensial })) terakhir = tanda; // gagal → dicoba lagi pada panggilan berikutnya
     }).catch(() => {});

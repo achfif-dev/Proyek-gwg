@@ -38,14 +38,25 @@ export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLoka
     if (mati) return;
     const q = fb.query(acu(`_ubah/${tanda}`), fb.orderByValue(), fb.startAt(state.kursor));
     const sudah = new Map(); // id → penanda yang sudah diambil
+    // id → penanda yang DILEWATI karena edit lokalnya masih di antrean. Kursor tidak boleh melewatinya,
+    // dan penanda lokal (perkiraan jam HP saat offline) tidak boleh ikut memajukan kursor: kalau tidak,
+    // perubahan HP lain yang belum diterima akan terlewat setelah aplikasi dibuka ulang.
+    const tertahan = new Map();
     const ambil = async (entri) => {
       if (!entri.length) return;
       const hasil = await Promise.all(entri.map(async ([id]) => [id, await sekali(acu(`${path}/${id}`))]));
       const lindung = await terlindung(); // edit lokal yang belum terkirim tidak boleh ditimpa
       if (mati) return;
       await terapkan({ penuh: false, data: Object.fromEntries(hasil.filter(([id]) => !lindung.has(id))) });
-      entri.forEach(([id, t]) => sudah.set(id, t));
-      state = { ...state, kursor: Math.max(state.kursor, Math.max(...entri.map(([, t]) => t)) - MARGIN_MS) };
+      let maju = state.kursor;
+      for (const [id, t] of entri) {
+        sudah.set(id, t); // penanda sama tidak diambil ulang; kiriman kita sendiri mengubah nilainya
+        if (lindung.has(id)) { tertahan.set(id, t); continue; }
+        tertahan.delete(id);
+        maju = Math.max(maju, t - MARGIN_MS);
+      }
+      for (const t of tertahan.values()) maju = Math.min(maju, t - 1);
+      state = { ...state, kursor: Math.max(state.kursor, maju) };
       await simpanan.tulis(state);
     };
     // Susulan pertama diambil utuh, supaya kita tahu kapan "sinkron" benar-benar selesai.

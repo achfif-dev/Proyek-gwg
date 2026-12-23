@@ -1206,10 +1206,9 @@ export function useDB(user) {
     try {
       navigator.storage?.persist?.().then(ok => catatApp("penyimpanan persisten:", ok)).catch(() => {});
     } catch { /* abaikan */ }
-    // KIRIM SAAT APP TERTUTUP (APK): begitu app masuk background, antrean + kredensial disalin ke runner
-    // native (public/runners/sync-runner.js) yang mengirimnya berkala lewat REST Firebase (≥15 mnt,
-    // diatur Android) walau app ditutup. Saat app dibuka lagi, entri yang sudah terkirim dihapus dari
-    // antrean lokal (versi harus sama). Kalau catatan itu tak sampai, app mengirim ulang — idempoten.
+    // KIRIM SAAT APP TERTUTUP (APK): setiap antrean berubah, salinannya + kredensial ditulis ke penyimpanan
+    // runner native (public/runners/sync-runner.js) yang mengirim berkala lewat REST Firebase (≥15 mnt,
+    // diatur Android). Saat app dibuka lagi, entri yang sudah terkirim dihapus dari antrean lokal.
     const kredensialLatar = () => buatKredensial({
       apiKey: FIREBASE_CONFIG?.apiKey, databaseURL: FIREBASE_CONFIG?.databaseURL,
       refreshToken: firebaseAuth?.auth?.currentUser?.refreshToken, basePath: "gwg_data/shared",
