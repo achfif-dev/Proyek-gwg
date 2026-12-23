@@ -3,10 +3,10 @@ import { Card } from "./Primitives";
 
 export function StatCard({ label, value, sub, icon: IconComp, color=T.green, bg, pending, pendingTitle }) {
   return (
-    <Card className="gw-statcard" style={{ background:bg||color+"0D", border:`1.5px solid ${color}22`, position:"relative" }}>
+    <Card className="gw-statcard" style={{ background:bg||T.white, border:`1px solid ${T.gray200}`, position:"relative" }}>
       <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:8 }}>
         <div style={{ minWidth:0, flex:1 }}>
-          <div className="gw-statcard-label" style={{ fontSize:11, fontWeight:700, color, textTransform:"uppercase", letterSpacing:"0.06em", marginBottom:6, display:"flex", alignItems:"center", gap:5 }}>
+          <div className="gw-statcard-label" style={{ fontSize:12, fontWeight:700, color, marginBottom:6, display:"flex", alignItems:"center", gap:5 }}>
             {label}
             {/* ✅ Titik kecil berkedip: menandai angka ini masih bisa berubah
                 karena data (biasanya kontrol/toko, tabel besar) masih terus

@@ -554,6 +554,9 @@ export default function GWGSuperApp() {
          angka Rupiah tidak turun baris; auto-fit membuat kartu mengisi
          seluruh lebar baris (tidak menyisakan kolom kosong di desktop). */
       .gw-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-bottom: 16px; }
+      /* Judul kolom semua tab: tanpa huruf kapital semua */
+      .gw-content th { text-transform: none !important; letter-spacing: 0 !important; }
+      .gw-content th, .gw-content td { font-variant-numeric: tabular-nums; }
       .gw-statcard { container-type: inline-size; min-width: 0; }
       .gw-statcard-label { white-space: normal; line-height: 1.25; }
       /* Angka mengecil mengikuti lebar kartu & tidak pernah terpecah baris */

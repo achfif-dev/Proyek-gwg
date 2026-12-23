@@ -79,7 +79,7 @@ export function Table({ columns, data, onEdit, onDelete, rowStyle, selectedIds, 
       <div style={{ overflowX:"auto" }}>
         <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
           <thead>
-            <tr style={{ background:T.gray50, borderBottom:`2px solid ${T.gray200}` }}>
+            <tr style={{ borderBottom:`1px solid ${T.gray200}` }}>
               {hasSelection && (
                 <th style={{ padding:"10px 14px", width:36 }}>
                   <input type="checkbox"
@@ -91,19 +91,19 @@ export function Table({ columns, data, onEdit, onDelete, rowStyle, selectedIds, 
               )}
               {columns.map(c => (
                 <th key={c.key} style={{ padding:"10px 14px", textAlign:"left", fontWeight:700,
-                  color:T.gray600, fontSize:11, textTransform:"uppercase", letterSpacing:"0.05em", whiteSpace:"nowrap" }}>
+                  color:T.gray400, fontSize:12, whiteSpace:"nowrap" }}>
                   {c.label}
                 </th>
               ))}
               {(onEdit||onDelete) && (
-                <th style={{ padding:"10px 14px", textAlign:"right", fontWeight:700, color:T.gray600, fontSize:11, textTransform:"uppercase" }}>AKSI</th>
+                <th style={{ padding:"10px 14px", textAlign:"right", fontWeight:700, color:T.gray400, fontSize:12 }}>AKSI</th>
               )}
             </tr>
           </thead>
           <tbody>
             {pageData.map((row, i) => {
               const isSelected = hasSelection && idTerpilih.has(row.id);
-              const rowBg = isSelected ? T.greenLt : (rowStyle ? (rowStyle(row) || (i%2===0 ? T.white : T.gray50)) : (i%2===0 ? T.white : T.gray50));
+              const rowBg = isSelected ? T.greenLt : (rowStyle ? (rowStyle(row) || T.white) : T.white);
               return (
                 <tr key={row.id||(startIdx+i)} style={{ borderBottom:`1px solid ${T.gray100}`, background:rowBg, transition:"background .1s" }}>
                   {hasSelection && (

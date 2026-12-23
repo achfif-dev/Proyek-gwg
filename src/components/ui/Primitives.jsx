@@ -36,8 +36,8 @@ export function Btn({ children, onClick, variant="primary", size="md", icon: Ico
 
 export function Card({ children, style={}, padding=20, className }) {
   return (
-    <div className={className} style={{ background:T.white, borderRadius:T.radiusLg, border:`1px solid ${T.gray200}`,
-      padding, boxShadow:T.shadowSm, ...style }}>
+    <div className={className} style={{ background:T.white, borderRadius:16, border:`1px solid ${T.gray200}`,
+      padding, boxShadow:"0 1px 2px rgba(16,24,40,.04),0 8px 24px -16px rgba(16,24,40,.18)", ...style }}>
       {children}
     </div>
   );
