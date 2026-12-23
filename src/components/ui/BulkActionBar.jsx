@@ -8,7 +8,7 @@ export function BulkActionBar({ selectedIds, total, onSelectAll, onClearAll, onD
   return (
     <div style={{
       display:"flex", alignItems:"center", gap:12, flexWrap:"wrap",
-      background: T.redLt, border:`1.5px solid #FECACA`, borderRadius:10,
+      background: T.redLt, border:`1.5px solid #FECACA`, borderRadius:12,
       padding:"10px 16px", marginBottom:10
     }}>
       <span style={{ fontSize:13, fontWeight:700, color:T.red, display:"flex", alignItems:"center", gap:6 }}>

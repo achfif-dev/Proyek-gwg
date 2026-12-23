@@ -166,18 +166,18 @@ export function SetupWizard({ onDone, onCancel, isSuperAdmin }) {
                   <div style={{ fontSize:12, fontWeight:600, color:T.gray600, marginBottom:6 }}>Warna Utama</div>
                   <div style={{ display:"flex", gap:6, alignItems:"center", minWidth:0 }}>
                     <input type="color" value={brand.primaryColor} onChange={e=>bset("primaryColor", e.target.value)}
-                      style={{ width:34, height:34, flexShrink:0, border:`1.5px solid ${T.gray200}`, borderRadius:8, cursor:"pointer", padding:2 }} />
+                      style={{ width:34, height:34, flexShrink:0, border:`1.5px solid ${T.gray200}`, borderRadius:10, cursor:"pointer", padding:2 }} />
                     <input value={brand.primaryColor} onChange={e=>bset("primaryColor", e.target.value)}
-                      style={{ flex:1, minWidth:0, width:"100%", padding:"8px 6px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:11, fontFamily:"inherit" }} />
+                      style={{ flex:1, minWidth:0, width:"100%", padding:"8px 6px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:11, fontFamily:"inherit" }} />
                   </div>
                 </div>
                 <div style={{ minWidth:0 }}>
                   <div style={{ fontSize:12, fontWeight:600, color:T.gray600, marginBottom:6 }}>Warna Aksen</div>
                   <div style={{ display:"flex", gap:6, alignItems:"center", minWidth:0 }}>
                     <input type="color" value={brand.accentColor} onChange={e=>bset("accentColor", e.target.value)}
-                      style={{ width:34, height:34, flexShrink:0, border:`1.5px solid ${T.gray200}`, borderRadius:8, cursor:"pointer", padding:2 }} />
+                      style={{ width:34, height:34, flexShrink:0, border:`1.5px solid ${T.gray200}`, borderRadius:10, cursor:"pointer", padding:2 }} />
                     <input value={brand.accentColor} onChange={e=>bset("accentColor", e.target.value)}
-                      style={{ flex:1, minWidth:0, width:"100%", padding:"8px 6px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:11, fontFamily:"inherit" }} />
+                      style={{ flex:1, minWidth:0, width:"100%", padding:"8px 6px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:11, fontFamily:"inherit" }} />
                   </div>
                 </div>
               </div>
@@ -189,10 +189,10 @@ export function SetupWizard({ onDone, onCancel, isSuperAdmin }) {
               <div style={{ marginBottom:14 }}>
                 <label style={{ display:"block", fontSize:12, fontWeight:600, color:T.gray600, marginBottom:5 }}>Font Aplikasi</label>
                 <select value={brand.fontFamily} onChange={e=>{ ensureFontLoaded(e.target.value); bset("fontFamily", e.target.value); }}
-                  style={{ width:"100%", padding:"9px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit", outline:"none", background:T.white, boxSizing:"border-box", color:T.gray800 }}>
+                  style={{ width:"100%", padding:"9px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", outline:"none", background:T.white, boxSizing:"border-box", color:T.gray800 }}>
                   {FONT_OPTIONS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
                 </select>
-                <div style={{ marginTop:8, padding:"10px 12px", border:`1.5px dashed ${T.gray200}`, borderRadius:8,
+                <div style={{ marginTop:8, padding:"10px 12px", border:`1.5px dashed ${T.gray200}`, borderRadius:10,
                   fontFamily: (FONT_OPTIONS.find(f=>f.value===brand.fontFamily) || FONT_OPTIONS[0]).stack }}>
                   <div style={{ fontSize:15, fontWeight:700, color:T.gray800 }}>Contoh Tampilan Teks Aa Bb Cc</div>
                   <div style={{ fontSize:12, color:T.gray500, marginTop:2 }}>Font ini akan dipakai di seluruh aplikasi setelah disimpan.</div>
@@ -234,7 +234,7 @@ export function SetupWizard({ onDone, onCancel, isSuperAdmin }) {
               <Btn variant="secondary" size="sm" icon={Icon.search} onClick={applyPaste} style={{ marginBottom:10 }}>Ambil Otomatis dari Teks</Btn>
               {pasteMsg && <div style={{ fontSize:12, color:T.green, marginBottom:10 }}>{pasteMsg}</div>}
 
-              <div style={{ fontSize:11, fontWeight:700, color:T.gray400, textTransform:"uppercase", letterSpacing:"0.06em", margin:"14px 0 8px" }}>
+              <div style={{ fontSize:11, fontWeight:700, color:T.gray400, margin:"14px 0 8px" }}>
                 Atau isi manual
               </div>
               <Input label="apiKey" value={firebase.apiKey} onChange={v=>fset("apiKey", v)} />
@@ -244,7 +244,7 @@ export function SetupWizard({ onDone, onCancel, isSuperAdmin }) {
               <Input label="storageBucket" value={firebase.storageBucket} onChange={v=>fset("storageBucket", v)} />
               <Input label="messagingSenderId" value={firebase.messagingSenderId} onChange={v=>fset("messagingSenderId", v)} />
               <Input label="appId" value={firebase.appId} onChange={v=>fset("appId", v)} />
-              <div style={{ background:T.blueLt, borderRadius:8, padding:"10px 12px", fontSize:11, color:T.gray600, marginTop:6, display:"flex", alignItems:"flex-start", gap:6 }}>
+              <div style={{ background:T.blueLt, borderRadius:10, padding:"10px 12px", fontSize:11, color:T.gray600, marginTop:6, display:"flex", alignItems:"flex-start", gap:6 }}>
                 <Icon.idea size={14} strokeWidth={2} style={{flexShrink:0, marginTop:1}} />
                 <span>Jangan lupa aktifkan <b>Authentication → Sign-in method → Google</b> dan
                 <b> Realtime Database</b> di project Firebase tersebut.</span>
@@ -278,7 +278,7 @@ export function SetupWizard({ onDone, onCancel, isSuperAdmin }) {
                 <div><b>Firebase Project:</b> {firebase.projectId || "—"}</div>
                 <div><b>Super Admin:</b> {superAdminEmail || "(tidak diisi)"}</div>
               </div>
-              <div style={{ background:T.orangeLt, borderRadius:8, padding:"10px 12px", fontSize:11, color:T.orange, marginTop:14, display:"flex", alignItems:"center", gap:6 }}>
+              <div style={{ background:T.orangeLt, borderRadius:10, padding:"10px 12px", fontSize:11, color:T.orange, marginTop:14, display:"flex", alignItems:"center", gap:6 }}>
                 <Icon.warning size={14} strokeWidth={2} style={{flexShrink:0}} /> Setelah disimpan, aplikasi akan dimuat ulang otomatis untuk menerapkan
                 perubahan.
               </div>

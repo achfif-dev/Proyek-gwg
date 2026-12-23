@@ -1464,7 +1464,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           SAMA PERSIS seperti tab aslinya) yang sudah tersaring ke toko
           tersebut, sehingga entrinya bisa langsung diperiksa & diubah tanpa
           pindah tab. */}
-      <div style={{ background:T.white, border:`1px solid ${T.gray200}`, borderRadius:10,
+      <div style={{ background:T.white, border:`1px solid ${T.gray200}`, borderRadius:12,
         padding:"14px 16px", marginBottom:16 }}>
         <div style={{ fontSize:13, fontWeight:800, color:T.gray800, marginBottom:2, display:"flex", alignItems:"center", gap:6 }}><Icon.search size={14} strokeWidth={2} /> Cari Toko (cek & ubah entri kontrol)</div>
         <div style={{ fontSize:11.5, color:T.gray400, marginBottom:10 }}>
@@ -1476,7 +1476,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
             onChange={e=>setCariTokoQuery(e.target.value)}
             placeholder="Ketik nama atau kode toko..."
             style={{ width:"100%", padding:"9px 34px 9px 12px", border:`1.5px solid ${cariTokoQuery?T.green:T.gray200}`,
-              borderRadius:8, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+              borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
           {cariTokoQuery && (
             <button onClick={()=>setCariTokoQuery("")} title="Hapus pencarian"
               style={{ position:"absolute", right:8, top:"50%", transform:"translateY(-50%)",
@@ -1507,10 +1507,10 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           bisa overflow kalau total lebar minimum ke-7 tombol > lebar layar). */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(104px, 1fr))",
         gap:6, marginBottom:16, background:T.white, border:`1px solid ${T.gray200}`,
-        borderRadius:12, padding:6, boxShadow:"0 1px 4px rgba(0,0,0,.05)" }}>
+        borderRadius:14, padding:6, boxShadow:"0 1px 4px rgba(0,0,0,.05)" }}>
         {MODE_TABS.map(m => (
           <button key={m.key} onClick={()=>setMode(m.key)}
-            style={{ padding:"9px 6px", border:"none", borderRadius:8, cursor:"pointer",
+            style={{ padding:"9px 6px", border:"none", borderRadius:10, cursor:"pointer",
               display:"flex", flexDirection:"column", alignItems:"center", gap:3,
               fontFamily:"inherit", fontWeight:700, fontSize:12.5, lineHeight:1.25, transition:"all .15s",
               textAlign:"center", whiteSpace:"normal", wordBreak:"break-word",
@@ -1523,13 +1523,13 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
       </div>
 
       {/* Filter Panel */}
-      <div style={{ background:T.white, border:`1px solid ${T.gray200}`, borderRadius:10,
+      <div style={{ background:T.white, border:`1px solid ${T.gray200}`, borderRadius:12,
         padding:"14px 16px", marginBottom:16, display:"flex", gap:12, flexWrap:"wrap", alignItems:"flex-end" }}>
         
         {/* Filter Wilayah — disembunyikan untuk Sales yang wilayahnya terkunci,
             dan untuk mode Siklus (yang punya field wilayah sendiri di bawah) */}
         {mode==="siklus" ? null : !bisaPilihWilayah ? (
-          <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
+          <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:10,
             padding:"8px 14px", fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8, flex:1, minWidth:160 }}>
             <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "Belum diatur — hubungi Admin"}</b>
           </div>
@@ -1537,7 +1537,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           <div style={{ minWidth:160, flex:1 }}>
             <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Wilayah</div>
             <select value={filterWilayah} onChange={e=>{ setFilterWilayah(e.target.value); setFilterRute(""); }}
-              style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+              style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
               <option value="">{isSalesRestricted ? "Semua wilayahku" : "Semua Wilayah"}</option>
               {wilayahOpts.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
@@ -1554,7 +1554,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
         {mode==="siklus" && (
           <>
             {!bisaPilihWilayah ? (
-              <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
+              <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:10,
                 padding:"8px 14px", fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8, flex:1, minWidth:160 }}>
                 <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "Belum diatur — hubungi Admin"}</b>
               </div>
@@ -1600,7 +1600,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
               const segs = siklusSegmentsPerWilayahAll[wilId] || [];
               const range = filterSiklusRanges[wilId] || { start:"", end:"" };
               return (
-                <div key={wilId} style={{ border:`1px solid ${T.gray200}`, borderRadius:8, padding:"8px 12px",
+                <div key={wilId} style={{ border:`1px solid ${T.gray200}`, borderRadius:10, padding:"8px 12px",
                   display:"flex", flexWrap:"wrap", alignItems:"center", gap:10, background:T.gray50 || "#fafafa" }}>
                   <div style={{ fontSize:12, fontWeight:800, color:T.gray800 || T.gray600, minWidth:110 }}>{nama}</div>
                   {segs.length>1 && (
@@ -1622,12 +1622,12 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
                   <div>
                     <div style={{ fontSize:10, fontWeight:600, color:T.gray600, marginBottom:2 }}>Dari Tanggal</div>
                     <input type="date" value={range.start||""} onChange={e=>updateSiklusRangeField(wilId,"start",e.target.value)}
-                      style={{ padding:"6px 9px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }} />
+                      style={{ padding:"6px 9px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }} />
                   </div>
                   <div>
                     <div style={{ fontSize:10, fontWeight:600, color:T.gray600, marginBottom:2 }}>Sampai Tanggal</div>
                     <input type="date" value={range.end||""} onChange={e=>updateSiklusRangeField(wilId,"end",e.target.value)}
-                      style={{ padding:"6px 9px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }} />
+                      style={{ padding:"6px 9px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }} />
                   </div>
                 </div>
               );
@@ -1642,12 +1642,12 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
             <div style={{ minWidth:160 }}>
               <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Tanggal</div>
               <input type="date" value={filterTanggal} onChange={e=>setFilterTanggal(e.target.value)}
-                style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }} />
+                style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }} />
             </div>
             <div style={{ minWidth:160, flex:1 }}>
               <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Rute</div>
               <select value={filterRute} onChange={e=>setFilterRute(e.target.value)}
-                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
                 <option value="">Semua Rute</option>
                 {ruteOpts.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
@@ -1660,7 +1660,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           <div style={{ minWidth:160 }}>
             <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Bulan</div>
             <input type="month" value={filterBulan} onChange={e=>setFilterBulan(e.target.value)}
-              style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }} />
+              style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }} />
           </div>
         )}
 
@@ -1669,7 +1669,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           <div style={{ minWidth:120 }}>
             <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Tahun</div>
             <select value={filterTahun} onChange={e=>setFilterTahun(e.target.value)}
-              style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+              style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
               {tahunList.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
@@ -1678,7 +1678,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           <div style={{ minWidth:140 }}>
             <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Kuartal</div>
             <select value={filterKuartal} onChange={e=>setFilterKuartal(e.target.value)}
-              style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+              style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
               {[["1","Q1 (Jan–Mar)"],["2","Q2 (Apr–Jun)"],["3","Q3 (Jul–Sep)"],["4","Q4 (Okt–Des)"]].map(([v,l])=>(
                 <option key={v} value={v}>{l}</option>
               ))}
@@ -1692,7 +1692,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
             <div style={{ minWidth:140 }}>
               <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Tipe Periode</div>
               <select value={perputaranPeriodeType} onChange={e=>setPerputaranPeriodeType(e.target.value)}
-                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+                style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
                 <option value="bulanan">Bulanan</option>
                 <option value="kuartal">Kuartal</option>
                 <option value="tahunan">Tahunan</option>
@@ -1702,14 +1702,14 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
               <div style={{ minWidth:160 }}>
                 <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Bulan</div>
                 <input type="month" value={filterBulan} onChange={e=>setFilterBulan(e.target.value)}
-                  style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }} />
+                  style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }} />
               </div>
             )}
             {(perputaranPeriodeType==="kuartal" || perputaranPeriodeType==="tahunan") && (
               <div style={{ minWidth:120 }}>
                 <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Tahun</div>
                 <select value={filterTahun} onChange={e=>setFilterTahun(e.target.value)}
-                  style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+                  style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
                   {tahunList.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
@@ -1718,7 +1718,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
               <div style={{ minWidth:140 }}>
                 <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Kuartal</div>
                 <select value={filterKuartal} onChange={e=>setFilterKuartal(e.target.value)}
-                  style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white }}>
+                  style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white }}>
                   {[["1","Q1 (Jan–Mar)"],["2","Q2 (Apr–Jun)"],["3","Q3 (Jul–Sep)"],["4","Q4 (Okt–Des)"]].map(([v,l])=>(
                     <option key={v} value={v}>{l}</option>
                   ))}
@@ -1730,7 +1730,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
 
         {/* Filter khusus Ranking Toko */}
         {mode==="ranking" && (() => {
-          const selS = { width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", background:T.white };
+          const selS = { width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white };
           const lblS = { fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 };
           const chipS = (aktif) => ({ padding:"6px 12px", borderRadius:16, fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit",
             border:`1.5px solid ${aktif?T.green:T.gray200}`, background:aktif?T.green:T.white, color:aktif?"#fff":T.gray700 });
@@ -1842,7 +1842,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
       <BannerTahunBelumDimuat tahun={periodeBelumDimuatRekap} onMuat={onMuatTahun} konteks="Rekap di bawah ini" />
       {periodeArsipOverlapRekap.length > 0 && (
         <div style={{ display:"flex", gap:10, alignItems:"flex-start", padding:"12px 14px", background:T.orangeLt,
-          border:`1.5px solid ${T.orange}55`, borderRadius:10, marginBottom:16 }}>
+          border:`1.5px solid ${T.orange}55`, borderRadius:12, marginBottom:16 }}>
           <Icon.warning size={18} strokeWidth={2} color={T.orange} style={{ flexShrink:0, marginTop:1 }} />
           <div style={{ fontSize:12.5, color:T.gray700, lineHeight:1.5 }}>
             <b style={{ color:T.orange }}>Periode ini menyentuh tahun yang sudah diarsipkan ({periodeArsipOverlapRekap.join(", ")}).</b> Rekap
@@ -1948,7 +1948,7 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
       )}
 
       {/* Title Banner */}
-      <div style={{ background:T.green, borderRadius:10, padding:"12px 18px", marginBottom:14,
+      <div style={{ background:T.green, borderRadius:12, padding:"12px 18px", marginBottom:14,
         display:"flex", justifyContent:"space-between", alignItems:"center" }}>
         <div style={{ color:"#fff", fontWeight:800, fontSize:15 }}>{activeTitle}</div>
         <div style={{ color:"rgba(255,255,255,.8)", fontSize:12 }}>

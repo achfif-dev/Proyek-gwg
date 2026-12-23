@@ -230,7 +230,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
 
   return (
     <div>
-      <details style={{ border:`1px solid ${T.gray200}`, borderRadius:10, background:T.white, marginBottom:14 }}>
+      <details style={{ border:`1px solid ${T.gray200}`, borderRadius:12, background:T.white, marginBottom:14 }}>
         <summary style={{ cursor:"pointer", padding:"12px 14px", fontSize:13, fontWeight:700, color:T.gray800, lineHeight:1.6 }}>
           Pengaturan Kunjungan & Akuntansi
           <span style={{ display:"block", fontSize:11.5, fontWeight:500, color:T.gray600 }}>
@@ -238,17 +238,17 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           </span>
         </summary>
         <div style={{ padding:"0 12px" }}>
-        <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
+        <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
           <input type="checkbox" checked={!!aturanLokasi?.wajib} onChange={e=>ubahWajibLokasi(e.target.checked)} style={{ marginTop:3 }} />
           <span><b>Wajib tag lokasi setiap kunjungan sales</b>
             <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol dan penjualan luar rute. Lokasi hanya terlihat oleh Admin/Manajer. Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
         </label>
-        <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
+        <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
           <input type="checkbox" checked={!!aturanFoto?.wajib} onChange={e=>ubahWajibFoto(e.target.checked)} style={{ marginTop:3 }} />
           <span><b>Wajib foto setiap kunjungan sales</b>
             <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol: Sales harus melampirkan minimal 1 foto (toko, produk, atau etalase). Tidak berlaku jika foto belum diaktifkan (Cloudinary). Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
         </label>
-        <div style={{ fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
+        <div style={{ fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px", marginBottom:14 }}>
           <b>Akuntansi (jurnal & Neraca lengkap)</b>{" "}
           <span style={{ fontSize:11.5, color:mulaiAkuntansi ? T.green : T.gray600, fontWeight:700 }}>{mulaiAkuntansi ? `Aktif sejak ${mulaiAkuntansi}` : "Belum diaktifkan"}</span>
           <span style={{ display:"block", fontSize:11.5, color:T.gray600, margin:"4px 0 8px" }}>
@@ -259,7 +259,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
             {!mulaiAkuntansi && (
               <>
                 <input type="date" value={tglMulaiAkunt} onChange={e=>setTglMulaiAkunt(e.target.value)}
-                  style={{ padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:12, fontFamily:"inherit" }} />
+                  style={{ padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit" }} />
                 <Btn size="sm" onClick={aktifkanAkuntansi}>Aktifkan mulai tanggal ini</Btn>
               </>
             )}
@@ -280,7 +280,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
         </div>
       </div>
       {isEmergencyAdmin && (
-        <div style={{ background:T.redLt, border:`1.5px solid #FCA5A5`, borderRadius:10, padding:"12px 16px",
+        <div style={{ background:T.redLt, border:`1.5px solid #FCA5A5`, borderRadius:12, padding:"12px 16px",
           marginBottom:16, fontSize:13, color:T.red, lineHeight:1.6, fontWeight:600 }}>
           <Icon.siren size={15} strokeWidth={2} style={{verticalAlign:"-3px", marginRight:6}} /> Sistem mendeteksi tidak ada satupun pengguna dengan role <b>Admin</b> di database — Anda
           diberi akses Admin <b>sementara</b> agar bisa memperbaiki ini. Segera ubah role akun Anda
@@ -304,7 +304,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
         </div>
       )}
       {(perluDiperbaiki.length > 0 || duplikatLama.length > 0) && (
-        <div style={{ background:"#FFFBEB", border:"1.5px solid #F59E0B", borderRadius:10, padding:"12px 16px",
+        <div style={{ background:"#FFFBEB", border:"1.5px solid #F59E0B", borderRadius:12, padding:"12px 16px",
           marginBottom:16, fontSize:13, color:"#92400E", lineHeight:1.6 }}>
           {perluDiperbaiki.length > 0 && (
             <div style={{ display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
@@ -323,7 +323,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
           )}
         </div>
       )}
-      <div style={{ background:T.blueLt, border:`1px solid #BFDBFE`, borderRadius:10, padding:"10px 14px",
+      <div style={{ background:T.blueLt, border:`1px solid #BFDBFE`, borderRadius:12, padding:"10px 14px",
         marginBottom:16, fontSize:12, color:T.gray600, lineHeight:1.6 }}>
         <Icon.idea size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Akun Google baru yang login langsung muncul otomatis di tabel di bawah dengan role <b>Viewer</b> —
         tidak perlu input manual nama/email. Viewer <b>belum bisa melihat data</b> maupun mengubah apa pun.
@@ -351,7 +351,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
                   const aktif = wilayahForm.includes(w.id);
                   return (
                     <label key={w.id} style={{ display:"flex", alignItems:"center", gap:6, padding:"6px 10px", cursor:"pointer",
-                      border:`1.5px solid ${aktif?T.green:T.gray200}`, background:aktif?T.greenLt:T.white, borderRadius:8, fontSize:13 }}>
+                      border:`1.5px solid ${aktif?T.green:T.gray200}`, background:aktif?T.greenLt:T.white, borderRadius:10, fontSize:13 }}>
                       <input type="checkbox" checked={aktif} onChange={e=>toggleWilayah(w.id, e.target.checked)} style={{ accentColor:T.green }} />
                       {w.nama}
                     </label>
@@ -438,7 +438,7 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
             <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
               {blockedList.map(b => (
                 <div key={b.key} style={{ display:"flex", alignItems:"center", justifyContent:"space-between",
-                  background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px" }}>
+                  background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px" }}>
                   <span style={{ fontSize:13, color:T.gray800, wordBreak:"break-all" }}>{b.email}</span>
                   <Btn size="sm" variant="secondary" onClick={()=>pulihkanEmail(b.key)}>Pulihkan</Btn>
                 </div>

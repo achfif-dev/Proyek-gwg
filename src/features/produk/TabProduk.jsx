@@ -96,14 +96,14 @@ function TabProdukImpl({ db, addRecord, updateRecord, deleteRecord }) {
             <button onClick={()=>moveProduk(row.id,-1)} disabled={idx<=0}
               title="Naikkan urutan"
               style={{ border:`1px solid ${T.gray200}`, background:idx<=0?T.gray50:"#fff",
-                borderRadius:6, width:26, height:26, display:"flex", alignItems:"center", justifyContent:"center",
+                borderRadius:10, width:26, height:26, display:"flex", alignItems:"center", justifyContent:"center",
                 cursor:idx<=0?"default":"pointer", color:idx<=0?T.gray300:T.gray600 }}>
               <Icon.arrowUp size={13} strokeWidth={2.5}/>
             </button>
             <button onClick={()=>moveProduk(row.id,1)} disabled={idx>=produkUrut.length-1}
               title="Turunkan urutan"
               style={{ border:`1px solid ${T.gray200}`, background:idx>=produkUrut.length-1?T.gray50:"#fff",
-                borderRadius:6, width:26, height:26, display:"flex", alignItems:"center", justifyContent:"center",
+                borderRadius:10, width:26, height:26, display:"flex", alignItems:"center", justifyContent:"center",
                 cursor:idx>=produkUrut.length-1?"default":"pointer", color:idx>=produkUrut.length-1?T.gray300:T.gray600 }}>
               <Icon.arrowDown size={13} strokeWidth={2.5}/>
             </button>

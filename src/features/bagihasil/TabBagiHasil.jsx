@@ -388,7 +388,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               {["bulanan","tahunan","kustom"].map(m=>(
                 <button key={m} onClick={()=>setPeriodeMode(m)}
                   style={{ padding:"6px 14px", border:`1.5px solid ${periodeMode===m?T.green:T.gray200}`,
-                    borderRadius:7, background:periodeMode===m?T.greenLt:T.white, cursor:"pointer",
+                    borderRadius:10, background:periodeMode===m?T.greenLt:T.white, cursor:"pointer",
                     fontSize:12, fontWeight:600, color:periodeMode===m?T.green:T.gray600, fontFamily:"inherit" }}>
                   <span style={{display:"inline-flex",alignItems:"center",gap:4}}>{m==="bulanan"?<Icon.calendar size={13} strokeWidth={2}/>:m==="tahunan"?<Icon.calendarDays size={13} strokeWidth={2}/>:<Icon.pin size={13} strokeWidth={2}/>}{m==="bulanan"?"Bulanan":m==="tahunan"?"Tahunan":"Kustom"}</span>
                 </button>
@@ -399,14 +399,14 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             <div style={{ flex:1, minWidth:160 }}>
               <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Bulan</div>
               <input type="month" value={filterBulan} onChange={e=>setFilterBulan(e.target.value)}
-                style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit" }} />
+                style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit" }} />
             </div>
           )}
           {periodeMode==="tahunan" && (
             <div style={{ flex:1, minWidth:120 }}>
               <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Tahun</div>
               <select value={filterTahun} onChange={e=>setFilterTahun(e.target.value)}
-                style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit" }}>
+                style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit" }}>
                 {[...new Set([...kontrol.map(k=>k.tanggal?.slice(0,4)).filter(Boolean), String(new Date().getFullYear())])].sort().reverse().map(y=>(
                   <option key={y} value={y}>{y}</option>
                 ))}
@@ -418,16 +418,16 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               <div style={{ flex:1, minWidth:140 }}>
                 <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Dari Tanggal</div>
                 <input type="date" value={filterStart} onChange={e=>setFilterStart(e.target.value)}
-                  style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit" }} />
+                  style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit" }} />
               </div>
               <div style={{ flex:1, minWidth:140 }}>
                 <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Sampai Tanggal</div>
                 <input type="date" value={filterEnd} onChange={e=>setFilterEnd(e.target.value)}
-                  style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit" }} />
+                  style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit" }} />
               </div>
             </>
           )}
-          <div style={{ padding:"8px 16px", background:T.greenLt, borderRadius:8, border:`1px solid ${T.green}33`, fontSize:13 }}>
+          <div style={{ padding:"8px 16px", background:T.greenLt, borderRadius:10, border:`1px solid ${T.green}33`, fontSize:13 }}>
             <b style={{ color:T.green }}>Periode:</b> {PERIODE_LABELS[periodeMode]}
           </div>
         </div>
@@ -436,7 +436,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
       <BannerTahunBelumDimuat tahun={periodeBelumDimuat} onMuat={onMuatTahun} konteks="Angka Pendapatan, Laba, Neraca, dan Pajak di bawah ini" />
       {periodeArsipOverlap.length > 0 && (
         <div style={{ display:"flex", gap:10, alignItems:"flex-start", padding:"12px 14px", background:T.orangeLt,
-          border:`1.5px solid ${T.orange}55`, borderRadius:10, marginBottom:16 }}>
+          border:`1.5px solid ${T.orange}55`, borderRadius:12, marginBottom:16 }}>
           <Icon.warning size={18} strokeWidth={2} color={T.orange} style={{ flexShrink:0, marginTop:1 }} />
           <div style={{ fontSize:12.5, color:T.gray700, lineHeight:1.5 }}>
             <b style={{ color:T.orange }}>Periode ini menyentuh tahun yang sudah diarsipkan ({periodeArsipOverlap.join(", ")}).</b> Angka
@@ -469,15 +469,15 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             </span>
           </div>
           {akuntansi.metodeHpp==="otomatis" && akuntansi.hppInfo.adaYangBelumIsi && (
-            <div style={{ fontSize:11, color:T.orange, marginBottom:10, padding:"6px 10px", background:T.orangeLt, borderRadius:6 }}>
+            <div style={{ fontSize:11, color:T.orange, marginBottom:10, padding:"6px 10px", background:T.orangeLt, borderRadius:10 }}>
               <Icon.warning size={11} strokeWidth={2} style={{verticalAlign:"-1px", marginRight:4}} /> Ada produk terjual yang belum diisi Harga Modal/HPP — Laba Kotor di bawah bisa under-estimate biaya (HPP produk itu dianggap Rp0).
             </div>
           )}
 
           {/* Pendapatan */}
           <div style={{ marginBottom:14 }}>
-            <div style={{ fontSize:12, fontWeight:700, color:T.gray600, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.06em" }}>I. Pendapatan</div>
-            <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 12px", background:T.greenLt, borderRadius:7 }}>
+            <div style={{ fontSize:12, fontWeight:700, color:T.gray600, marginBottom:8, letterSpacing:"0.06em" }}>I. Pendapatan</div>
+            <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 12px", background:T.greenLt, borderRadius:10 }}>
               <span style={{ fontSize:13 }}>Pendapatan Konsinyasi</span>
               <span style={{ fontWeight:700, color:T.green }}>{fmtRp(akuntansi.pendapatan)}</span>
             </div>
@@ -491,7 +491,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
 
           {/* Beban Usaha — list dinamis, diatur di tombol Konfigurasi */}
           <div style={{ marginBottom:14 }}>
-            <div style={{ fontSize:12, fontWeight:700, color:T.gray600, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.06em" }}>II. Beban Usaha</div>
+            <div style={{ fontSize:12, fontWeight:700, color:T.gray600, marginBottom:8, letterSpacing:"0.06em" }}>II. Beban Usaha</div>
             {akuntansi.bebanUsahaDetail.length === 0 ? (
               <div style={{ fontSize:12, color:T.gray400, padding:"6px 12px" }}>Belum ada item Beban Usaha — atur lewat tombol Konfigurasi.</div>
             ) : akuntansi.bebanUsahaDetail.map((b,i)=>(
@@ -515,7 +515,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               <span style={{ fontSize:13, color:T.gray600 }}>Biaya Amortisasi (Aset Tetap) <span title="Dihitung otomatis dari daftar aset di Neraca Keuangan → Amortisasi" style={{ fontSize:10, color:T.gray400 }}>(otomatis)</span></span>
               <span style={{ fontSize:13, color:T.red }}>({fmtRp(akuntansi.biayaAmortisasi)})</span>
             </div>
-            <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 12px", background:T.redLt, borderRadius:7, marginTop:6 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 12px", background:T.redLt, borderRadius:10, marginTop:6 }}>
               <span style={{ fontSize:13, fontWeight:700 }}>Total Beban Usaha</span>
               <span style={{ fontWeight:700, color:T.red }}>({fmtRp(akuntansi.totalBiaya)})</span>
             </div>
@@ -523,7 +523,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
 
           {/* Laba */}
           <div style={{ borderTop:`2px solid ${T.gray200}`, paddingTop:10 }}>
-            <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 12px", background:T.gray50, borderRadius:7, marginBottom:6 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", padding:"8px 12px", background:T.gray50, borderRadius:10, marginBottom:6 }}>
               <span style={{ fontSize:13, fontWeight:600 }}>Laba Kotor{akuntansi.metodeHpp==="otomatis" && " (Riil, dari HPP)"}</span>
               <span style={{ fontWeight:700 }}>{fmtRp(akuntansi.labaKotor)}</span>
             </div>
@@ -541,7 +541,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             )}
             <div style={{ display:"flex", justifyContent:"space-between", padding:"12px 16px",
               background:`linear-gradient(135deg, ${T.green} 0%, ${T.greenMid} 100%)`,
-              borderRadius:10, marginTop:8 }}>
+              borderRadius:12, marginTop:8 }}>
               <span style={{ fontSize:14, fontWeight:700, color:"#fff", display:"inline-flex", alignItems:"center", gap:6 }}><Icon.wallet size={15} strokeWidth={2} /> LABA BERSIH / SHU</span>
               <span style={{ fontSize:16, fontWeight:900, color:"#fff" }}>{fmtRp(akuntansi.labaBersihFinal)}</span>
             </div>
@@ -562,7 +562,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
 
           {/* Validasi total pct */}
           {(totalPctLaba > 100 || totalPctRev > 100) && (
-            <div style={{ background:T.redLt, border:`1px solid #FCA5A5`, borderRadius:8, padding:"8px 12px", marginBottom:12, fontSize:12, color:T.red }}>
+            <div style={{ background:T.redLt, border:`1px solid #FCA5A5`, borderRadius:10, padding:"8px 12px", marginBottom:12, fontSize:12, color:T.red }}>
               <Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Total persentase dari {totalPctLaba>100?"laba":"revenue"} melebihi 100% ({totalPctLaba>100?totalPctLaba:totalPctRev}%). Harap periksa konfigurasi.
             </div>
           )}
@@ -585,7 +585,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                 return (
                 <div key={p.id} style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
                   flexWrap:"wrap", rowGap:10, columnGap:10,
-                  padding:"10px 14px", borderRadius:10, marginBottom:10,
+                  padding:"10px 14px", borderRadius:12, marginBottom:10,
                   background:p.warna+"12", border:`1.5px solid ${p.warna}30` }}>
                   <div style={{ display:"flex", alignItems:"center", gap:10, minWidth:0, flex:"1 1 140px" }}>
                     <div style={{ width:10, height:10, borderRadius:"50%", background:p.warna, flexShrink:0 }} />
@@ -620,14 +620,14 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
 
               <div style={{ borderTop:`2px solid ${T.gray200}`, paddingTop:12, marginTop:4,
                 display:"flex", justifyContent:"space-between", padding:"12px 14px",
-                background:T.goldLt, borderRadius:10, border:`1px solid ${T.gold}44` }}>
+                background:T.goldLt, borderRadius:12, border:`1px solid ${T.gold}44` }}>
                 <span style={{ fontSize:13, fontWeight:700, color:T.gray800 }}>Total Distribusi</span>
                 <span style={{ fontSize:16, fontWeight:900, color:T.gold }}>{fmtRp(akuntansi.totalDibagi)}</span>
               </div>
 
               {/* Sisa laba undistributed */}
               {akuntansi.labaBersihFinal - akuntansi.pihakList.filter(p=>p.basis==="laba").reduce((s,p)=>s+p.nominal,0) > 0 && (
-                <div style={{ marginTop:8, padding:"8px 14px", background:T.gray50, borderRadius:8, display:"flex", justifyContent:"space-between", fontSize:12 }}>
+                <div style={{ marginTop:8, padding:"8px 14px", background:T.gray50, borderRadius:10, display:"flex", justifyContent:"space-between", fontSize:12 }}>
                   <span style={{ color:T.gray600 }}>Laba tersisa (belum dibagi)</span>
                   <span style={{ fontWeight:700, color:T.gray800 }}>
                     {fmtRp(akuntansi.labaBersihFinal - akuntansi.pihakList.filter(p=>p.basis==="laba").reduce((s,p)=>s+p.nominal,0))}
@@ -795,7 +795,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               ].map(m=>(
                 <button key={m.key} onClick={()=>setCfgDraft(p=>({...p, metodeHpp:m.key}))}
                   style={{ flex:1, padding:"9px 12px", border:`1.5px solid ${(cfgDraft.metodeHpp||"manual")===m.key?T.green:T.gray200}`,
-                    borderRadius:8, background:(cfgDraft.metodeHpp||"manual")===m.key?T.greenLt:T.white, cursor:"pointer",
+                    borderRadius:10, background:(cfgDraft.metodeHpp||"manual")===m.key?T.greenLt:T.white, cursor:"pointer",
                     fontFamily:"inherit", fontSize:12, fontWeight:700, color:(cfgDraft.metodeHpp||"manual")===m.key?T.green:T.gray600 }}>
                   {m.label}
                 </button>
@@ -807,7 +807,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                 <div style={{ display:"flex", gap:8 }}>
                   {[{ v:false, l:"Tidak dihitung" }, { v:true, l:"Dihitung" }].map(o=>(
                     <button key={o.l} onClick={()=>setCfgDraft(p=>({...p, bonusMasukHpp:o.v}))}
-                      style={{ flex:1, padding:"8px 10px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700,
+                      style={{ flex:1, padding:"8px 10px", borderRadius:10, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700,
                         border:`1.5px solid ${!!cfgDraft.bonusMasukHpp===o.v?T.green:T.gray200}`,
                         background:!!cfgDraft.bonusMasukHpp===o.v?T.greenLt:T.white, color:!!cfgDraft.bonusMasukHpp===o.v?T.green:T.gray600 }}>
                       {o.l}
@@ -822,9 +822,9 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                   <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Margin Laba Kotor (%)</label>
                   <input type="number" value={cfgDraft.marginLaba||70} min={0} max={100}
                     onChange={e=>setCfgDraft(p=>({...p, marginLaba:e.target.value}))}
-                    style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit" }} />
+                    style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit" }} />
                 </div>
-                <div style={{ flex:1, padding:"8px 12px", background:T.greenLt, borderRadius:8, fontSize:12 }}>
+                <div style={{ flex:1, padding:"8px 12px", background:T.greenLt, borderRadius:10, fontSize:12 }}>
                   <div style={{ color:T.green, fontWeight:600 }}>Laba Kotor (asumsi):</div>
                   <div style={{ fontSize:16, fontWeight:800, color:T.green }}>
                     {fmtRp(revPeriode.rev * ((cfgDraft.marginLaba||70)/100))}
@@ -832,7 +832,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                 </div>
               </div>
             ) : (
-              <div style={{ padding:"10px 14px", background: akuntansi.hppInfo.adaYangBelumIsi ? T.orangeLt : T.greenLt, borderRadius:8, fontSize:12, color:T.gray700 }}>
+              <div style={{ padding:"10px 14px", background: akuntansi.hppInfo.adaYangBelumIsi ? T.orangeLt : T.greenLt, borderRadius:10, fontSize:12, color:T.gray700 }}>
                 {akuntansi.hppInfo.adaYangBelumIsi ? (
                   <><Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} />Ada produk terjual yang belum diisi <b>Harga Modal/HPP</b> di Master Produk — HPP-nya dihitung Rp0 sementara, jadi Laba Kotor bisa <b>terlalu tinggi</b>. Lengkapi dulu di tab Master Produk untuk hasil akurat.</>
                 ) : (
@@ -846,7 +846,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               <div style={{ fontSize:13, fontWeight:700, color:T.gray700 }}>
                 <Icon.money size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Beban Usaha
               </div>
-              <button onClick={tambahBebanUsaha} style={{ display:"flex", alignItems:"center", gap:4, padding:"4px 10px", borderRadius:6,
+              <button onClick={tambahBebanUsaha} style={{ display:"flex", alignItems:"center", gap:4, padding:"4px 10px", borderRadius:10,
                 border:`1px solid ${T.green}`, background:T.greenLt, color:T.green, fontSize:11, fontWeight:700, fontFamily:"inherit", cursor:"pointer" }}>
                 <Icon.add size={12} strokeWidth={2.5} /> Tambah Item
               </button>
@@ -857,18 +857,18 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               <React.Fragment key={b.id}>
               <div key={b.id} style={{ display:"flex", gap:8, marginBottom:8, alignItems:"center" }}>
                 <input value={b.nama} onChange={e=>updateBebanUsaha(b.id,"nama",e.target.value)} placeholder="Nama beban, cth: Gaji Karyawan"
-                  style={{ flex:"1.4 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
+                  style={{ flex:"1.4 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
                 <input type="number" value={nilaiInput(b.nominal)} min={0} onChange={e=>updateBebanUsaha(b.id,"nominal",e.target.value)} placeholder="Rp / bln"
-                  style={{ flex:"1 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
+                  style={{ flex:"1 1 0%", minWidth:0, padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }} />
                 <select value={b.frekuensi||"bulanan"} onChange={e=>updateBebanUsaha(b.id,"frekuensi",e.target.value)}
                   title="Bulanan = nominal dikali otomatis sesuai jumlah bulan periode laporan. Sekali = nominal dihitung utuh 1x, tidak dikali."
-                  style={{ flex:"0.9 1 0%", minWidth:0, padding:"7px 8px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }}>
+                  style={{ flex:"0.9 1 0%", minWidth:0, padding:"7px 8px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", boxSizing:"border-box" }}>
                   <option value="bulanan">Bulanan</option>
                   <option value="sekali">Sekali</option>
                   <option value="siklus">Siklus</option>
                 </select>
                 <button onClick={()=>hapusBebanUsaha(b.id)} title="Hapus item"
-                  style={{ border:"none", background:T.redLt, color:T.red, borderRadius:6, width:28, height:28, display:"flex",
+                  style={{ border:"none", background:T.redLt, color:T.red, borderRadius:10, width:28, height:28, display:"flex",
                     alignItems:"center", justifyContent:"center", cursor:"pointer", flexShrink:0 }}>
                   <Icon.delete size={13} strokeWidth={2} />
                 </button>
@@ -887,7 +887,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                       </select>
                       {b.wilayahId2 && [["wilayah","Bayar per wilayah"],["gabungan","Per putaran gabungan"]].map(([v,l])=>(
                         <button key={v} type="button" onClick={()=>updateBebanUsaha(b.id,"modeSiklus",v)}
-                          style={{ fontWeight:(b.modeSiklus||"wilayah")===v?700:400, border:`1.5px solid ${(b.modeSiklus||"wilayah")===v?T.green:T.gray200}`, borderRadius:6, background:(b.modeSiklus||"wilayah")===v?T.greenLt:T.white }}>
+                          style={{ fontWeight:(b.modeSiklus||"wilayah")===v?700:400, border:`1.5px solid ${(b.modeSiklus||"wilayah")===v?T.green:T.gray200}`, borderRadius:10, background:(b.modeSiklus||"wilayah")===v?T.greenLt:T.white }}>
                           {l}
                         </button>
                       ))}
@@ -951,15 +951,15 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
                     <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Rp per pcs terjual</label>
                     <input type="number" value={cfgDraft.danaCadangan?.rpPerPcs??500} min={0}
                       onChange={e=>setCfgDraft(p=>({...p, danaCadangan:{...p.danaCadangan, rpPerPcs:e.target.value}}))}
-                      style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                      style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                   </div>
                   <div>
                     <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Label / Keterangan</label>
                     <input value={cfgDraft.danaCadangan?.keterangan||""} onChange={e=>setCfgDraft(p=>({...p, danaCadangan:{...p.danaCadangan, keterangan:e.target.value}}))}
-                      style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                      style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                   </div>
                 </div>
-                <div style={{ padding:"8px 12px", background:T.goldLt, borderRadius:7, fontSize:12, color:T.gray700 }}>
+                <div style={{ padding:"8px 12px", background:T.goldLt, borderRadius:10, fontSize:12, color:T.gray700 }}>
                   Estimasi periode berjalan: {fmt(revPeriode.terjualTotal)} pcs × {fmtRp(Number(cfgDraft.danaCadangan?.rpPerPcs)||0)} = <b>{fmtRp(revPeriode.terjualTotal * (Number(cfgDraft.danaCadangan?.rpPerPcs)||0))}</b>
                 </div>
               </>
@@ -973,7 +973,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
               <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Modal Disetor / Total Ekuitas (Rp)</label>
               <input type="number" value={nilaiInput(cfgDraft.modalDisetor)} placeholder="-" min={0}
                 onChange={e=>setCfgDraft(p=>({...p, modalDisetor:e.target.value}))}
-                style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                style={{ width:"100%", padding:"7px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
               <div style={{ fontSize:11, color:T.gray400, marginTop:3 }}>Total modal yang disetorkan Pemilik & Investor — dipakai sebagai pembagi di ROE (Return on Equity) pada tab Neraca Keuangan.</div>
             </div>
           </div>
@@ -991,19 +991,19 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Nama Pihak *</label>
             <input value={formPihak.nama||""} onChange={e=>setFormPihak(p=>({...p,nama:e.target.value}))}
               placeholder="cth: Pemilik, Investor, Manajer..."
-              style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+              style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
           </div>
           <div className="gw-grid2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:12 }}>
             <div>
               <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Persentase (%)</label>
               <input type="number" value={nilaiInput(formPihak.pct)} placeholder="-" min={0} max={100}
                 onChange={e=>setFormPihak(p=>({...p,pct:e.target.value}))}
-                style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
             </div>
             <div>
               <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Basis Perhitungan</label>
               <select value={formPihak.basis||"laba"} onChange={e=>setFormPihak(p=>({...p,basis:e.target.value}))}
-                style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit" }}>
+                style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit" }}>
                 <option value="laba">Dari Laba Bersih</option>
                 <option value="revenue">Dari Total Revenue</option>
               </select>
@@ -1013,18 +1013,18 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
             <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Keterangan</label>
             <input value={formPihak.keterangan||""} onChange={e=>setFormPihak(p=>({...p,keterangan:e.target.value}))}
               placeholder="cth: Return on investment, bonus kinerja..."
-              style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+              style={{ width:"100%", padding:"8px 12px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
           </div>
           <div style={{ marginBottom:16 }}>
             <label style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"block", marginBottom:4 }}>Warna Identitas</label>
             <div style={{ display:"flex", alignItems:"center", gap:10 }}>
               <input type="color" value={formPihak.warna||"#4B5563"} onChange={e=>setFormPihak(p=>({...p,warna:e.target.value}))}
-                style={{ width:40, height:36, border:"none", borderRadius:8, cursor:"pointer", padding:2 }} />
+                style={{ width:40, height:36, border:"none", borderRadius:10, cursor:"pointer", padding:2 }} />
               <span style={{ fontSize:12, color:T.gray600 }}>Pilih warna untuk identifikasi visual pihak ini</span>
             </div>
           </div>
           {/* Preview nominal */}
-          <div style={{ background:T.goldLt, borderRadius:8, padding:"10px 14px", marginBottom:16, fontSize:13 }}>
+          <div style={{ background:T.goldLt, borderRadius:10, padding:"10px 14px", marginBottom:16, fontSize:13 }}>
             <div style={{ color:T.gray600 }}>Preview nominal ({formPihak.pct}% dari {formPihak.basis==="laba"?"laba bersih":"revenue"}):</div>
             <div style={{ fontSize:16, fontWeight:800, color:T.gold }}>
               {fmtRp((formPihak.basis==="laba" ? Math.max(akuntansi.labaBersihFinal,0) : akuntansi.pendapatan) * ((Number(formPihak.pct)||0)/100))}

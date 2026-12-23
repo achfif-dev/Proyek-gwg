@@ -226,7 +226,7 @@ function TabWilayahImpl({ db, addRecord, updateRecord, deleteRecord }) {
         </div>
       </div>
       {totalDup > 0 && (
-        <div style={{ background:T.redLt, color:T.red, padding:"10px 14px", borderRadius:10,
+        <div style={{ background:T.redLt, color:T.red, padding:"10px 14px", borderRadius:12,
           fontSize:13, marginBottom:14, display:"flex", alignItems:"center", gap:8 }}>
           <Icon.warning size={15} strokeWidth={2} style={{flexShrink:0}} /> Ditemukan nama wilayah yang duplikat (mis. dua "Bangkalan Utara"). Ini bisa membuat
           nama wilayah muncul dua kali di semua filter. Klik <b>"Gabungkan {totalDup} Duplikat"</b> untuk

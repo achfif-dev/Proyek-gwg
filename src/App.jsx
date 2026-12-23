@@ -555,6 +555,11 @@ export default function GWGSuperApp() {
          seluruh lebar baris (tidak menyisakan kolom kosong di desktop). */
       .gw-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-bottom: 16px; }
       /* Judul kolom semua tab: tanpa huruf kapital semua */
+      /* Kontrol isian & tombol seragam di semua tab */
+      .gw-content select, .gw-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), .gw-content textarea { border-radius: 10px !important; min-height: 36px; }
+      .gw-content button { transition: filter .15s, box-shadow .15s; }
+      .gw-content button:not(:disabled):hover { filter: brightness(.96); }
+      .gw-content :is(button, select, input, textarea):focus-visible { outline: 2px solid #6366F1; outline-offset: 2px; }
       .gw-content th { text-transform: none !important; letter-spacing: 0 !important; }
       .gw-content th, .gw-content td { font-variant-numeric: tabular-nums; }
       .gw-statcard { container-type: inline-size; min-width: 0; }

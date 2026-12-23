@@ -738,16 +738,16 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Saldo Fisik Hasil Hitung (Rp)</label>
                 <input type="number" value={opnameFisik} onChange={e => setOpnameFisik(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                 <input value={opnameKet} onChange={e => setOpnameKet(e.target.value)} placeholder="cth: opname akhir bulan"
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
             </div>
             {opnameFisik !== "" && (
-              <div style={{ padding: "10px 14px", borderRadius: 8, marginBottom: 12,
+              <div style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 12,
                 background: selisihKas === 0 ? T.greenLt : T.redLt, border: `1px solid ${selisihKas === 0 ? T.green : T.red}44` }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: selisihKas === 0 ? T.green : T.red }}>
                   Selisih: {fmtRp(Math.abs(selisihKas))} {selisihKas === 0 ? "(Cocok)" : selisihKas > 0 ? "(Fisik lebih besar dari sistem)" : "(Fisik lebih kecil dari sistem)"}
@@ -805,7 +805,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
           {kasForm && (
             <Modal title={kasForm.id ? "Edit Transaksi Kas" : "Catat Transaksi Kas"} onClose={() => setKasForm(null)} width={440}>
               {kasForm.hutangPiutangId && (
-                <div style={{ marginBottom: 12, padding: "10px 14px", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 8 }}>
+                <div style={{ marginBottom: 12, padding: "10px 14px", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 10 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: "#2563eb" }}><Icon.link size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Transaksi ini auto-link dari pelunasan Hutang/Piutang.</span>
                   <div style={{ fontSize: 11.5, color: T.gray600, marginTop: 3 }}>
                     Tipe & Kategori dikunci supaya jurnalnya tetap konsisten dengan akun spesifik Hutang/Piutang terkait.
@@ -821,7 +821,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                     <button key={t} disabled={!!kasForm.hutangPiutangId}
                       onClick={() => setKasForm(f => ({ ...f, tipe: t, kategori: "" }))}
                       style={{ flex: 1, padding: "8px 12px", border: `1.5px solid ${kasForm.tipe === t ? T.green : T.gray200}`,
-                        borderRadius: 8, background: kasForm.tipe === t ? T.greenLt : T.white,
+                        borderRadius: 10, background: kasForm.tipe === t ? T.greenLt : T.white,
                         cursor: kasForm.hutangPiutangId ? "not-allowed" : "pointer", opacity: kasForm.hutangPiutangId ? 0.7 : 1,
                         fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: kasForm.tipe === t ? T.green : T.gray600 }}>
                       {t === "masuk" ? "Kas Masuk" : "Kas Keluar"}
@@ -833,19 +833,19 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal</label>
                   <input type="date" value={kasForm.tanggal} onChange={e => setKasForm(f => ({ ...f, tanggal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nominal (Rp)</label>
                   <input type="number" value={kasForm.nominal} onChange={e => setKasForm(f => ({ ...f, nominal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Kategori</label>
                 <select value={kasForm.kategori} disabled={!!kasForm.hutangPiutangId}
                   onChange={e => setKasForm(f => ({ ...f, kategori: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit",
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit",
                     background: kasForm.hutangPiutangId ? T.gray50 : T.white, cursor: kasForm.hutangPiutangId ? "not-allowed" : "auto" }}>
                   <option value="">— Pilih —</option>
                   {(kasForm.tipe === "masuk" ? KATEGORI_KAS_MASUK : KATEGORI_KAS_KELUAR).map(k => <option key={k} value={k}>{k}</option>)}
@@ -854,12 +854,12 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ marginBottom: 16 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                 <input value={kasForm.keterangan || ""} onChange={e => setKasForm(f => ({ ...f, keterangan: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
-              <div style={{ marginBottom: 16, padding: "10px 14px", background: T.gray50, borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: "10px 14px", background: T.gray50, borderRadius: 10 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Saldo Awal Kas (opsional, dasar perhitungan saldo berjalan)</label>
                 <input type="number" value={nilaiInput(config.kasSaldoAwal)} placeholder="-" onChange={e => saveConfig({ ...config, kasSaldoAwal: Number(e.target.value) || 0 })}
-                  style={{ width: "100%", padding: "7px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 7, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "7px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                 <Btn variant="secondary" onClick={() => setKasForm(null)}>Batal</Btn>
@@ -906,12 +906,12 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal</label>
                   <input type="date" value={opnameStokForm.tanggal} onChange={e => setOpnameStokForm(f => ({ ...f, tanggal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                   <input value={opnameStokForm.keterangan} onChange={e => setOpnameStokForm(f => ({ ...f, keterangan: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ overflowX: "auto", marginBottom: 14 }}>
@@ -934,7 +934,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                             <input type="number" value={it.stokFisik} onChange={e => {
                               const v = e.target.value;
                               setOpnameStokForm(f => ({ ...f, items: f.items.map((x, xi) => xi === i ? { ...x, stokFisik: v } : x) }));
-                            }} style={{ width: 90, padding: "5px 8px", border: `1.5px solid ${T.gray200}`, borderRadius: 6, fontSize: 12, fontFamily: "inherit" }} />
+                            }} style={{ width: 90, padding: "5px 8px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 12, fontFamily: "inherit" }} />
                           </td>
                           <td style={{ padding: "6px 10px", fontWeight: 700, color: selisih === 0 ? T.gray600 : selisih > 0 ? T.green : T.red }}>
                             {selisih > 0 ? "+" : ""}{fmt(selisih)}
@@ -958,12 +958,12 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal</label>
                   <input type="date" value={detailOpnameStok.tanggal} onChange={e => setDetailOpnameStok(f => ({ ...f, tanggal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                   <input value={detailOpnameStok.keterangan || ""} onChange={e => setDetailOpnameStok(f => ({ ...f, keterangan: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ overflowX: "auto", marginBottom: 14 }}>
@@ -986,7 +986,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                             <input type="number" value={it.stokFisik} onChange={e => {
                               const v = e.target.value;
                               setDetailOpnameStok(f => ({ ...f, items: f.items.map((x, xi) => xi === i ? { ...x, stokFisik: v } : x) }));
-                            }} style={{ width: 90, padding: "5px 8px", border: `1.5px solid ${T.gray200}`, borderRadius: 6, fontSize: 12, fontFamily: "inherit" }} />
+                            }} style={{ width: 90, padding: "5px 8px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 12, fontFamily: "inherit" }} />
                           </td>
                           <td style={{ padding: "6px 10px", fontWeight: 700, color: selisih === 0 ? T.gray600 : selisih > 0 ? T.green : T.red }}>{selisih > 0 ? "+" : ""}{fmt(selisih)}</td>
                         </tr>
@@ -1046,12 +1046,12 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nama Aset *</label>
                 <input value={asetForm.nama} onChange={e => setAsetForm(f => ({ ...f, nama: e.target.value }))} placeholder="cth: Motor Distribusi, Rak Display Toko..."
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Kategori</label>
                 <select value={asetForm.kategori} onChange={e => setAsetForm(f => ({ ...f, kategori: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit" }}>
                   {KATEGORI_ASET.map(k => <option key={k} value={k}>{k}</option>)}
                 </select>
               </div>
@@ -1059,30 +1059,30 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nilai Perolehan (Rp) *</label>
                   <input type="number" value={asetForm.nilaiPerolehan} onChange={e => setAsetForm(f => ({ ...f, nilaiPerolehan: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nilai Residu (Rp)</label>
                   <input type="number" value={asetForm.nilaiResidu} onChange={e => setAsetForm(f => ({ ...f, nilaiResidu: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div className="gw-grid2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal Perolehan *</label>
                   <input type="date" value={asetForm.tanggalPerolehan} onChange={e => setAsetForm(f => ({ ...f, tanggalPerolehan: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Umur Ekonomis (bulan) *</label>
                   <input type="number" value={asetForm.umurBulan} onChange={e => setAsetForm(f => ({ ...f, umurBulan: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ marginBottom: 16 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                 <input value={asetForm.keterangan || ""} onChange={e => setAsetForm(f => ({ ...f, keterangan: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                 <Btn variant="secondary" onClick={() => setAsetForm(null)}>Batal</Btn>
@@ -1162,7 +1162,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                   {["masuk", "keluar"].map(t => (
                     <button key={t} onClick={() => setGudangForm(f => ({ ...f, tipe: t, kategori: (t === "masuk" ? KATEGORI_GUDANG_MASUK : KATEGORI_GUDANG_KELUAR)[0] }))}
                       style={{ flex: 1, padding: "8px 12px", border: `1.5px solid ${gudangForm.tipe === t ? T.green : T.gray200}`,
-                        borderRadius: 8, background: gudangForm.tipe === t ? T.greenLt : T.white, cursor: "pointer",
+                        borderRadius: 10, background: gudangForm.tipe === t ? T.greenLt : T.white, cursor: "pointer",
                         fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: gudangForm.tipe === t ? T.green : T.gray600 }}>
                       {t === "masuk" ? "Stok Masuk" : "Stok Keluar"}
                     </button>
@@ -1172,7 +1172,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Produk</label>
                 <select value={gudangForm.produkId} onChange={e => setGudangForm(f => ({ ...f, produkId: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit" }}>
                   {produkArr.map(p => <option key={p.id} value={p.id}>{p.nama}</option>)}
                 </select>
               </div>
@@ -1180,25 +1180,25 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal</label>
                   <input type="date" value={gudangForm.tanggal} onChange={e => setGudangForm(f => ({ ...f, tanggal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Jumlah (pcs)</label>
                   <input type="number" value={gudangForm.qty} onChange={e => setGudangForm(f => ({ ...f, qty: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Kategori</label>
                 <select value={gudangForm.kategori} onChange={e => setGudangForm(f => ({ ...f, kategori: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit" }}>
                   {(gudangForm.tipe === "masuk" ? KATEGORI_GUDANG_MASUK : KATEGORI_GUDANG_KELUAR).map(k => <option key={k} value={k}>{k}</option>)}
                 </select>
               </div>
               <div style={{ marginBottom: 16 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                 <input value={gudangForm.keterangan || ""} onChange={e => setGudangForm(f => ({ ...f, keterangan: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                 <Btn variant="secondary" onClick={() => setGudangForm(null)}>Batal</Btn>
@@ -1241,7 +1241,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600 }}>Wilayah</label>
                 <select value={hpFilterWilayah} onChange={e => setHpFilterWilayah(e.target.value)}
-                  style={{ padding: "6px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 12, fontFamily: "inherit" }}>
+                  style={{ padding: "6px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 12, fontFamily: "inherit" }}>
                   <option value="">Semua wilayah</option>
                   {(db.wilayah || []).map(w => <option key={w.id} value={w.id}>{w.nama}</option>)}
                   <option value="__tanpa">Belum ada wilayah</option>
@@ -1279,7 +1279,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 ) },
                 { key: "id", label: "Aksi Cepat", render: (_, row) => !row.lunas && (
                   <button onClick={() => setBayarForm({ row, nominal: row.sisa, tanggal: todayStr() })}
-                    style={{ padding: "4px 10px", borderRadius: 6, border: `1px solid ${T.green}`, background: T.greenLt, color: T.green,
+                    style={{ padding: "4px 10px", borderRadius: 10, border: `1px solid ${T.green}`, background: T.greenLt, color: T.green,
                       fontSize: 11, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}>
                     {hpTipeAktif === "hutang" ? "Bayar" : "Tagih"}
                   </button>
@@ -1299,7 +1299,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                     {["hutang", "piutang"].map(t => (
                       <button key={t} onClick={() => setHpForm(f => ({ ...f, tipe: t, kategori: (t === "hutang" ? KATEGORI_HUTANG : KATEGORI_PIUTANG)[0] }))}
                         style={{ flex: 1, padding: "8px 12px", border: `1.5px solid ${hpForm.tipe === t ? T.green : T.gray200}`,
-                          borderRadius: 8, background: hpForm.tipe === t ? T.greenLt : T.white, cursor: "pointer",
+                          borderRadius: 10, background: hpForm.tipe === t ? T.greenLt : T.white, cursor: "pointer",
                           fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: hpForm.tipe === t ? T.green : T.gray600 }}>
                         {t === "hutang" ? "Hutang" : "Piutang"}
                       </button>
@@ -1310,12 +1310,12 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nama Pihak *</label>
                 <input value={hpForm.pihak} onChange={e => setHpForm(f => ({ ...f, pihak: e.target.value }))} placeholder={hpForm.tipe === "hutang" ? "cth: Supplier ABC" : "cth: Toko XYZ"}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Kategori</label>
                 <select value={hpForm.kategori} onChange={e => setHpForm(f => ({ ...f, kategori: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit" }}>
                   {(hpForm.tipe === "hutang" ? KATEGORI_HUTANG : KATEGORI_PIUTANG).map(k => <option key={k} value={k}>{k}</option>)}
                 </select>
               </div>
@@ -1324,7 +1324,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                   <div>
                     <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Wilayah (opsional)</label>
                     <select value={hpForm.wilayahId || ""} onChange={e => setHpForm(f => ({ ...f, wilayahId: e.target.value, ruteId: "" }))}
-                      style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                      style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit" }}>
                       <option value="">— belum dipilih —</option>
                       {(db.wilayah || []).map(w => <option key={w.id} value={w.id}>{w.nama}</option>)}
                     </select>
@@ -1333,7 +1333,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                     <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Rute (opsional)</label>
                     <select value={hpForm.ruteId || ""}
                       onChange={e => { const r = (db.rute || []).find(x => x.id === e.target.value); setHpForm(f => ({ ...f, ruteId: e.target.value, wilayahId: r?.wilayahId || f.wilayahId || "" })); }}
-                      style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit" }}>
+                      style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit" }}>
                       <option value="">— semua rute —</option>
                       {(db.rute || []).filter(r => !hpForm.wilayahId || r.wilayahId === hpForm.wilayahId).map(r => <option key={r.id} value={r.id}>{r.nama}</option>)}
                     </select>
@@ -1347,30 +1347,30 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nominal Awal (Rp) *</label>
                   <input type="number" value={hpForm.nominalAwal} onChange={e => setHpForm(f => ({ ...f, nominalAwal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Sudah Terbayar (Rp)</label>
                   <input type="number" value={hpForm.terbayar} onChange={e => setHpForm(f => ({ ...f, terbayar: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div className="gw-grid2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal *</label>
                   <input type="date" value={hpForm.tanggal} onChange={e => setHpForm(f => ({ ...f, tanggal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Jatuh Tempo</label>
                   <input type="date" value={hpForm.jatuhTempo || ""} onChange={e => setHpForm(f => ({ ...f, jatuhTempo: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ marginBottom: 16 }}>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                 <input value={hpForm.keterangan || ""} onChange={e => setHpForm(f => ({ ...f, keterangan: e.target.value }))}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
                 <Btn variant="secondary" onClick={() => setHpForm(null)}>Batal</Btn>
@@ -1399,12 +1399,12 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nominal (Rp)</label>
                   <input type="number" value={bayarForm.nominal} max={bayarForm.row.sisa} onChange={e => setBayarForm(f => ({ ...f, nominal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal</label>
                   <input type="date" value={bayarForm.tanggal} onChange={e => setBayarForm(f => ({ ...f, tanggal: e.target.value }))}
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
@@ -1425,7 +1425,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
             {/* ASET */}
             <Card>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.gray800, marginBottom: 4, borderBottom: `2px solid ${T.blue}`, paddingBottom: 10 }}>ASET</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, textTransform: "uppercase", margin: "12px 0 6px" }}>Aset Lancar</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, margin: "12px 0 6px" }}>Aset Lancar</div>
               {[
                 ["Kas & Setara Kas", kasSistemNeraca],
                 ["Piutang Usaha", ringkasanPiutang.totalOutstanding],
@@ -1444,11 +1444,11 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 12, fontWeight: 700, color: T.blue, borderTop: `1px solid ${T.gray100}`, marginTop: 4 }}>
                 <span>Subtotal Aset Lancar</span><span>{fmtRp(asetLancar)}</span>
               </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, textTransform: "uppercase", margin: "16px 0 6px" }}>Aset Tetap</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, margin: "16px 0 6px" }}>Aset Tetap</div>
               <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, color: T.gray600 }}>
                 <span>Nilai Buku Aset (setelah amortisasi)</span><span style={{ fontWeight: 600, color: T.gray800 }}>{fmtRp(nilaiBukuAsetNeraca)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 14px", background: T.blueLt, borderRadius: 8, marginTop: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 14px", background: T.blueLt, borderRadius: 10, marginTop: 12 }}>
                 <span style={{ fontSize: 13, fontWeight: 800, color: T.blue }}>TOTAL ASET</span>
                 <span style={{ fontSize: 15, fontWeight: 900, color: T.blue }}>{fmtRp(totalAset)}</span>
               </div>
@@ -1457,7 +1457,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
             {/* KEWAJIBAN + EKUITAS */}
             <Card>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.gray800, marginBottom: 4, borderBottom: `2px solid ${T.red}`, paddingBottom: 10 }}>KEWAJIBAN & EKUITAS</div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, textTransform: "uppercase", margin: "12px 0 6px" }}>Kewajiban (Liabilitas)</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, margin: "12px 0 6px" }}>Kewajiban (Liabilitas)</div>
               <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, color: T.gray600 }}>
                 <span>Hutang Usaha</span><span style={{ fontWeight: 600, color: T.gray800 }}>{fmtRp(ringkasanHutang.totalOutstanding)}</span>
               </div>
@@ -1468,7 +1468,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               )}
               {config.danaCadangan?.aktif && totalArsipPcsTerjual?.adaYangPerluDihitungUlang && (
                 <div style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "10px 12px", background: T.orangeLt,
-                  border: `1.5px solid ${T.orange}55`, borderRadius: 8, margin: "4px 0 8px", fontSize: 11.5, color: T.gray700, lineHeight: 1.5 }}>
+                  border: `1.5px solid ${T.orange}55`, borderRadius: 10, margin: "4px 0 8px", fontSize: 11.5, color: T.gray700, lineHeight: 1.5 }}>
                   <Icon.warning size={15} strokeWidth={2} color={T.orange} style={{ flexShrink: 0, marginTop: 1 }} />
                   <div>
                     <b style={{ color: T.orange }}>Angka Dana Cadangan Kumulatif di atas belum lengkap.</b> Tahun terarsip{" "}
@@ -1485,7 +1485,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 12, fontWeight: 700, color: T.red, borderTop: `1px solid ${T.gray100}`, marginTop: 4 }}>
                 <span>Subtotal Kewajiban</span><span>{fmtRp(totalKewajiban)}</span>
               </div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, textTransform: "uppercase", margin: "16px 0 6px" }}>Ekuitas</div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, margin: "16px 0 6px" }}>Ekuitas</div>
               {[
                 ["Modal Disetor", modalDisetor],
                 ["Laba Ditahan (akumulasi, angka sisa)", labaDitahanPlug],
@@ -1497,14 +1497,14 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 12, fontWeight: 700, color: T.green, borderTop: `1px solid ${T.gray100}`, marginTop: 4 }}>
                 <span>Subtotal Ekuitas</span><span>{fmtRp(totalEkuitas)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 14px", background: T.greenLt, borderRadius: 8, marginTop: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 14px", background: T.greenLt, borderRadius: 10, marginTop: 12 }}>
                 <span style={{ fontSize: 13, fontWeight: 800, color: T.green }}>TOTAL KEWAJIBAN + EKUITAS</span>
                 <span style={{ fontSize: 15, fontWeight: 900, color: T.green }}>{fmtRp(totalKewajiban + totalEkuitas)}</span>
               </div>
             </Card>
           </div>
           {modalDisetor === 0 && (
-            <div style={{ marginTop: 14, padding: "10px 14px", background: T.orangeLt, border: `1px solid ${T.orange}44`, borderRadius: 8, fontSize: 12, color: T.gray700 }}>
+            <div style={{ marginTop: 14, padding: "10px 14px", background: T.orangeLt, border: `1px solid ${T.orange}44`, borderRadius: 10, fontSize: 12, color: T.gray700 }}>
               <Icon.warning size={13} strokeWidth={2} style={{ verticalAlign: "-2px", marginRight: 5 }} />
               Modal Disetor belum diisi (masih Rp0) — isi di tombol Konfigurasi pada sub-tab "Bagi Hasil & Laba Rugi" supaya Laba Ditahan & ROE lebih akurat.
             </div>
@@ -1573,11 +1573,11 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
               Menutup buku bulan tertentu akan mengunci transaksi Kas, Stock Opname, & Hutang/Piutang bertanggal di bulan itu — mencegah perubahan tidak sengaja pada data yang sudah final. Bisa dibuka kuncinya lagi kapan saja kalau memang perlu dikoreksi.
             </div>
             {periodeMode !== "bulanan" ? (
-              <div style={{ padding: "10px 14px", background: T.gray50, borderRadius: 8, fontSize: 12, color: T.gray600 }}>
+              <div style={{ padding: "10px 14px", background: T.gray50, borderRadius: 10, fontSize: 12, color: T.gray600 }}>
                 Pilih mode periode <b>Bulanan</b> di bagian atas (Filter Periode) untuk menutup buku bulan tertentu.
               </div>
             ) : bulanIniSudahTertutup ? (
-              <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 8, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Periode {bulanIniKey} sudah ditutup buku</span>
                 <Btn size="sm" variant="secondary" onClick={() => bukaKunciBulan(bulanIniKey)}>Buka Kunci</Btn>
               </div>
@@ -1586,7 +1586,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                 <div style={{ marginBottom: 12 }}>
                   <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Catatan Penutupan (opsional)</label>
                   <input value={catatanTutupBuku} onChange={e => setCatatanTutupBuku(e.target.value)} placeholder="cth: sudah dicek & cocok per akhir bulan"
-                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                    style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                 </div>
                 {(() => {
                   const bebanUsahaListPreview = Array.isArray(config.bebanUsaha) ? config.bebanUsaha : migrasiBebanUsahaLama(config);
@@ -1594,7 +1594,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                   const sekaliSudah = bebanUsahaListPreview.filter(b => b.frekuensi === "sekali" && b.diakruPadaBulan);
                   if (sekaliPending.length === 0 && sekaliSudah.length === 0) return null;
                   return (
-                    <div style={{ padding: "10px 14px", background: T.gray50, borderRadius: 8, fontSize: 12, color: T.gray600, marginBottom: 12 }}>
+                    <div style={{ padding: "10px 14px", background: T.gray50, borderRadius: 10, fontSize: 12, color: T.gray600, marginBottom: 12 }}>
                       {sekaliPending.length > 0 && (
                         <div style={{ marginBottom: sekaliSudah.length > 0 ? 4 : 0 }}>
                           <b style={{ color: T.gray700 }}>Item Beban Usaha "Sekali" yang akan diakru bulan ini:</b>{" "}
@@ -1680,7 +1680,7 @@ function NeracaVersiJurnal({ db }) {
       {expanded && (
         <div style={{ marginTop: 14 }}>
           <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: ringkasan.balance ? T.greenLt : T.orangeLt,
-            border: `1.5px solid ${ringkasan.balance ? T.green : T.orange}55`, borderRadius: 8, marginBottom: 14 }}>
+            border: `1.5px solid ${ringkasan.balance ? T.green : T.orange}55`, borderRadius: 10, marginBottom: 14 }}>
             <span style={{ fontSize: 12.5, fontWeight: 700, color: ringkasan.balance ? T.green : T.orange }}>
               {ringkasan.balance ? <><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Balance — Aset = Kewajiban + Ekuitas + Laba Berjalan</> : <><Icon.warning size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />TIDAK BALANCE — ada kesalahan jurnal</>}
             </span>
@@ -1695,7 +1695,7 @@ function NeracaVersiJurnal({ db }) {
           </div>
           {Object.keys(LABEL_TIPE).map(tipe => (
             <div key={tipe} style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: WARNA_TIPE[tipe], textTransform: "uppercase", marginBottom: 6 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: WARNA_TIPE[tipe], marginBottom: 6 }}>
                 {LABEL_TIPE[tipe]} — {fmtRp(ringkasan.perTipe[tipe])}
               </div>
               {ringkasan.rincian[tipe].filter(r => r.saldo !== 0).length === 0 ? (
@@ -1820,7 +1820,7 @@ function JurnalPembukaForm({ db, postJurnal, voidJurnal, createdBy }) {
         </div>
 
         {existing ? (
-          <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 8 }}>
+          <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Jurnal Pembuka sudah diposting ({existing.tanggal})</span>
               <Btn size="sm" variant="secondary" onClick={batalkan}>Batalkan</Btn>
@@ -1839,24 +1839,24 @@ function JurnalPembukaForm({ db, postJurnal, voidJurnal, createdBy }) {
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Tanggal Saldo Awal</label>
                 <input type="date" value={tanggal} onChange={e => setTanggal(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Keterangan</label>
                 <input value={keterangan} onChange={e => setKeterangan(e.target.value)}
-                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                  style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
               </div>
             </div>
 
             {Object.keys(LABEL_TIPE).map(tipe => (
               <div key={tipe} style={{ marginBottom: 16 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, textTransform: "uppercase", marginBottom: 8 }}>{LABEL_TIPE[tipe]}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: T.gray400, marginBottom: 8 }}>{LABEL_TIPE[tipe]}</div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }} className="gw-grid2">
                   {grouped[tipe].map(k => (
                     <div key={k}>
                       <label style={{ fontSize: 11.5, color: T.gray600, display: "block", marginBottom: 3 }}>{k} — {daftarAkunEfektif[k]?.nama || k}</label>
                       <input type="number" value={nilai[k] || ""} onChange={e => setNilai(n => ({ ...n, [k]: e.target.value }))} placeholder="0"
-                        style={{ width: "100%", padding: "7px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+                        style={{ width: "100%", padding: "7px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
                   ))}
                 </div>
@@ -1864,7 +1864,7 @@ function JurnalPembukaForm({ db, postJurnal, voidJurnal, createdBy }) {
             ))}
 
             <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", background: selisih === 0 ? T.greenLt : T.orangeLt,
-              border: `1.5px solid ${selisih === 0 ? T.green : T.orange}55`, borderRadius: 8, marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+              border: `1.5px solid ${selisih === 0 ? T.green : T.orange}55`, borderRadius: 10, marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: selisih === 0 ? T.green : T.orange }}>
                 {selisih === 0 ? <><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Balance</> : <><Icon.warning size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Belum balance — selisih {fmtRp(selisih)}</>}
               </span>

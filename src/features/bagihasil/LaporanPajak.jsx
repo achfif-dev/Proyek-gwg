@@ -91,12 +91,12 @@ export function LaporanPajak({ akuntansi, revPeriode, periodeMode, PERIODE_LABEL
           <div>
             <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>Nama Usaha</label>
             <input value={namaUsaha} onChange={e => setNamaUsaha(e.target.value)} onBlur={simpanInfo}
-              style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+              style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
           </div>
           <div>
             <label style={{ fontSize: 12, fontWeight: 600, color: T.gray600, display: "block", marginBottom: 4 }}>NPWP</label>
             <input value={npwp} onChange={e => setNpwp(e.target.value)} onBlur={simpanInfo}
-              style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
+              style={{ width: "100%", padding: "8px 12px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" }} />
           </div>
         </div>
       </Card>
@@ -122,11 +122,11 @@ export function LaporanPajak({ akuntansi, revPeriode, periodeMode, PERIODE_LABEL
             <Icon.receipt size={16} strokeWidth={2} /> Skema A — UMKM Non-PKP
           </div>
           <div style={{ fontSize: 11, color: T.gray400, marginBottom: 14 }}>PPh Final 0,5% dari omzet bruto (PP 55/2022)</div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.greenLt, borderRadius: 7, marginBottom: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.greenLt, borderRadius: 10, marginBottom: 10 }}>
             <span style={{ fontSize: 13 }}>Omzet Periode</span>
             <span style={{ fontWeight: 700 }}>{fmtRp(periodOmzet)}</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px", background: `linear-gradient(135deg, ${T.green} 0%, ${T.greenMid} 100%)`, borderRadius: 10, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px", background: `linear-gradient(135deg, ${T.green} 0%, ${T.greenMid} 100%)`, borderRadius: 12, marginBottom: 12 }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>PPh Final Terutang (0,5%)</span>
             <span style={{ fontSize: 16, fontWeight: 900, color: "#fff" }}>{fmtRp(pphFinal)}</span>
           </div>
@@ -147,19 +147,19 @@ export function LaporanPajak({ akuntansi, revPeriode, periodeMode, PERIODE_LABEL
             <Icon.receipt size={16} strokeWidth={2} /> Skema B — PKP
           </div>
           <div style={{ fontSize: 11, color: T.gray400, marginBottom: 14 }}>PPN Keluaran 11% + PPh Badan (umum/fasilitas)</div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.blueLt, borderRadius: 7, marginBottom: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.blueLt, borderRadius: 10, marginBottom: 8 }}>
             <span style={{ fontSize: 13 }}>PPN Keluaran (11% × Omzet)</span>
             <span style={{ fontWeight: 700, color: T.blue }}>{fmtRp(ppnKeluaran)}</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.gray50, borderRadius: 7, marginBottom: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.gray50, borderRadius: 10, marginBottom: 8 }}>
             <span style={{ fontSize: 13 }}>Estimasi Penghasilan Kena Pajak</span>
             <span style={{ fontWeight: 700 }}>{fmtRp(pkpEstimasi)}</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.blueLt, borderRadius: 7, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: T.blueLt, borderRadius: 10, marginBottom: 12 }}>
             <span style={{ fontSize: 13 }}>PPh Badan ({eligibleFasilitasBadan ? "11%, fasilitas Ps.31E" : "22%, tarif umum"})</span>
             <span style={{ fontWeight: 700, color: T.blue }}>{fmtRp(pphBadanDipakai)}</span>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px", background: `linear-gradient(135deg, ${T.blue} 0%, #3B82F6 100%)`, borderRadius: 10, marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px", background: `linear-gradient(135deg, ${T.blue} 0%, #3B82F6 100%)`, borderRadius: 12, marginBottom: 12 }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>Total Kewajiban Periode Ini</span>
             <span style={{ fontSize: 16, fontWeight: 900, color: "#fff" }}>{fmtRp(totalSkemaB)}</span>
           </div>

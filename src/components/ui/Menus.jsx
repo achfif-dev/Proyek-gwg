@@ -53,7 +53,7 @@ export function HeaderMenu({ items, icon: IconComp = Icon.menu, title="Menu" }) 
       </button>
       {open && menuStyle && (
         <div style={{ ...menuStyle, background:T.white, border:`1px solid ${T.gray200}`,
-          borderRadius:10, boxShadow:"0 8px 24px rgba(0,0,0,.16)", zIndex:250, overflow:"hidden",
+          borderRadius:12, boxShadow:"0 8px 24px rgba(0,0,0,.16)", zIndex:250, overflow:"hidden",
           maxHeight:"75vh", overflowY:"auto" }}>
           {items.map((it, i) => (
             it.divider ? (
@@ -130,7 +130,7 @@ export function ImportMenu({ label="Import", onTemplate, onParseRows }) {
       <Btn variant="secondary" size="sm" icon={Icon.download} onClick={() => setOpen(!open)}>{label}</Btn>
       {open && menuStyle && (
         <div style={{ ...menuStyle, background:T.white, border:`1px solid ${T.gray200}`,
-          borderRadius:10, boxShadow:"0 8px 24px rgba(0,0,0,.12)", zIndex:200, overflow:"hidden" }}>
+          borderRadius:12, boxShadow:"0 8px 24px rgba(0,0,0,.12)", zIndex:200, overflow:"hidden" }}>
           <button onClick={() => { onTemplate(); setOpen(false); }}
             style={{ display:"flex", alignItems:"center", gap:8, width:"100%", padding:"10px 16px", textAlign:"left", border:"none",
               background:"none", cursor:"pointer", fontSize:13, fontFamily:"inherit", color:T.gray800,
@@ -153,7 +153,7 @@ export function ImportMenu({ label="Import", onTemplate, onParseRows }) {
         <Modal title={pending.title || <><Icon.warning size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Data Duplikat Ditemukan</>} onClose={()=>setPending(null)}>
           <div style={{ fontSize:13, color:T.gray800, marginBottom:10 }}>{pending.message}</div>
           <div style={{ maxHeight:220, overflow:"auto", fontSize:12, color:T.red, background:T.redLt,
-            borderRadius:8, padding:"10px 12px", lineHeight:1.7, marginBottom:14 }}>
+            borderRadius:10, padding:"10px 12px", lineHeight:1.7, marginBottom:14 }}>
             {pending.dupList.map((d,i) => <div key={i}>• {d}</div>)}
           </div>
           <div style={{ fontSize:12, color:T.gray400, marginBottom:14 }}>
@@ -175,7 +175,7 @@ export function ImportMenu({ label="Import", onTemplate, onParseRows }) {
           </div>
           {result.errors?.length > 0 && (
             <div style={{ maxHeight:260, overflow:"auto", fontSize:12, color:T.red, background:T.redLt,
-              borderRadius:8, padding:"10px 12px", lineHeight:1.7 }}>
+              borderRadius:10, padding:"10px 12px", lineHeight:1.7 }}>
               {result.errors.map((e,i) => <div key={i}>• {e}</div>)}
             </div>
           )}
@@ -217,7 +217,7 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
       <Btn variant="secondary" size="sm" icon={Icon.upload} onClick={() => setOpen(!open)}>Ekspor</Btn>
       {open && menuStyle && (
         <div style={{ ...menuStyle, background:T.white, border:`1px solid ${T.gray200}`,
-          borderRadius:10, boxShadow:"0 8px 24px rgba(0,0,0,.12)", zIndex:200, overflow:"hidden" }}>
+          borderRadius:12, boxShadow:"0 8px 24px rgba(0,0,0,.12)", zIndex:200, overflow:"hidden" }}>
           {[
             { label:"CSV", icon:Icon.rekap, action: () => { exportCSV(ambilData(), eCols, filename); setOpen(false); } },
             { label:"Excel (.xlsx)", icon:Icon.checkCircle, action: () => { exportExcel(ambilData(), eCols, title, filename); setOpen(false); } },
@@ -258,7 +258,7 @@ export function ExportMenu({ data, columns, title, filename, exportData, exportC
             <div style={{ color:T.gray600, marginTop:4 }}>Makin besar = makin sedikit bagian. Kalau ada bagian tanpa tulisan ✔, pilih ukuran lebih kecil.</div>
           </div>
           {waBagian.bagian.length > WA_BANYAK_BAGIAN && (
-            <div style={{ fontSize:12, color:T.red, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:8, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
+            <div style={{ fontSize:12, color:T.red, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"8px 10px", marginBottom:10, lineHeight:1.6 }}>
               Ini {waBagian.bagian.length} bagian — terlalu banyak untuk dikirim lewat teks. Lebih baik pakai
               filter (bulan/rute) supaya datanya lebih sedikit, atau ekspor <b>Excel / PDF</b> lalu bagikan filenya.
             </div>

@@ -2367,7 +2367,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pending = (db.penyesuaian||[]).filter(pz=>pz.status==="menunggu" && pz.sumber!==SUMBER_STOK_AWAL_TOKO);
         if (pending.length === 0) return null;
         return (
-          <div data-pengajuan-sales="true" style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:12,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#92400E",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.hourglass size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Penyesuaian Stok</b> dari Sales yang menunggu persetujuan
@@ -2390,7 +2390,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   const detailProduk = produkAktif.filter(p=>Number(pz[`jumlah_${p.id}`]||0)>0)
                     .map(p=>`${p.nama}: ${pz[`jumlah_${p.id}`]}`).join(" · ");
                   return (
-                    <div key={pz.id} style={{ border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px" }}>
+                    <div key={pz.id} style={{ border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px" }}>
                       <div style={{ display:"flex", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
                         <div>
                           <div style={{ fontWeight:700 }}>{tk?.nama || "(toko tidak diketahui)"}</div>
@@ -2407,7 +2407,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         <div style={{ fontSize:12, color:T.gray600, marginTop:6 }}>{detailProduk}</div>
                       )}
                       {pz.catatan && (
-                        <div style={{ fontSize:12, color:"#92400E", background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:6, padding:"4px 8px", marginTop:6 }}>
+                        <div style={{ fontSize:12, color:"#92400E", background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10, padding:"4px 8px", marginTop:6 }}>
                           Catatan: {pz.catatan}
                         </div>
                       )}
@@ -2428,7 +2428,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pending = (db.kontrol||[]).filter(k=>k.status==="menunggu");
         if (pending.length === 0) return null;
         return (
-          <div data-pengajuan-sales="true" style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:12,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#92400E",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.hourglass size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Kontrol Bulanan</b> dari Sales yang menunggu persetujuan
@@ -2516,7 +2516,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     : `Produk rusak ${pcsRusakK} pcs (${fmtRp(nilaiRusakK)}) diajukan ${TANGGUNGAN_RUSAK[jenisRusakK].label.toLowerCase()} — piutang dan jurnal baru tercatat saat disetujui; tidak disetujui otomatis`);
 
                   return (
-                    <div key={k.id} style={{ border:`1px solid ${peringatan.length ? "#FDE68A" : T.gray200}`, borderRadius:12, padding:"12px 14px", background:"#fff" }}>
+                    <div key={k.id} style={{ border:`1px solid ${peringatan.length ? "#FDE68A" : T.gray200}`, borderRadius:14, padding:"12px 14px", background:"#fff" }}>
                       {/* Kepala: identitas toko + tombol keputusan */}
                       <div style={{ display:"flex", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
                         <div style={{ minWidth:0, flex:"1 1 260px" }}>
@@ -2549,7 +2549,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
                       {/* Hal yang perlu dicek */}
                       {peringatan.length > 0 && (
-                        <div style={{ marginTop:8, background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:8, padding:"6px 10px", fontSize:12, color:"#92400E" }}>
+                        <div style={{ marginTop:8, background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10, padding:"6px 10px", fontSize:12, color:"#92400E" }}>
                           <b>Perlu dicek:</b>
                           {peringatan.map((t,i)=><div key={i}>• {t}</div>)}
                         </div>
@@ -2610,7 +2610,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         {Number(k.tagihanLama) > 0 && <div>Tagihan lama diterima: {fmtRp(Number(k.tagihanLama))}</div>}
                       </div>
                       {k.catatan && (
-                        <div style={{ fontSize:12, color:"#92400E", background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:6, padding:"4px 8px", marginTop:8 }}>
+                        <div style={{ fontSize:12, color:"#92400E", background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10, padding:"4px 8px", marginTop:8 }}>
                           Catatan sales: {k.catatan}
                         </div>
                       )}
@@ -2632,7 +2632,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pending = (db.penarikanToko||[]).filter(pk=>pk.status==="menunggu");
         if (pending.length === 0) return null;
         return (
-          <div data-pengajuan-sales="true" style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:12,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#991B1B",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.ban size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pending.length} pengajuan Tarik/Non-Aktifkan Toko</b> dari Sales yang menunggu persetujuan
@@ -2654,7 +2654,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   const tk = (db.toko||[]).find(t=>t.id===pk.tokoId);
                   const detailStok = produkAktif.map(p=>`${p.nama}: sisa ${Number(pk[`stokAkhir_${p.id}`]||0)}`).join(" · ");
                   return (
-                    <div key={pk.id} style={{ border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px" }}>
+                    <div key={pk.id} style={{ border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px" }}>
                       <div style={{ display:"flex", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
                         <div>
                           <div style={{ fontWeight:700 }}>{tk?.nama || "(toko tidak diketahui)"}</div>
@@ -2683,7 +2683,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         const pendingHapus = (db.kontrol||[]).filter(k=>k.hapusStatus==="menunggu");
         if (pendingHapus.length === 0) return null;
         return (
-          <div data-pengajuan-sales="true" style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
+          <div data-pengajuan-sales="true" style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:12,
             padding:"10px 16px", marginBottom:14, fontSize:13, color:"#991B1B",
             display:"flex", alignItems:"center", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
             <span><Icon.delete size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada <b>{pendingHapus.length} pengajuan hapus catatan Kontrol lama</b> dari Sales yang menunggu persetujuan.</span>
@@ -2703,7 +2703,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 {pendingHapus.map(k => {
                   const tk = (db.toko||[]).find(t=>t.id===k.tokoId);
                   return (
-                    <div key={k.id} style={{ border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px" }}>
+                    <div key={k.id} style={{ border:`1px solid ${T.gray200}`, borderRadius:12, padding:"10px 14px" }}>
                       <div style={{ display:"flex", justifyContent:"space-between", gap:10, flexWrap:"wrap" }}>
                         <div>
                           <div style={{ fontWeight:700 }}>{tk?.nama || "(toko tidak diketahui)"}</div>
@@ -2714,7 +2714,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           <Btn variant="secondary" size="sm" icon={Icon.closeCircle} onClick={()=>tolakHapusKontrol(k.id)}>Tolak</Btn>
                         </div>
                       </div>
-                      <div style={{ fontSize:12, color:"#92400E", background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:6, padding:"4px 8px", marginTop:6 }}>
+                      <div style={{ fontSize:12, color:"#92400E", background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10, padding:"4px 8px", marginTop:6 }}>
                         Alasan: {k.hapusDiajukanOleh || "(tidak diisi)"}
                       </div>
                     </div>
@@ -2749,7 +2749,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       {/* Modal Konfirmasi Penarikan / Non-Aktifkan Toko dari Kontrol */}
       {tokoStatusModal && (
         <Modal title={<><Icon.toko size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Tarik / Non-Aktifkan Toko</>} onClose={() => { setTokoStatusModal(null); setStokPenarikan({}); }} width={520}>
-          <div style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10, padding:"12px 16px", marginBottom:16 }}>
+          <div style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:12, padding:"12px 16px", marginBottom:16 }}>
             <div style={{ fontSize:14, fontWeight:700, color:"#DC2626", marginBottom:4, display:"flex", alignItems:"center", gap:6 }}><Icon.warning size={15} strokeWidth={2}/> Toko akan ditarik / dinonaktifkan</div>
             <div style={{ fontSize:13, color:"#6B7280", lineHeight:1.6 }}>
               Toko <b>{tokoStatusModal.toko.nama}</b> akan diubah statusnya menjadi <b>Non-Aktif</b>.<br/>
@@ -2763,7 +2763,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               Tanggal PASTI toko ini ditarik/dinonaktifkan di lapangan — boleh digeser mundur kalau baru dicatat belakangan. Dipakai untuk riwayat status toko di Rekap Siklus Wilayah.
             </div>
             <input type="date" value={tanggalPenarikan} onChange={e=>setTanggalPenarikan(e.target.value)}
-              style={{ padding:"7px 10px", border:"1.5px solid #E5E7EB", borderRadius:7, fontSize:13, fontFamily:"inherit" }} />
+              style={{ padding:"7px 10px", border:"1.5px solid #E5E7EB", borderRadius:10, fontSize:13, fontFamily:"inherit" }} />
           </div>
           <div style={{ marginBottom:16 }}>
             <div style={{ fontSize:13, fontWeight:700, color:"#1F2937", marginBottom:6, display:"flex", alignItems:"center", gap:6 }}><Icon.package size={14} strokeWidth={2}/> Stok Produk Saat Penarikan</div>
@@ -2773,7 +2773,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             </div>
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))", gap:10 }}>
               {produkAktif.map(p => (
-                <div key={p.id} style={{ background:"#F9FAFB", border:"1.5px solid #E5E7EB", borderRadius:10, padding:12 }}>
+                <div key={p.id} style={{ background:"#F9FAFB", border:"1.5px solid #E5E7EB", borderRadius:12, padding:12 }}>
                   <div style={{ fontSize:12, fontWeight:700, color:"#1F2937", marginBottom:8 }}>{p.nama}</div>
                   <div style={{ fontSize:11, color:"#9CA3AF", marginBottom:4 }}>Stok dikembalikan (pcs)</div>
                   <input
@@ -2781,13 +2781,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     value={stokPenarikan[p.id] || 0}
                     onChange={e => setStokPenarikan(prev => ({ ...prev, [p.id]: e.target.value }))}
                     style={{ width:"100%", padding:"7px 10px", border:"1.5px solid #E5E7EB",
-                      borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }}
+                      borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }}
                   />
                 </div>
               ))}
             </div>
           </div>
-          <div style={{ background:"#EFF6FF", border:"1px solid #BFDBFE", borderRadius:8, padding:"10px 14px", marginBottom:16, fontSize:12 }}>
+          <div style={{ background:"#EFF6FF", border:"1px solid #BFDBFE", borderRadius:10, padding:"10px 14px", marginBottom:16, fontSize:12 }}>
             <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> Data kontrol yang sudah ada untuk toko ini <b>tidak akan dihapus</b> — status toko diubah menjadi Non-Aktif, stok diperbarui, dan ceklis "Produk yang Dijual" di Master Toko ikut <b>dikosongkan</b> (karena toko ini sudah tidak menjual produk apapun).
           </div>
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end" }}>
@@ -2811,7 +2811,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         return (
           <Modal title={<><Icon.tag size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Edit Status Toko</>} onClose={() => { setEditStatusModal(null); setEditStatusValue(""); setEditStatusCatatan(""); }} width={480}>
             {/* Info toko */}
-            <div style={{ background: T.gray50, border: `1px solid ${T.gray200}`, borderRadius: 10, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ background: T.gray50, border: `1px solid ${T.gray200}`, borderRadius: 12, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12 }}>
               <Icon.toko size={28} strokeWidth={1.75} color={T.gray400} />
               <div>
                 <div style={{ fontWeight: 800, fontSize: 15, color: T.gray800 }}>{toko.nama}</div>
@@ -2839,7 +2839,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       style={{
                         cursor: "pointer",
                         border: `2px solid ${isSelected ? opt.color : T.gray200}`,
-                        borderRadius: 10,
+                        borderRadius: 12,
                         padding: "12px 16px",
                         background: isSelected ? opt.bg : T.white,
                         display: "flex", alignItems: "center", gap: 12,
@@ -2875,7 +2875,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
             {/* Peringatan khusus jika pilih Non-Aktif lewat jalur ini */}
             {editStatusValue === "Non-Aktif" && toko.status !== "Non-Aktif" && (
-              <div style={{ background: T.orangeLt, border: `1px solid ${T.orange}55`, borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12 }}>
+              <div style={{ background: T.orangeLt, border: `1px solid ${T.orange}55`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 12 }}>
                 <Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}} /> <b>Catatan:</b> Mengubah status ke <b>Non-Aktif</b> via menu ini <b>tidak akan mengubah stok toko</b>.<br/>
                 Jika ingin mencatat pengembalian stok, gunakan tombol <b>Tarik Toko</b> di view per Rute.
               </div>
@@ -2887,7 +2887,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               <div style={{ marginBottom: 14 }}>
                 <div style={{ fontSize: 12, fontWeight: 600, color: T.gray600, marginBottom: 4, display:"flex", alignItems:"center", gap:5 }}><Icon.calendar size={13} strokeWidth={2}/> Tanggal Perubahan (boleh digeser mundur)</div>
                 <input type="date" value={editStatusTanggal} onChange={e=>setEditStatusTanggal(e.target.value)}
-                  style={{ padding: "7px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 7, fontSize: 13, fontFamily: "inherit", marginBottom: 10 }} />
+                  style={{ padding: "7px 10px", border: `1.5px solid ${T.gray200}`, borderRadius: 10, fontSize: 13, fontFamily: "inherit", marginBottom: 10 }} />
                 <Input label="Catatan (opsional)" value={editStatusCatatan} onChange={v=>setEditStatusCatatan(v)}
                   placeholder="cth: toko tutup permanen, pindah rute, dsb." />
               </div>
@@ -2895,7 +2895,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
             {/* Pesan info jika status tidak berubah */}
             {!changed && editStatusValue && (
-              <div style={{ background: T.blueLt, border: `1px solid #BFDBFE`, borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12, color: T.blue }}>
+              <div style={{ background: T.blueLt, border: `1px solid #BFDBFE`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 12, color: T.blue }}>
                 <Icon.idea size={14} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Status toko sudah <b>{editStatusValue}</b>. Tidak ada perubahan yang akan disimpan.
               </div>
             )}
@@ -2936,7 +2936,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         {isManajer && cakupanDiagnostik.totalRelevan > 0 && (
           <div style={{ background:cakupanDiagnostik.belumPernah.length>0?T.orangeLt:T.greenLt,
             border:`1px solid ${cakupanDiagnostik.belumPernah.length>0?T.orange:T.green}44`,
-            borderRadius:10, marginBottom:8, overflow:"hidden" }}>
+            borderRadius:12, marginBottom:8, overflow:"hidden" }}>
             <div onClick={()=>setDiagnostikOpen(o=>!o)}
               style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
                 padding:"10px 14px", cursor:"pointer", gap:10, flexWrap:"wrap" }}>
@@ -2963,7 +2963,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       belum ikut terunduh.
                     </div>
                     {cakupanDiagnostik.berstokTanpaKontrol.length > 0 && (
-                      <div style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:8,
+                      <div style={{ background:"#FEF2F2", border:"1px solid #FCA5A5", borderRadius:10,
                         padding:"8px 12px", marginBottom:10, color:"#DC2626" }}>
                         <Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> <b>{fmt(cakupanDiagnostik.berstokTanpaKontrol.length)} toko</b> di antaranya sudah
                         punya <b>Stok tersimpan {'>'}0</b> di Master Toko meski tidak ada entri kontrol termuat —
@@ -2972,7 +2972,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       </div>
                     )}
                     {cakupanDiagnostik.tahunBelumDimuat.length > 0 ? (
-                      <div style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:8,
+                      <div style={{ background:"#FFFBEB", border:"1px solid #FDE68A", borderRadius:10,
                         padding:"8px 12px", marginBottom:10, color:"#92400E" }}>
                         <Icon.calendar size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Ada data kontrol tahun <b>{cakupanDiagnostik.tahunBelumDimuat.join(", ")}</b> di cloud
                         yang belum dimuat ke perangkat ini. Muat dulu lewat menu <b>Cadangan/Admin → Muat Data
@@ -3041,7 +3041,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           <input type="number" min={1} value={diagnostikRentangHari}
                             onChange={e=>setDiagnostikRentangHari(e.target.value)}
                             style={{ width:70, padding:"5px 8px", border:`1.5px solid ${T.gray200}`,
-                              borderRadius:7, fontSize:12.5, fontFamily:"inherit", boxSizing:"border-box" }} />
+                              borderRadius:10, fontSize:12.5, fontFamily:"inherit", boxSizing:"border-box" }} />
                           <span style={{ fontSize:12, color:T.gray600 }}>hari terakhir</span>
                           <div style={{ display:"flex", gap:4 }}>
                             {[30,60,90].map(h => (
@@ -3070,7 +3070,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     <input placeholder="Cari nama/kode toko..." value={diagnostikSearchQ}
                       onChange={e=>setDiagnostikSearchQ(e.target.value)}
                       style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
-                        borderRadius:8, fontSize:12.5, fontFamily:"inherit", boxSizing:"border-box", marginBottom:10 }} />
+                        borderRadius:10, fontSize:12.5, fontFamily:"inherit", boxSizing:"border-box", marginBottom:10 }} />
                     <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
                       <Btn size="sm" variant="secondary" onClick={()=>setDiagnostikShowList(v=>!v)}>
                         {diagnostikShowList ? "Sembunyikan Daftar Toko" : "Lihat Daftar Toko"}
@@ -3096,7 +3096,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       </span>
                     </div>
                     {diagnostikShowList && (
-                      <div style={{ marginTop:10, maxHeight:320, overflowY:"auto", border:`1px solid ${T.gray200}`, borderRadius:8 }}>
+                      <div style={{ marginTop:10, maxHeight:320, overflowY:"auto", border:`1px solid ${T.gray200}`, borderRadius:10 }}>
                         <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11.5 }}>
                           <thead>
                             <tr style={{ background:T.gray50, position:"sticky", top:0 }}>
@@ -3139,7 +3139,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             (auto-fit, lebar kolom seragam) supaya rapi & konsisten di layar
             HP — satu kartu besar, bukan tombol lepas berserakan. */}
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))",
-          gap:8, background:T.white, border:`1px solid ${T.gray200}`, borderRadius:12,
+          gap:8, background:T.white, border:`1px solid ${T.gray200}`, borderRadius:14,
           padding:10, boxShadow:"0 1px 4px rgba(0,0,0,.05)", marginBottom:8 }}>
           {/* Import langsung berlaku & dijurnal → khusus Admin/Manajer */}
           {!isSalesRestricted && <ImportMenu label="Import Kontrol" onTemplate={()=>downloadKontrolTemplate(db)} onParseRows={importKontrolFromRows} />}
@@ -3272,7 +3272,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           </div>
           <div style={{ display:"flex", flexDirection:"column", gap:6, maxHeight:280, overflowY:"auto" }}>
             {ringkasanFotoPerBulan.map(([b, i]) => (
-              <label key={b} style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 10px", borderRadius:8, cursor:i.terkunci?"not-allowed":"pointer",
+              <label key={b} style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 10px", borderRadius:10, cursor:i.terkunci?"not-allowed":"pointer",
                 border:`1px solid ${bersihFotoBulan===b ? T.green : T.gray200}`, background: i.terkunci ? T.gray50 : "#fff", opacity: i.terkunci ? 0.6 : 1 }}>
                 <input type="radio" name="bersihFotoBulan" disabled={i.terkunci} checked={bersihFotoBulan===b} onChange={()=>setBersihFotoBulan(b)} />
                 <span style={{ fontWeight:700 }}>{b}</span>
@@ -3303,7 +3303,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         return (
           <Modal title={<><Icon.toko size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Tambah Toko Baru</>} onClose={()=>setTambahTokoModal(false)} width={480}>
             <div style={{ fontSize:12, color:T.gray400, marginBottom:16, background:T.blueLt,
-              border:`1px solid #BFDBFE`, borderRadius:8, padding:"8px 12px" }}>
+              border:`1px solid #BFDBFE`, borderRadius:10, padding:"8px 12px" }}>
               <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Toko baru langsung bisa dipilih di input Kontrol tanpa menutup halaman ini.
               Jika status <b>Baru</b>, sistem otomatis mencatat tanggal masuk dan akan upgrade ke <b>Aktif</b> setelah 30 hari.
             </div>
@@ -3325,7 +3325,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 const checked = (tambahTokoForm.produkIds||[]).includes(p.id);
                 return (
                   <div key={p.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 12px",
-                    border:`1.5px solid ${checked?T.green:T.gray200}`, borderRadius:8, marginBottom:6,
+                    border:`1.5px solid ${checked?T.green:T.gray200}`, borderRadius:10, marginBottom:6,
                     background:checked?T.greenLt:T.white }}>
                     <label style={{ display:"flex", alignItems:"center", gap:8, cursor:"pointer", flex:1 }}>
                       <input type="checkbox" checked={checked}
@@ -3342,7 +3342,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       <input type="number" min="0" placeholder="Stok awal"
                         value={tambahTokoForm[`stok_${p.id}`]||""}
                         onChange={e=>ttf(`stok_${p.id}`, e.target.value)}
-                        style={{ width:90, padding:"6px 8px", border:`1.5px solid ${T.gray200}`, borderRadius:6, fontSize:13, fontFamily:"inherit" }} />
+                        style={{ width:90, padding:"6px 8px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, fontFamily:"inherit" }} />
                     )}
                   </div>
                 );
@@ -3363,7 +3363,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       {penyesuaianModal && penyesuaianForm && (
         <Modal title={<><Icon.wrench size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Penyesuaian Stok Lapangan</>} onClose={()=>{ setPenyesuaianModal(false); setPenyesuaianForm(null); }} width={560}>
           <div style={{ fontSize:12, color:T.gray600, marginBottom:14, background:T.blueLt,
-            border:`1px solid #BFDBFE`, borderRadius:8, padding:"8px 12px" }}>
+            border:`1px solid #BFDBFE`, borderRadius:10, padding:"8px 12px" }}>
             <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Gunakan untuk mencatat kejadian di toko <b>di luar kunjungan kontrol rutin</b> — misal laporan sales
             ada tambahan stok, stok berkurang (rusak/hilang), atau sebagian produk ditarik. Stok di Master Toko
             akan otomatis diperbarui.
@@ -3403,7 +3403,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               Number(penyesuaianForm[`jumlah_${p.id}`]||0) > 0 && penyesuaianForm.tokoId && !produkIdsToko.includes(p.id));
             return adaProdukBaru ? (
               <div style={{ fontSize:11, color:T.blue, background:T.blueLt, border:`1px solid #BFDBFE`,
-                borderRadius:8, padding:"6px 10px", marginBottom:10 }}>
+                borderRadius:10, padding:"6px 10px", marginBottom:10 }}>
                 <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Produk bertanda <Icon.new size={12} strokeWidth={2} style={{verticalAlign:"-2px"}}/> akan otomatis ditambahkan ke daftar "Produk yang Dijual" toko ini saat disimpan.
               </div>
             ) : null;
@@ -3422,7 +3422,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       {luarRuteModal && luarRuteForm && (
         <Modal title={<><Icon.rute size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Penjualan Luar Rute</>} onClose={()=>{ setLuarRuteModal(false); setLuarRuteForm(null); }} width={560}>
           <div style={{ fontSize:12, color:T.gray600, marginBottom:14, background:T.goldLt||"#FEF9E7",
-            border:`1px solid ${T.gold}55`, borderRadius:8, padding:"8px 12px" }}>
+            border:`1px solid ${T.gold}55`, borderRadius:10, padding:"8px 12px" }}>
             <Icon.idea size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Gunakan ini jika sales <b>menjual produk di luar rute kontrol saat itu</b> (rute lain pada waktu yang sama,
             atau penjualan perorangan) dan <b>tidak tahu/lupa nama toko & rutenya</b>. Penjualan tetap tercatat &
             masuk laporan pendapatan, tanpa terikat ke toko manapun — namun tetap <b>dikaitkan ke wilayah</b>
@@ -3447,7 +3447,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 onChange={e=>{ salesLuarManualRef.current = true; lf("dicatatOleh", e.target.value); }}
                 placeholder="Terisi otomatis sesuai wilayah — bisa diubah"
                 style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
-                  borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                  borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
               <datalist id="gw-sales-luar">
                 {(luarRuteForm.wilayahId ? (salesPerWilayah[luarRuteForm.wilayahId]?.opsi || []) : salesOpts.map(o => o.value))
                   .map(n => <option key={n} value={n} />)}
@@ -3461,7 +3461,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             {produkAktif.map(p => {
               const terjual = Number(luarRuteForm[`terjual_${p.id}`]||0);
               return (
-                <div key={p.id} style={{ background:terjual>0?T.greenLt:T.gray50, borderRadius:10,
+                <div key={p.id} style={{ background:terjual>0?T.greenLt:T.gray50, borderRadius:12,
                   padding:"12px", border:`1.5px solid ${terjual>0?T.green+"44":T.gray200}`, transition:"all .2s" }}>
                   <div style={{ fontSize:12, fontWeight:800, color:T.gray800, marginBottom:10 }}>{p.nama}</div>
                   <div style={{ marginBottom:8 }}>
@@ -3469,14 +3469,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     <input type="number" value={nilaiInput(luarRuteForm[`terjual_${p.id}`])} placeholder="-"
                       onChange={e=>lf(`terjual_${p.id}`,e.target.value)} min={0}
                       style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${terjual>0?T.green:T.gray200}`,
-                        borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                        borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                   </div>
                   <div>
                     <div style={{ fontSize:11, color:T.gold, marginBottom:3, display:"flex", alignItems:"center", gap:4 }}><Icon.gift size={12} strokeWidth={2}/> Bonus Produk (pcs)</div>
                     <input type="number" value={nilaiInput(luarRuteForm[`bonusInput_${p.id}`])} placeholder="-"
                       onChange={e=>lf(`bonusInput_${p.id}`,e.target.value)} min={0}
                       style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
-                        borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                        borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                   </div>
                 </div>
               );
@@ -3487,7 +3487,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             produkAktif.forEach(p => { estRev += Number(luarRuteForm[`terjual_${p.id}`]||0) * (p.harga||0); });
             return estRev > 0 ? (
               <div style={{ fontSize:12, color:T.green, background:T.greenLt, border:`1px solid ${T.green}33`,
-                borderRadius:8, padding:"8px 12px", marginBottom:10 }}>
+                borderRadius:10, padding:"8px 12px", marginBottom:10 }}>
                 <Icon.wallet size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Estimasi pendapatan: <b>{fmtRp(estRev)}</b>
               </div>
             ) : null;
@@ -3501,7 +3501,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
 
       {/* Filter: Wilayah → Rute → Bulan */}
       {isSalesRestricted && (
-        <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:8,
+        <div style={{ background:T.greenLt, border:`1px solid ${T.greenMid}44`, borderRadius:10,
           padding:"8px 14px", marginBottom:12, fontSize:12, color:T.green, display:"flex", alignItems:"center", gap:8 }}>
           <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Anda hanya dapat melihat data wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "belum diatur — hubungi Admin"}</b>
         </div>
@@ -3550,13 +3550,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Jumlah Terjual Min</div>
           <input type="number" min="0" placeholder="cth: 0" value={filter.minJumlah}
             onChange={e=>setFilter(p=>({...p, minJumlah:e.target.value}))}
-            style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", width:110 }} />
+            style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", width:110 }} />
         </div>
         <div style={{ minWidth:130 }}>
           <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4 }}>Jumlah Terjual Maks</div>
           <input type="number" min="0" placeholder="cth: 100" value={filter.maxJumlah}
             onChange={e=>setFilter(p=>({...p, maxJumlah:e.target.value}))}
-            style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:7, fontSize:12, fontFamily:"inherit", width:110 }} />
+            style={{ padding:"7px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:12, fontFamily:"inherit", width:110 }} />
         </div>
         {(filter.minJumlah!=="" || filter.maxJumlah!=="") && (
           <Btn variant="secondary" size="sm" onClick={()=>setFilter(p=>({...p, minJumlah:"", maxJumlah:""}))}>Reset Jumlah</Btn>
@@ -3566,7 +3566,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             input, maupun sebab lain. Memudahkan verifikasi/audit entri. */}
         <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:T.gray700,
           cursor:"pointer", padding:"7px 10px", border:`1.5px solid ${filter.kunjunganBerulang?T.orange:T.gray200}`,
-          borderRadius:7, background:filter.kunjunganBerulang?T.orangeLt:T.white }}>
+          borderRadius:10, background:filter.kunjunganBerulang?T.orangeLt:T.white }}>
           <input type="checkbox" checked={!!filter.kunjunganBerulang}
             onChange={e=>setFilter(p=>({...p, kunjunganBerulang:e.target.checked}))} />
           <Icon.repeat size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Toko Dikunjungi &gt;1× (tutup/lainnya)
@@ -3574,7 +3574,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         {!isSalesRestricted && (
           <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:T.gray700,
             cursor:"pointer", padding:"7px 10px", border:`1.5px solid ${filter.piutangBelumTercatat?T.orange:T.gray200}`,
-            borderRadius:7, background:filter.piutangBelumTercatat?T.orangeLt:T.white }}>
+            borderRadius:10, background:filter.piutangBelumTercatat?T.orangeLt:T.white }}>
             <input type="checkbox" checked={!!filter.piutangBelumTercatat}
               onChange={e=>setFilter(p=>({...p, piutangBelumTercatat:e.target.checked}))} />
             <Icon.wallet size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Setoran Kurang, Piutang Belum Tercatat
@@ -3589,7 +3589,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           itu lewat filter "Tgl Kontrol" — mempermudah menelusuri data
           Kontrol yang sudah berlalu. */}
       {ringkasanTanggalKontrol.length > 0 && (
-        <div style={{ background:T.white, border:`1px solid ${T.gray200}`, borderRadius:10,
+        <div style={{ background:T.white, border:`1px solid ${T.gray200}`, borderRadius:12,
           marginBottom:14, overflow:"hidden" }}>
           <div onClick={()=>setRingkasanTanggalOpen(o=>!o)}
             style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
@@ -3621,7 +3621,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               {ringkasanTanggalKontrol.map(({ tanggal, count, ruteList }) => (
                 <div key={tanggal} onClick={()=>{ setFilter(p=>({...p, tanggal})); setRingkasanTanggalOpen(false); }}
                   style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:10,
-                    padding:"8px 10px", borderRadius:8, cursor:"pointer",
+                    padding:"8px 10px", borderRadius:10, cursor:"pointer",
                     background:filter.tanggal===tanggal ? T.blueLt : "transparent",
                     border:`1px solid ${filter.tanggal===tanggal ? T.blue+"55" : T.gray100}`,
                     marginBottom:6 }}>
@@ -3702,13 +3702,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         // View per Rute: tampilkan SEMUA toko di rute, baik yang sudah dikontrol maupun belum
         <div>
           {/* ✅ Filter: cari toko yang belum diinput kontrol pada tanggal tertentu */}
-          <div style={{ background:T.orangeLt, border:`1px solid ${T.orange}55`, borderRadius:10,
+          <div style={{ background:T.orangeLt, border:`1px solid ${T.orange}55`, borderRadius:12,
             padding:"10px 16px", marginBottom:14, display:"flex", alignItems:"center", gap:14, flexWrap:"wrap" }}>
             <div style={{ display:"flex", alignItems:"center", gap:8 }}>
               <span style={{ fontSize:13, fontWeight:700, color:T.orange, display:"inline-flex", alignItems:"center", gap:4 }}><Icon.search size={13} strokeWidth={2}/> Cek tanggal:</span>
               <input type="date" value={filter.cekTanggal}
                 onChange={e=>setFilter(p=>({...p, cekTanggal:e.target.value}))}
-                style={{ border:`1px solid ${T.orange}55`, borderRadius:8, padding:"5px 8px", fontSize:13 }} />
+                style={{ border:`1px solid ${T.orange}55`, borderRadius:10, padding:"5px 8px", fontSize:13 }} />
             </div>
             <label style={{ display:"flex", alignItems:"center", gap:6, fontSize:13, color:T.gray700, cursor:"pointer" }}>
               <input type="checkbox" checked={!!filter.hanyaBelumHariIni}
@@ -3717,7 +3717,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             </label>
           </div>
           {(!filter.wilayahId && !filter.ruteId) && (
-            <div style={{ background:T.blueLt, border:`1px solid ${T.blue}33`, borderRadius:10,
+            <div style={{ background:T.blueLt, border:`1px solid ${T.blue}33`, borderRadius:12,
               padding:"10px 16px", marginBottom:14, fontSize:13, color:T.blue }}>
               <Icon.kontrol size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Menampilkan <b>semua toko</b> dari semua rute. Gunakan filter <b>Wilayah</b> atau <b>Rute</b> untuk mempersempit tampilan.
             </div>
@@ -3753,7 +3753,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 const lastEntry = entries[entries.length-1];
                 return (
                   <div key={toko.id} style={{ marginBottom:12, border:`1px solid ${sudahDikontrol?T.green+"33":T.gray200}`,
-                    borderRadius:10, overflow:"hidden" }}>
+                    borderRadius:12, overflow:"hidden" }}>
                     {/* Header Toko */}
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
                       padding:"10px 14px", background:sudahDikontrol?T.greenLt:T.gray50, flexWrap:"wrap", gap:10 }}>
@@ -4140,7 +4140,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             {!bisaPilihWilayah ? (
               <div>
                 <div style={{ fontSize:12.5, fontWeight:600, color:T.gray600, marginBottom:5 }}>Wilayah</div>
-                <div style={{ padding:"8px 10px", background:T.gray50, border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:13, color:T.gray700 }}>
+                <div style={{ padding:"8px 10px", background:T.gray50, border:`1.5px solid ${T.gray200}`, borderRadius:10, fontSize:13, color:T.gray700 }}>
                   <Icon.lock size={12} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:4}}/>{namaWilayah(salesWilayahIds, db.wilayah) || "Belum diatur"}
                 </div>
               </div>
@@ -4159,12 +4159,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 Tampilkan cuma yang <b>Belum Kontrol</b> di siklus berjalan
               </label>
               {modal==="add" && (db.toko||[]).length===0 && (
-                <div style={{ background:T.redLt, border:`1px solid ${T.red}`, borderRadius:8, padding:"8px 12px", marginBottom:8, fontSize:12, color:T.red }}>
+                <div style={{ background:T.redLt, border:`1px solid ${T.red}`, borderRadius:10, padding:"8px 12px", marginBottom:8, fontSize:12, color:T.red }}>
                   <Icon.warning size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/>{"Daftar toko di perangkat ini masih kosong. Sambungkan internet dan tunggu data toko terunduh dulu; kalau sinyal lemah ini bisa beberapa menit. Aplikasi tetap mencoba di latar belakang."}
                 </div>
               )}
               {modal==="add" && (db.toko||[]).length>0 && dataStillSyncing && (
-                <div style={{ background:T.orangeLt, border:`1px solid ${T.orange}`, borderRadius:8, padding:"8px 12px", marginBottom:8, fontSize:12, color:T.orange }}>
+                <div style={{ background:T.orangeLt, border:`1px solid ${T.orange}`, borderRadius:10, padding:"8px 12px", marginBottom:8, fontSize:12, color:T.orange }}>
                   <Icon.refresh size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/>{"Data toko masih dimuat dari server, jadi toko yang dicari mungkin belum muncul. Tunggu sampai tulisan memuat hilang."} ({(db.toko||[]).length} toko sejauh ini)
                 </div>
               )}
@@ -4195,7 +4195,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     marginTop: -8, marginBottom: 14,
                     background: isBaru ? T.blueLt : T.greenLt,
                     border: `1px solid ${isBaru ? "#93C5FD" : T.green+"33"}`,
-                    borderRadius: 8, padding: "8px 12px",
+                    borderRadius: 10, padding: "8px 12px",
                     display: "flex", alignItems: "flex-start", gap: 10, fontSize: 12
                   }}>
                     <span style={{ display:"flex", flexShrink:0 }}>{isBaru ? <Icon.new size={18} strokeWidth={2} color={T.blue}/> : <Icon.checkCircle size={18} strokeWidth={2} color={T.green}/>}</span>
@@ -4205,7 +4205,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                           <input autoFocus value={renameToko.value}
                             onChange={e=>setRenameToko(r=>({ ...r, value:e.target.value }))}
                             style={{ flex:1, minWidth:120, padding:"5px 8px", border:`1.5px solid ${T.gray300}`,
-                              borderRadius:6, fontSize:12.5, fontFamily:"inherit" }} />
+                              borderRadius:10, fontSize:12.5, fontFamily:"inherit" }} />
                           <Btn size="sm" onClick={()=>{
                             const namaBaru = renameToko.value.trim();
                             if (!namaBaru) return alert("Nama toko tidak boleh kosong");
@@ -4252,7 +4252,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 <div style={{
                   marginTop: -8, marginBottom: 14,
                   background: T.redLt, border: `1px solid #FCA5A5`,
-                  borderRadius: 8, padding: "8px 12px",
+                  borderRadius: 10, padding: "8px 12px",
                   display: "flex", alignItems: "flex-start", gap: 10, fontSize: 12
                 }}>
                   <span style={{ display:"flex", flexShrink:0, color:T.orange }}><Icon.warning size={18} strokeWidth={2}/></span>
@@ -4271,7 +4271,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           </div>
 
           {selToko && (
-            <div style={{ background:T.greenLt, borderRadius:8, padding:"10px 14px", marginBottom:14, fontSize:12 }}>
+            <div style={{ background:T.greenLt, borderRadius:10, padding:"10px 14px", marginBottom:14, fontSize:12 }}>
               <b style={{ color:T.green }}>Produk toko ini:</b>
               {" "}{produkModal.map(p=>p.nama).join(", ")||"Belum ada"}
             </div>
@@ -4314,7 +4314,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 const bonusPcs = Number(form[`bonusInput_${p.id}`]||0);
                 const ditarik = !!form[`ditarik_${p.id}`];
                 return (
-                  <div key={p.id} style={{ background:ditarik?T.redLt:(terjual>0?T.greenLt:T.gray50), borderRadius:10,
+                  <div key={p.id} style={{ background:ditarik?T.redLt:(terjual>0?T.greenLt:T.gray50), borderRadius:12,
                     padding:"12px", border:`1.5px solid ${ditarik?T.red:(terjual>0?T.green+"44":T.gray200)}`, transition:"all .2s" }}>
                     <div style={{ fontSize:12, fontWeight:800, color:T.gray800, marginBottom:10 }}>
                       {p.nama}
@@ -4322,7 +4322,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       {ditarik && <span style={{ marginLeft:6, fontSize:10, background:T.red, color:"#fff", borderRadius:99, padding:"1px 6px", display:"inline-flex", alignItems:"center", gap:2 }}><Icon.arrowDown size={9} strokeWidth={2.5}/>Ditarik</span>}
                     </div>
                     <label style={{ display:"flex", alignItems:"center", gap:6, cursor:"pointer", marginBottom:10,
-                      padding:"6px 8px", borderRadius:7, background:ditarik?T.red+"22":T.gray100 }}>
+                      padding:"6px 8px", borderRadius:10, background:ditarik?T.red+"22":T.gray100 }}>
                       <input type="checkbox" checked={ditarik}
                         onChange={e=>{
                           const val = e.target.checked;
@@ -4336,7 +4336,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       <input type="number" value={nilaiInput(form[`stok_${p.id}`])} placeholder="-" disabled={ditarik}
                         onChange={e=>f(`stok_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
-                          borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box",
+                          borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box",
                           background:ditarik?T.gray100:T.white, opacity:ditarik?0.6:1 }} />
                     </div>
                     <div style={{ marginBottom:8 }}>
@@ -4344,14 +4344,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       <input type="number" value={nilaiInput(form[`terjual_${p.id}`])} placeholder="-"
                         onChange={e=>f(`terjual_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${terjual>0?T.green:T.gray200}`,
-                          borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                          borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                     </div>
                     <div style={{ marginBottom:8 }}>
                       <div style={{ fontSize:11, color:T.gold, marginBottom:3, display:"flex", alignItems:"center", gap:4 }}><Icon.gift size={12} strokeWidth={2}/> Bonus Produk (pcs)</div>
                       <input type="number" value={nilaiInput(form[`bonusInput_${p.id}`])} placeholder="-"
                         onChange={e=>f(`bonusInput_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gold}44`,
-                          borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box", background:T.goldLt }} />
+                          borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box", background:T.goldLt }} />
                     </div>
                     {bonusPcs>0 && (
                       <div style={{ fontSize:11, color:T.gold, marginTop:6, fontWeight:700 }}>
@@ -4363,7 +4363,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       <input type="number" value={nilaiInput(form[`rusak_${p.id}`])} placeholder="-"
                         onChange={e=>f(`rusak_${p.id}`,e.target.value)} min={0}
                         style={{ width:"100%", padding:"6px 10px", border:`1.5px solid ${T.gray200}`,
-                          borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                          borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                     </div>
                   </div>
                 );
@@ -4390,13 +4390,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             const salesBisaPilih = !isManajer && !!bolehTentukanRusak && (modal === "add" || form.status === "menunggu");
             if (!isManajer && !salesBisaPilih) {
               return jenis === "tidak" ? null : (
-                <div style={{ fontSize:12, color:T.red, background:"#FEF2F2", borderRadius:8, padding:"8px 12px", marginBottom:14 }}>
+                <div style={{ fontSize:12, color:T.red, background:"#FEF2F2", borderRadius:10, padding:"8px 12px", marginBottom:14 }}>
                   {"Produk rusak ditetapkan oleh Admin/Manajer:"}{" "}<b>{(TANGGUNGAN_RUSAK[jenis].label)}</b>.
                 </div>
               );
             }
             return (
-              <div style={{ background:"#FEF2F2", border:`1.5px solid ${T.red}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
+              <div style={{ background:"#FEF2F2", border:`1.5px solid ${T.red}`, borderRadius:12, padding:"10px 14px", marginBottom:14 }}>
                 <div style={{ fontSize:12, fontWeight:700, color:T.red, marginBottom:6 }}>
                   {"Produk Rusak"}: {fmt(pcsRusak)} pcs · {"nilai"} {fmtRp(nilai)}
                 </div>
@@ -4416,7 +4416,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           })()}
 
           {/* Revenue & Bonus estimasi */}
-          <div style={{ background:T.goldLt, borderRadius:8, padding:"12px 14px", marginBottom:16, fontSize:13 }}>
+          <div style={{ background:T.goldLt, borderRadius:10, padding:"12px 14px", marginBottom:16, fontSize:13 }}>
             <div style={{ display:"flex", justifyContent:"space-between" }}>
               <span><b style={{ color:T.gold }}>Estimasi Revenue:</b></span>
               <span style={{ fontWeight:800, color:T.gold }}>
@@ -4444,7 +4444,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             const nominalIsi = form.nominalDisetor==="" || form.nominalDisetor==null ? null : Number(form.nominalDisetor)||0;
             const selisih = nominalIsi==null ? null : estimasiRevenue - nominalIsi;
             return (
-              <div style={{ marginBottom:16, padding:"12px 14px", border:`1.5px solid ${T.gray200}`, borderRadius:8 }}>
+              <div style={{ marginBottom:16, padding:"12px 14px", border:`1.5px solid ${T.gray200}`, borderRadius:10 }}>
                 <div style={{ fontSize:12, fontWeight:700, color:T.gray600, marginBottom:8, display:"flex", alignItems:"center", gap:5 }}>
                   <Icon.wallet size={13} strokeWidth={2}/> Setoran Uang dari Toko
                 </div>
@@ -4459,10 +4459,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     onChange={e=>f("nominalDisetor", e.target.value)}
                     placeholder={`cth: 10000 (kosongkan jika pas ${fmtRp(estimasiRevenue)})`}
                     style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
-                      borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                      borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                 </div>
                 {selisih!==null && selisih>0 && (
-                  <div style={{ background:T.orangeLt, color:T.orange, borderRadius:7, padding:"8px 10px",
+                  <div style={{ background:T.orangeLt, color:T.orange, borderRadius:10, padding:"8px 10px",
                     fontSize:12, fontWeight:700, marginBottom:8, display:"flex", alignItems:"center", gap:6 }}>
                     <Icon.warning size={13} strokeWidth={2}/> Piutang toko kunjungan ini: {fmtRp(selisih)}
                   </div>
@@ -4474,13 +4474,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     dari sana. Indikator ini cuma penanda visual, tidak
                     mengubah apa pun sendiri. */}
                 {form.piutangId && (
-                  <div style={{ background:T.greenLt, color:T.green, borderRadius:7, padding:"8px 10px",
+                  <div style={{ background:T.greenLt, color:T.green, borderRadius:10, padding:"8px 10px",
                     fontSize:11.5, fontWeight:600, marginBottom:8, display:"flex", alignItems:"center", gap:6 }}>
                     <Icon.checkCircle size={13} strokeWidth={2}/> Sudah tercatat sebagai Piutang di Neraca Keuangan — bisa dilunasi dari sana.
                   </div>
                 )}
                 {selisih!==null && selisih<0 && (
-                  <div style={{ background:T.blueLt, color:T.gray700, borderRadius:7, padding:"8px 10px",
+                  <div style={{ background:T.blueLt, color:T.gray700, borderRadius:10, padding:"8px 10px",
                     fontSize:12, fontWeight:700, marginBottom:8 }}>
                     Setoran melebihi estimasi Rp{fmt(Math.abs(selisih))} (kalau ini pembayaran sisa kunjungan lalu, isi di kolom Tagihan Lama di bawah, bukan di sini) — cek kembali kalau bukan salah ketik.
                   </div>
@@ -4495,7 +4495,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           {/* BARU: Sales yang melapor + Tagihan Lama Diterima (uang untuk melunasi piutang
               kunjungan SEBELUMNYA). Selalu tampil — toko bisa saja hanya membayar sisa lama
               tanpa ada penjualan baru. Otomatis mengurangi saldo piutang toko di Hutang/Piutang. */}
-          <div style={{ marginBottom:16, padding:"12px 14px", border:`1.5px solid ${T.gray200}`, borderRadius:8 }}>
+          <div style={{ marginBottom:16, padding:"12px 14px", border:`1.5px solid ${T.gray200}`, borderRadius:10 }}>
             <div style={{ fontSize:12, fontWeight:700, color:T.gray600, marginBottom:8, display:"flex", alignItems:"center", gap:5 }}>
               <Icon.wallet size={13} strokeWidth={2}/> Laporan Sales & Tagihan Lama
             </div>
@@ -4505,7 +4505,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 onChange={e=>{ salesManualRef.current = true; f("salesPelapor", e.target.value); }}
                 placeholder="Terisi otomatis sesuai wilayah — bisa diubah"
                 style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
-                  borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                  borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
               <datalist id="gw-sales-pelapor">
                 {salesOptsModal.map(n => <option key={n} value={n} />)}
               </datalist>
@@ -4526,15 +4526,15 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                     onChange={e=>f("tagihanLama", e.target.value)}
                     placeholder="cth: 92000 (kosongkan kalau tidak ada)"
                     style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
-                      borderRadius:7, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
+                      borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
                   {tl > 0 && form.tokoId && tl > rp.total && (
-                    <div style={{ background:T.orangeLt, color:T.orange, borderRadius:7, padding:"8px 10px",
+                    <div style={{ background:T.orangeLt, color:T.orange, borderRadius:10, padding:"8px 10px",
                       fontSize:12, fontWeight:700, marginTop:8 }}>
                       Melebihi piutang toko yang masih berjalan ({fmtRp(rp.total)}). Selisihnya tidak mengurangi piutang mana pun.
                     </div>
                   )}
                   {teralokasi > 0 && (
-                    <div style={{ background:T.greenLt, color:T.green, borderRadius:7, padding:"8px 10px",
+                    <div style={{ background:T.greenLt, color:T.green, borderRadius:10, padding:"8px 10px",
                       fontSize:11.5, fontWeight:600, marginTop:8 }}>
                       Tersimpan: {fmtRp(teralokasi)} sudah mengurangi piutang toko ini. Mengubah angka di atas akan menyesuaikan ulang otomatis.
                     </div>
@@ -4560,7 +4560,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
             </div>
 
             {infoStatusOtomatis && (
-              <div style={{ marginBottom:8, padding:"8px 12px", borderRadius:8, background:T.greenLt, border:`1px solid ${T.green}`,
+              <div style={{ marginBottom:8, padding:"8px 12px", borderRadius:10, background:T.greenLt, border:`1px solid ${T.green}`,
                 fontSize:12, color:T.green, fontWeight:600 }}>
                 {infoStatusOtomatis}
               </div>
@@ -4571,7 +4571,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               <div style={{ marginBottom:8 }}>
                 <label style={{ display:"inline-flex", alignItems:"center", gap:8, padding:"8px 14px",
                   border:`2px solid ${catatanSt==="" ? T.green : T.gray200}`,
-                  borderRadius:8, cursor:"pointer",
+                  borderRadius:10, cursor:"pointer",
                   background:catatanSt==="" ? T.greenLt : T.white }}>
                   <input type="radio" name="catatanStatus" value="" checked={catatanSt===""}
                     onChange={()=>{ f("catatanStatus",""); f("catatan",""); }}
@@ -4585,7 +4585,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               {Object.entries(CATATAN_STATUS).filter(([k])=>k!=="manual").map(([key, cs]) => (
                 <label key={key} style={{ display:"flex", alignItems:"center", gap:8, padding:"10px 12px",
                   border:`2px solid ${catatanSt===key ? cs.border : T.gray200}`,
-                  borderRadius:8, cursor:"pointer", background:catatanSt===key ? cs.bg : T.white }}>
+                  borderRadius:10, cursor:"pointer", background:catatanSt===key ? cs.bg : T.white }}>
                   <input type="radio" name="catatanStatus" value={key} checked={catatanSt===key}
                     onChange={()=>f("catatanStatus",key)} style={{ accentColor:cs.color }} />
                   <span style={{ fontSize:12, fontWeight:600, color:cs.color }}>{cs.label}</span>
@@ -4593,7 +4593,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               ))}
               <label style={{ display:"flex", alignItems:"center", gap:8, padding:"10px 12px",
                 border:`2px solid ${catatanSt==="manual" ? T.gray400 : T.gray200}`,
-                borderRadius:8, cursor:"pointer", background:catatanSt==="manual" ? T.gray100 : T.white }}>
+                borderRadius:10, cursor:"pointer", background:catatanSt==="manual" ? T.gray100 : T.white }}>
                 <input type="radio" name="catatanStatus" value="manual" checked={catatanSt==="manual"}
                   onChange={()=>f("catatanStatus","manual")} />
                 <span style={{ fontSize:12, fontWeight:600, color:T.gray600, display:"inline-flex", alignItems:"center", gap:4 }}><Icon.note size={13} strokeWidth={2}/>Isi Manual</span>

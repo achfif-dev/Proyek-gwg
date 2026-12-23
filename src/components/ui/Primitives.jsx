@@ -12,7 +12,7 @@ export function Badge({ children, color=T.green, bg }) {
 }
 
 export function Btn({ children, onClick, variant="primary", size="md", icon: IconProp, disabled, style={} }) {
-  const base = { display:"flex", alignItems:"center", gap:6, border:"none", borderRadius:T.radiusSm,
+  const base = { display:"flex", alignItems:"center", gap:6, border:"none", borderRadius:10,
     cursor:disabled?"not-allowed":"pointer", fontWeight:600, fontFamily:"inherit",
     transition:T.transition, opacity:disabled?0.5:1, ...style };
   const variants = {
@@ -46,7 +46,7 @@ export function Card({ children, style={}, padding=20, className }) {
 export function Input({ label, value, onChange, type="text", placeholder="", required, options, hint, disabled }) {
   const id = `inp-${label}-${Math.random().toString(36).slice(2,6)}`;
   const s = { width:"100%", padding:"9px 12px", border:`1.5px solid ${T.gray200}`,
-    borderRadius:8, fontSize:13, fontFamily:"inherit", outline:"none",
+    borderRadius:10, fontSize:13, fontFamily:"inherit", outline:"none",
     background: disabled ? T.gray50 : T.white, boxSizing:"border-box", color:T.gray800 };
   return (
     <div style={{ marginBottom:14 }}>
@@ -112,7 +112,7 @@ export function SearchableSelect({ label, value, onChange, options, required, pl
   const hiddenCount = filteredAll.length - filtered.length;
 
   const s = { width:"100%", padding:"9px 12px", border:`1.5px solid ${T.gray200}`,
-    borderRadius:8, fontSize:13, fontFamily:"inherit", outline:"none",
+    borderRadius:10, fontSize:13, fontFamily:"inherit", outline:"none",
     background: disabled ? T.gray50 : T.white, boxSizing:"border-box", color:T.gray800,
     cursor: disabled ? "not-allowed" : "pointer", display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, minWidth:0 };
 
