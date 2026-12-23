@@ -77,6 +77,8 @@ export default defineConfig(({ mode }) => {
     }),
   ],
   build: {
+    // Folder baru supaya URL lama yang telanjur ter-cache salah tidak dipakai lagi
+    assetsDir: 'aset',
     rollupOptions: {
       // Prevent Vite from trying to bundle Firebase CDN imports
       external: [],
