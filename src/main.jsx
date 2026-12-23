@@ -16,6 +16,17 @@ import ErrorBoundary from './components/ErrorBoundary'
 // sempat tampil. Sekarang render React dijalankan LEBIH DULU (supaya app
 // selalu tampil apa pun yang terjadi dengan service worker), dan registerSW
 // dilewati total di platform native.
+// Setelah deploy baru, file tab lama sudah tidak ada di server. Muat ulang
+// otomatis; dibatasi sekali per menit supaya tidak berputar terus.
+window.addEventListener('vite:preloadError', () => {
+  try {
+    const terakhir = Number(sessionStorage.getItem('muatUlangChunk') || 0)
+    if (!navigator.onLine || Date.now() - terakhir < 60000) return
+    sessionStorage.setItem('muatUlangChunk', String(Date.now()))
+    window.location.reload()
+  } catch (e) { /* storage diblokir: biarkan layar error tampil */ }
+})
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
