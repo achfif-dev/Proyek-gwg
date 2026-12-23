@@ -230,34 +230,44 @@ function TabPenggunaImpl({ db, addRecord, updateRecord, deleteRecord, isEmergenc
 
   return (
     <div>
-      <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
-        <input type="checkbox" checked={!!aturanLokasi?.wajib} onChange={e=>ubahWajibLokasi(e.target.checked)} style={{ marginTop:3 }} />
-        <span><b>Wajib tag lokasi setiap kunjungan sales</b>
-          <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol dan penjualan luar rute. Lokasi hanya terlihat oleh Admin/Manajer. Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
-      </label>
-      <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
-        <input type="checkbox" checked={!!aturanFoto?.wajib} onChange={e=>ubahWajibFoto(e.target.checked)} style={{ marginTop:3 }} />
-        <span><b>Wajib foto setiap kunjungan sales</b>
-          <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol: Sales harus melampirkan minimal 1 foto (toko, produk, atau etalase). Tidak berlaku jika foto belum diaktifkan (Cloudinary). Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
-      </label>
-      <div style={{ fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
-        <b>Akuntansi (jurnal & Neraca lengkap)</b>{" "}
-        <span style={{ fontSize:11.5, color:mulaiAkuntansi ? T.green : T.gray600, fontWeight:700 }}>{mulaiAkuntansi ? `Aktif sejak ${mulaiAkuntansi}` : "Belum diaktifkan"}</span>
-        <span style={{ display:"block", fontSize:11.5, color:T.gray600, margin:"4px 0 8px" }}>
-          Mati = Kontrol, Bagi Hasil, dan Hutang/Piutang tetap berjalan tanpa jurnal dan tanpa entri Kas otomatis; tab Kas, Laporan Neraca, Tutup Buku, dan Jurnal Pembuka disembunyikan.
-          Kalau diaktifkan, hanya transaksi sejak tanggal mulai yang dijurnal — isi <b>Jurnal Pembuka</b> di tanggal yang sama.
-        </span>
-        <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
-          {!mulaiAkuntansi && (
-            <>
-              <input type="date" value={tglMulaiAkunt} onChange={e=>setTglMulaiAkunt(e.target.value)}
-                style={{ padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:12, fontFamily:"inherit" }} />
-              <Btn size="sm" onClick={aktifkanAkuntansi}>Aktifkan mulai tanggal ini</Btn>
-            </>
-          )}
-          {mulaiAkuntansi && <Btn size="sm" variant="secondary" onClick={matikanAkuntansi}>Matikan akuntansi</Btn>}
+      <details style={{ border:`1px solid ${T.gray200}`, borderRadius:10, background:T.white, marginBottom:14 }}>
+        <summary style={{ cursor:"pointer", padding:"12px 14px", fontSize:13, fontWeight:700, color:T.gray800, lineHeight:1.6 }}>
+          Pengaturan Kunjungan & Akuntansi
+          <span style={{ display:"block", fontSize:11.5, fontWeight:500, color:T.gray600 }}>
+            Lokasi: {aturanLokasi?.wajib ? "wajib" : "tidak wajib"} · Foto: {aturanFoto?.wajib ? "wajib" : "tidak wajib"} · Akuntansi: {mulaiAkuntansi ? "aktif" : "mati"}
+          </span>
+        </summary>
+        <div style={{ padding:"0 12px" }}>
+        <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
+          <input type="checkbox" checked={!!aturanLokasi?.wajib} onChange={e=>ubahWajibLokasi(e.target.checked)} style={{ marginTop:3 }} />
+          <span><b>Wajib tag lokasi setiap kunjungan sales</b>
+            <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol dan penjualan luar rute. Lokasi hanya terlihat oleh Admin/Manajer. Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
+        </label>
+        <label style={{ display:"flex", alignItems:"flex-start", gap:8, fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14, cursor:"pointer" }}>
+          <input type="checkbox" checked={!!aturanFoto?.wajib} onChange={e=>ubahWajibFoto(e.target.checked)} style={{ marginTop:3 }} />
+          <span><b>Wajib foto setiap kunjungan sales</b>
+            <span style={{ display:"block", fontSize:11.5, color:T.gray600 }}>Berlaku untuk Tambah Kontrol: Sales harus melampirkan minimal 1 foto (toko, produk, atau etalase). Tidak berlaku jika foto belum diaktifkan (Cloudinary). Sales tertentu bisa dikecualikan lewat Edit pengguna.</span></span>
+        </label>
+        <div style={{ fontSize:13, color:T.gray800, background:T.gray50, border:`1px solid ${T.gray200}`, borderRadius:10, padding:"10px 14px", marginBottom:14 }}>
+          <b>Akuntansi (jurnal & Neraca lengkap)</b>{" "}
+          <span style={{ fontSize:11.5, color:mulaiAkuntansi ? T.green : T.gray600, fontWeight:700 }}>{mulaiAkuntansi ? `Aktif sejak ${mulaiAkuntansi}` : "Belum diaktifkan"}</span>
+          <span style={{ display:"block", fontSize:11.5, color:T.gray600, margin:"4px 0 8px" }}>
+            Mati = Kontrol, Bagi Hasil, dan Hutang/Piutang tetap berjalan tanpa jurnal dan tanpa entri Kas otomatis; tab Kas, Laporan Neraca, Tutup Buku, dan Jurnal Pembuka disembunyikan.
+            Kalau diaktifkan, hanya transaksi sejak tanggal mulai yang dijurnal — isi <b>Jurnal Pembuka</b> di tanggal yang sama.
+          </span>
+          <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
+            {!mulaiAkuntansi && (
+              <>
+                <input type="date" value={tglMulaiAkunt} onChange={e=>setTglMulaiAkunt(e.target.value)}
+                  style={{ padding:"6px 10px", border:`1.5px solid ${T.gray200}`, borderRadius:8, fontSize:12, fontFamily:"inherit" }} />
+                <Btn size="sm" onClick={aktifkanAkuntansi}>Aktifkan mulai tanggal ini</Btn>
+              </>
+            )}
+            {mulaiAkuntansi && <Btn size="sm" variant="secondary" onClick={matikanAkuntansi}>Matikan akuntansi</Btn>}
+          </div>
         </div>
-      </div>
+        </div>
+      </details>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16, flexWrap:"wrap", gap:12 }}>
         <div>
           <div style={{ fontSize:18, fontWeight:700, color:T.gray800, display:"flex", alignItems:"center", gap:7 }}><Icon.user size={19} strokeWidth={2} /> Manajemen Pengguna</div>
