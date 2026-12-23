@@ -17,6 +17,7 @@ import {
   ringkasanUangKontrol, uangDiterimaBaris, piutangRusakBaris,
 } from "../../lib/tagihanLamaHelpers";
 import { downloadKontrolTemplate } from "../../lib/importUtils";
+import { tanggalImport, cariTokoImport, sinkronTokoSetelahImport } from "../../lib/importKontrol";
 import { bangunBarisJurnalKontrol, bangunBarisJurnalPenjualanLuar } from "../../lib/akuntansiHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { namaWilayah, wilayahPengguna } from "../../lib/wilayahAkses";
@@ -2206,13 +2207,19 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       const tokoNama = String(row["Toko*"] ?? row["Toko"] ?? "").trim();
       const tanggalRaw = row["Tanggal* (YYYY-MM-DD)"] ?? row["Tanggal"] ?? "";
       if (!tokoNama || !tanggalRaw) { errors.push(`Baris ${rowNum}: Toko & Tanggal wajib diisi`); skipped++; return; }
-      const tokoObj = (db.toko||[]).find(t => t.nama.toLowerCase() === tokoNama.toLowerCase());
-      if (!tokoObj) { errors.push(`Baris ${rowNum}: Toko "${tokoNama}" tidak ditemukan di Master Toko`); skipped++; return; }
+      const cari = cariTokoImport(db.toko, tokoNama, row["Kode Toko"]);
+      if (!cari.toko) {
+        const pesan = cari.alasan === "ganda"
+          ? `Baris ${rowNum}: Ada ${cari.jumlah} toko bernama \"${tokoNama}\". Isi kolom Kode Toko (kalau kodenya kosong/sama, perbaiki dulu di Master Toko)`
+          : cari.alasan === "kode-salah"
+            ? `Baris ${rowNum}: Kode Toko tidak cocok dengan toko \"${tokoNama}\"`
+            : `Baris ${rowNum}: Toko \"${tokoNama}\" tidak ditemukan di Master Toko`;
+        errors.push(pesan); skipped++; return;
+      }
+      const tokoObj = cari.toko;
 
-      let tanggal = tanggalRaw;
-      if (tanggal instanceof Date) tanggal = tanggal.toISOString().slice(0,10);
-      else tanggal = String(tanggal).trim().slice(0,10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) { errors.push(`Baris ${rowNum}: Format Tanggal tidak valid ("${tanggalRaw}")`); skipped++; return; }
+      const tanggal = tanggalImport(tanggalRaw);
+      if (!tanggal) { errors.push(`Baris ${rowNum}: Format Tanggal tidak valid (\"${tanggalRaw}\")`); skipped++; return; }
 
       const payload = { tokoId: tokoObj.id, tanggal, catatanStatus:"", catatan:"" };
       let adaTerjualRow = false;
@@ -2249,39 +2256,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       added++;
     });
     if (added > 0) {
-      // Sinkron stok master Toko untuk setiap toko yang terdampak import, berdasarkan entri terakhir
-      const affectedTokoIds = [...new Set(newKontrol.map(k=>k.tokoId))];
-      const newToko = (db.toko||[]).map(t => {
-        if (!affectedTokoIds.includes(t.id)) return t;
-        const entriesToko = newKontrol.filter(k=>k.tokoId===t.id)
-          .sort((a,b) => (a.tanggal||"").localeCompare(b.tanggal||"") || (a.id||"").localeCompare(b.id||""));
-        const terakhir = entriesToko[entriesToko.length-1];
-        if (!terakhir) return t;
-        const updated = { ...t };
-        produkAktif.forEach(p => {
-          // "Stok Awal" dibawa apa adanya (lihat catatan di recalcTokoStok) —
-          // sudah mencerminkan hasil restock etalase saat kunjungan itu.
-          updated[`stok_${p.id}`] = Number(terakhir[`stok_${p.id}`]||0);
-        });
-        // ✅ FIX SINKRONISASI: entri manual (submit()) selalu memanggil
-        // syncProdukIdsDariStokKontrol setelahnya supaya ceklis "Produk yang
-        // Dijual" ikut ter-update kalau ada produk baru dititip — import
-        // massal sebelumnya TIDAK melakukan ini sama sekali, jadi toko yang
-        // baru pertama kali dititipi produk lewat file Excel tidak otomatis
-        // tercentang di Master Toko (harus dicentang manual belakangan).
-        // Disamakan di sini: produk dengan Stok Awal > 0 di entri TERAKHIR
-        // yang belum tercentang, otomatis ditambahkan ke ceklis.
-        const existingIds = produkAktif.filter(p=>!!t[`produk_${p.id}`]).map(p=>p.id);
-        const toAdd = produkAktif.filter(p =>
-          Number(terakhir[`stok_${p.id}`]||0) > 0 && !existingIds.includes(p.id)
-        ).map(p=>p.id);
-        if (toAdd.length > 0) {
-          const finalIds = [...new Set(existingIds.concat(toAdd))];
-          updated.produkIds = finalIds;
-          produkAktif.forEach(p => { updated[`produk_${p.id}`] = finalIds.includes(p.id); });
-        }
-        return updated;
-      });
+      // Hanya toko yang ada di file import (entri baru ditambahkan di akhir array).
+      const tokoIds = newKontrol.slice(-added).map(k=>k.tokoId);
+      const newToko = sinkronTokoSetelahImport({ db, produkAktif, kontrol:newKontrol, tokoIds });
       save({ ...db, kontrol:newKontrol, toko:newToko });
     }
     return { added, skipped, errors };

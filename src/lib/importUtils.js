@@ -49,10 +49,11 @@ export async function downloadKontrolTemplate(db) {
   try {
     const produkAktif = sortProdukByUrutan((db.produk||[]).filter(p=>p.aktif!==false));
     const header = ["Toko*", "Tanggal* (YYYY-MM-DD)", "Status Kunjungan", "Catatan",
-      ...produkAktif.flatMap(p=>[`Stok Awal: ${p.nama}`, `Terjual: ${p.nama}`, `Bonus: ${p.nama}`, `Rusak: ${p.nama}`])];
-    const sample = [(db.toko||[]).find(t=>t.status==="Aktif")?.nama || "Toko Barokah",
+      ...produkAktif.flatMap(p=>[`Stok Awal: ${p.nama}`, `Terjual: ${p.nama}`, `Bonus: ${p.nama}`, `Rusak: ${p.nama}`]), "Kode Toko"];
+    const contoh = (db.toko||[]).find(t=>t.status==="Aktif");
+    const sample = [contoh?.nama || "Toko Barokah",
       tglLokal(), "", "",
-      ...produkAktif.flatMap(()=>[0,0,0,0])];
+      ...produkAktif.flatMap(()=>[0,0,0,0]), contoh?.kode || ""];
     const ws = XLSX.utils.aoa_to_sheet([header, sample]);
     ws["!cols"] = header.map(h=>({ wch: Math.max(String(h).length+2, 14) }));
     const wb = XLSX.utils.book_new();
@@ -60,7 +61,7 @@ export async function downloadKontrolTemplate(db) {
 
     const tokoList = (db.toko||[]).filter(t=>t.status==="Aktif").map(t=>{
       const rute = (db.rute||[]).find(r=>r.id===t.ruteId);
-      return [t.nama, rute?.nama||"—"];
+      return [t.nama, rute?.nama||"—", t.kode||""];
     });
     const statusOpts = Object.values(CATATAN_STATUS).map(c=>c.label);
     const infoWs = XLSX.utils.aoa_to_sheet([
@@ -75,8 +76,9 @@ export async function downloadKontrolTemplate(db) {
       ["7. Jangan mengubah urutan atau nama header kolom pada sheet 'Template Kontrol'."],
       ["8. Tambahkan satu baris untuk setiap kunjungan kontrol, mulai dari baris ke-2."],
       [""],
+      ["9. Kolom 'Kode Toko' wajib diisi jika ada lebih dari satu toko dengan nama yang sama."],
       ["Daftar Toko Aktif yang tersedia saat ini:"],
-      ["Nama Toko", "Rute"],
+      ["Nama Toko", "Rute", "Kode Toko"],
       ...tokoList,
     ]);
     infoWs["!cols"] = [{ wch: 28 }, { wch: 22 }];
