@@ -108,9 +108,10 @@ function PerhatianTokoImpl({ db, salesWilayahIds, dataStillSyncing, bolehAtur })
 
   const tabBtn = (key, label, n) => (
     <button key={key} onClick={() => { setTab(key); setSemua(false); }}
+      aria-pressed={tab === key}
       style={{ border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700,
-        padding: "6px 12px", borderRadius: 20,
-        background: tab === key ? T.green : T.gray100, color: tab === key ? "#fff" : T.gray600 }}>
+        padding: "7px 14px", borderRadius: 9, background: tab === key ? T.white : "transparent",
+        color: tab === key ? T.green : T.gray600, boxShadow: tab === key ? "0 1px 3px rgba(16,24,40,.14)" : "none" }}>
       {label} ({n})
     </button>
   );
@@ -137,7 +138,7 @@ function PerhatianTokoImpl({ db, salesWilayahIds, dataStillSyncing, bolehAtur })
           Data kontrol masih disinkronkan — daftar bisa berubah.
         </div>
       )}
-      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "inline-flex", gap: 2, marginBottom: 12, flexWrap: "wrap", background: T.gray100, borderRadius: 12, padding: 3 }}>
         {tabBtn("restok", "Perkiraan stok habis", hasil.restok.length)}
         {tabBtn("terlambat", "Terlambat dikontrol", hasil.terlambat.length)}
       </div>
@@ -149,7 +150,7 @@ function PerhatianTokoImpl({ db, salesWilayahIds, dataStillSyncing, bolehAtur })
       )}
 
       {tampil.map((x) => (
-        <div key={x.tokoId} style={{ padding: "8px 0", borderTop: `1px solid ${T.gray100}` }}>
+        <div key={x.tokoId} style={{ padding: "10px 12px", marginBottom: 8, borderRadius: 12, background: T.gray50, border: `1px solid ${T.gray200}` }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.gray800 }}>{x.nama}</div>
             {tab === "restok"

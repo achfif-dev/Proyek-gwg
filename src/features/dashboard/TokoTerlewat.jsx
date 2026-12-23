@@ -59,12 +59,17 @@ function TokoTerlewatImpl({ db, hasil, dataStillSyncing }) {
           <div style={{ fontSize: 11, color: T.gray600, marginBottom: 4 }}>
             {g.sales.length ? `Dikerjakan oleh ${g.sales.map(namaSales).join(", ")}` : "Pengerja tidak tercatat"} · {g.terkontrol} dari {g.sisaSiklus} toko yang tersisa di siklus dikontrol, {g.toko.length} terlewat
           </div>
-          {g.toko.map((t) => (
-            <div key={t.tokoId} style={{ fontSize: 12.5, color: T.gray800, padding: "2px 0 2px 8px" }}>
-              • <b>{t.nama}</b>
-              <span style={{ color: T.gray400, fontSize: 11 }}> {t.terakhir ? `· kontrol terakhir ${labelTgl(t.terakhir)}` : "· belum pernah dikontrol"}</span>
-            </div>
-          ))}
+          <div aria-hidden="true" style={{ height: 6, borderRadius: 99, background: T.gray100, marginBottom: 10 }}>
+            <div style={{ width: `${g.sisaSiklus ? g.terkontrol / g.sisaSiklus * 100 : 0}%`, height: "100%", borderRadius: 99, background: g.hariIni ? T.orange : T.red }} />
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 8 }}>
+            {g.toko.map((t) => (
+              <div key={t.tokoId} style={{ background: T.gray50, border: `1px solid ${T.gray200}`, borderRadius: 10, padding: "8px 10px", minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: T.gray800, overflowWrap: "anywhere" }}>{t.nama}</div>
+                <div style={{ fontSize: 11, color: T.gray400, marginTop: 2 }}>{t.terakhir ? `Kontrol terakhir ${labelTgl(t.terakhir)}` : "Belum pernah dikontrol"}</div>
+              </div>
+            ))}
+          </div>
         </div>
       ))}
       {grup.length > 4 && (

@@ -142,6 +142,18 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
 
       <DashboardAnalitik db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} labaTotal={labaBersih} />
 
+      <div className="dm">
+      <style>{`
+.dm .gw-statcard,.dm>div:not(.gw-stat-grid):not(.gw-grid2),.dm>.gw-grid2>div{border-radius:16px!important;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px -16px rgba(16,24,40,.18)!important}
+.dm .gw-statcard{background:${T.white}!important;border:1px solid ${T.gray200}!important}
+.dm .gw-statcard-label{text-transform:none!important;letter-spacing:0!important;font-size:12px!important}
+.dm .gw-statcard-value{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.dm table th{background:transparent!important;text-transform:none!important;color:${T.gray400}!important;font-weight:600!important}
+.dm table thead tr{background:transparent!important;border-bottom:1px solid ${T.gray200}!important}
+.dm table tbody tr{background:transparent!important}
+.dm table tbody tr:hover{background:${T.gray50}!important}
+.dm table td{font-variant-numeric:tabular-nums}
+`}</style>
       <div className="gw-stat-grid gw-dash-stats" style={{ marginBottom:20 }}>
         <StatCard label="Toko Aktif"      value={tokoAktif}            sub={`dari ${tokoTotalScoped} total`} icon={Icon.toko} color={T.green} />
         <StatCard label="Total Wilayah"   value={isSalesRestricted ? 1 : (db.wilayah||[]).length} sub={`${ruteTotalScoped} rute`}   icon={Icon.wilayah} color={T.teal} />
@@ -188,7 +200,11 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
                   <td style={{ padding:"7px 8px" }}><Badge color={T.teal}>{r.wilayahNama}</Badge></td>
                   <td style={{ padding:"7px 8px", textAlign:"center" }}>{r.tokoCount}</td>
                   <td style={{ padding:"7px 8px", textAlign:"center" }}>{fmt(r.terjual)}</td>
-                  <td style={{ padding:"7px 8px", fontWeight:700, color:T.green }}>{fmtRp(r.rev)}</td>
+                  <td style={{ padding:"7px 8px", fontWeight:700, color:T.green, minWidth:90 }}>{fmtRp(r.rev)}
+                    <div style={{ height:4, marginTop:4, borderRadius:99, background:T.gray100 }}>
+                      <div style={{ width:`${Math.max(0, r.rev / Math.max(1, ...perRute.map(p=>p.rev)) * 100)}%`, height:"100%", borderRadius:99, background:T.green }} />
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -206,7 +222,7 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
                   <div style={{ fontSize:13, fontWeight:600, color:T.gray800 }}>{b.nama}</div>
                   <div style={{ fontSize:11, color:T.gray400 }}>{b.tipe==="Laba"?"Dari laba bersih":"Dari pendapatan"} · {(b.pct*100).toFixed(0)}%</div>
                 </div>
-                <div style={{ fontSize:15, fontWeight:800, color:i===0?T.green:T.gray800 }}>{fmtRp(b.nominal)}</div>
+                <div style={{ fontSize:15, fontWeight:800, color:i===0?T.green:T.gray800, fontVariantNumeric:"tabular-nums" }}>{fmtRp(b.nominal)}</div>
               </div>
             ))}
             <div style={{ borderTop:`1px solid ${T.gray200}`, paddingTop:10, marginTop:4, display:"flex", justifyContent:"space-between" }}>
@@ -271,6 +287,7 @@ function DashboardImpl({ db, analytics, salesWilayahIds, dataStillSyncing, boleh
         );
         })()}
       </Card>
+    </div>
     </div>
   );
 }
