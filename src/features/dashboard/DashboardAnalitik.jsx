@@ -32,57 +32,88 @@ function Judul({ children }) {
   return <div style={{ fontSize:13, fontWeight:700, color:T.gray800, marginBottom:10 }}>{children}</div>;
 }
 
-function Tren({ data }) {
-  const max = Math.max(...data, 1);
-  const x = (i) => 40 + i * (266/11), y = (v) => 156 - (v/max) * 132;
-  // Angka hanya di titik tertinggi, terendah, dan terakhir yang berisi, supaya terbaca di HP
-  const isi = data.filter(v => v > 0);
-  const tanda = new Set(isi.length ? [data.indexOf(Math.max(...isi)), data.indexOf(Math.min(...isi)), data.lastIndexOf(isi[isi.length-1])] : []);
+function Tren({ data, aktif }) {
+  const uid = React.useId().replace(/:/g, "");
+  const [sorot, setSorot] = useState(null);
+  const akhir = data.reduce((a,v,i) => v > 0 ? i : a, 0);
+  const i = sorot ?? aktif ?? akhir;
+  const max = Math.max(...data, 1) * 1.1;
+  const x = (n) => 34 + n * (276/11), y = (v) => 150 - (v/max) * 136;
+  // Kontrol horizontal: kurva halus tanpa melewati nilai asli
+  const garis = data.map((v,n) => n === 0 ? `M${x(0)},${y(v)}`
+    : `C${x(n-.5)},${y(data[n-1])} ${x(n-.5)},${y(v)} ${x(n)},${y(v)}`).join(" ");
+  const beda = i > 0 && data[i-1] > 0 ? (data[i]-data[i-1]) / data[i-1] * 100 : null;
   return (
-    <svg viewBox="0 0 320 180" width="100%" role="img" aria-label={"Pendapatan per bulan: " + data.map((v,i)=>`${BULAN[i]} ${fmtRp(v)}`).join(", ")}>
-      {[0, .5, 1].map(f => <g key={f}>
-        <line x1="36" x2="312" y1={y(max*f)} y2={y(max*f)} stroke={T.gray100} />
-        <text x="32" y={y(max*f)+3} textAnchor="end" fontSize="10" fill={T.gray400}>{ringkas(max*f)}</text>
-      </g>)}
-      <polyline fill="none" stroke={T.green} strokeWidth="2.5" strokeLinejoin="round" points={data.map((v,i)=>`${x(i)},${y(v)}`).join(" ")} />
-      {data.map((v,i) => <g key={i}>
-        <circle cx={x(i)} cy={y(v)} r="3.5" fill={T.green}><title>{`${BULAN[i]}: ${fmtRp(v)}`}</title></circle>
-        {tanda.has(i) && <text x={x(i)} y={v === Math.min(...isi) && v !== Math.max(...isi) ? y(v)+16 : y(v)-8} textAnchor={i===11?"end":"middle"} fontSize="11" fontWeight="700" fill={T.gray600}>{ringkas(v)}</text>}
-        <text x={x(i)} y="174" textAnchor="middle" fontSize="10" fill={T.gray400}>{BULAN[i][0]}</text>
-      </g>)}
-    </svg>
+    <div>
+      <div aria-live="polite" style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap", marginBottom:6 }}>
+        <b style={{ fontSize:22, color:T.gray800, fontVariantNumeric:"tabular-nums" }}>{fmtRp(data[i])}</b>
+        <span style={{ fontSize:12, color:T.gray600 }}>{BULAN[i]}</span>
+        {beda !== null && <span style={{ fontSize:11, fontWeight:700, color:beda >= 0 ? "#047857" : T.red }}>{beda >= 0 ? "▲" : "▼"} {Math.abs(beda).toFixed(1)}%</span>}
+      </div>
+      <svg viewBox="0 0 320 172" width="100%" role="img" onPointerLeave={()=>setSorot(null)}
+        aria-label={"Pendapatan per bulan: " + data.map((v,n)=>`${BULAN[n]} ${fmtRp(v)}`).join(", ")}>
+        <defs><linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style={{ stopColor:T.green, stopOpacity:.28 }} />
+          <stop offset="1" style={{ stopColor:T.green, stopOpacity:0 }} />
+        </linearGradient></defs>
+        {[0, .5, 1].map(f => { const v = Math.max(...data, 1)*f; return <g key={f}>
+          <line x1="34" x2="310" y1={y(v)} y2={y(v)} stroke={T.gray200} strokeDasharray={f ? "2 4" : undefined} />
+          <text x="28" y={y(v)+3} textAnchor="end" fontSize="9" fill={T.gray400}>{ringkas(v)}</text>
+        </g>; })}
+        <path d={`${garis} L${x(11)},150 L${x(0)},150 Z`} fill={`url(#${uid})`} />
+        <path d={garis} fill="none" stroke={T.green} strokeWidth="2.5" strokeLinecap="round" />
+        <line x1={x(i)} x2={x(i)} y1="10" y2="150" stroke={T.green} strokeOpacity=".35" />
+        <circle cx={x(i)} cy={y(data[i])} r="5" fill="#fff" stroke={T.green} strokeWidth="2.5" />
+        {data.map((v,n) => <g key={n} onPointerEnter={()=>setSorot(n)} onPointerDown={()=>setSorot(n)}>
+          <rect x={x(n)-12.5} y="0" width="25" height="172" fill="transparent" />
+          <text x={x(n)} y="166" textAnchor="middle" fontSize="8.5" fontWeight={n===i?700:400} fill={n===i?T.gray800:T.gray400}>{BULAN[n]}</text>
+        </g>)}
+      </svg>
+    </div>
   );
 }
 
 function Batang({ data, color }) {
   if (!data.length) return <div style={{ fontSize:12, color:T.gray400 }}>Belum ada penjualan pada filter ini</div>;
   const max = Math.max(...data.map(d=>d.nilai), 1);
+  const total = data.reduce((s,d)=>s+d.nilai, 0) || 1;
+  // Persentase hanya bermakna bila semua item tampil (bukan daftar teratas)
+  const porsi = data.length < 8;
   return data.map(d => (
-    <div key={d.id} style={{ display:"grid", gridTemplateColumns:"minmax(0,34%) 1fr auto", gap:8, alignItems:"center", marginBottom:7, fontSize:11 }}>
-      <span title={d.nama} style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", color:T.gray600 }}>{d.nama}</span>
-      <div style={{ height:11, background:T.gray100, borderRadius:3 }}>
-        <div style={{ width:`${d.nilai/max*100}%`, height:"100%", background:color, borderRadius:3 }} />
+    <div key={d.id} style={{ marginBottom:12, fontSize:12 }}>
+      <div style={{ display:"flex", gap:8, alignItems:"baseline", marginBottom:5 }}>
+        <span title={d.nama} style={{ flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", color:T.gray600 }}>{d.nama}</span>
+        <b style={{ color:T.gray800, fontVariantNumeric:"tabular-nums" }}>{fmtRp(d.nilai)}</b>
+        {porsi && <span style={{ fontSize:11, color:T.gray400, minWidth:30, textAlign:"right" }}>{Math.round(d.nilai/total*100)}%</span>}
       </div>
-      <b style={{ color:T.gray800 }}>{fmtRp(d.nilai)}</b>
+      <div style={{ height:8, background:T.gray100, borderRadius:99 }}>
+        <div style={{ width:`${Math.max(d.nilai/max*100, 0)}%`, height:"100%", borderRadius:99, backgroundColor:color, backgroundImage:"linear-gradient(90deg,rgba(255,255,255,.45),rgba(255,255,255,0))", transition:"width .35s ease" }} />
+      </div>
     </div>
   ));
 }
 
 function Donat({ data }) {
+  const [sorot, setSorot] = useState(null);
   const total = data.reduce((s,d)=>s+d.nilai, 0);
   if (!total) return <div style={{ fontSize:12, color:T.gray400 }}>Belum ada penjualan pada filter ini</div>;
+  const pilih = data.find(d => d.id === sorot);
+  const celah = data.length > 1 ? .8 : 0;
   let awal = 0;
   return (
-    <div style={{ display:"flex", gap:16, alignItems:"center", flexWrap:"wrap" }}>
-      <svg viewBox="0 0 42 42" width="150" height="150" aria-hidden="true">
+    <div style={{ display:"flex", gap:18, alignItems:"center", flexWrap:"wrap" }}>
+      <svg viewBox="0 0 42 42" width="160" height="160" aria-hidden="true">
         {data.map((d,i) => {
           const p = d.nilai/total*100, offset = 25 - awal; awal += p;
-          return <circle key={d.id} cx="21" cy="21" r="15.9155" fill="none" stroke={WARNA[i%WARNA.length]} strokeWidth="9" strokeDasharray={`${p} ${100-p}`} strokeDashoffset={offset} />;
+          const isi = Math.max(p - celah, .1);
+          return <circle key={d.id} cx="21" cy="21" r="15.9155" fill="none" stroke={WARNA[i%WARNA.length]} strokeWidth={d.id===sorot?6.5:5} strokeDasharray={`${isi} ${100-isi}`} strokeDashoffset={offset} onPointerEnter={()=>setSorot(d.id)} onPointerLeave={()=>setSorot(null)} />;
         })}
+        <text x="21" y="21" textAnchor="middle" fontSize="5" fontWeight="800" fill={T.gray800}>{ringkas(pilih ? pilih.nilai : total)}</text>
+        <text x="21" y="26" textAnchor="middle" fontSize="2.8" fill={T.gray400}>{pilih ? `${(pilih.nilai/total*100).toFixed(1)}%` : "Total"}</text>
       </svg>
-      <div style={{ fontSize:11, flex:1, minWidth:120 }}>
-        {data.map((d,i) => <div key={d.id} style={{ display:"flex", gap:6, alignItems:"center", marginBottom:5 }}>
-          <span style={{ width:9, height:9, borderRadius:2, background:WARNA[i%WARNA.length] }} />
+      <div style={{ fontSize:12, flex:1, minWidth:130 }}>
+        {data.map((d,i) => <div key={d.id} onPointerEnter={()=>setSorot(d.id)} onPointerLeave={()=>setSorot(null)} style={{ display:"flex", gap:8, alignItems:"center", padding:"4px 6px", borderRadius:6, background:d.id===sorot?T.gray50:"transparent" }}>
+          <span style={{ width:8, height:8, borderRadius:99, background:WARNA[i%WARNA.length] }} />
           <span style={{ flex:1, color:T.gray600 }}>{d.nama}</span><b>{(d.nilai/total*100).toFixed(1)}%</b>
         </div>)}
       </div>
@@ -201,7 +232,7 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
           </div>)}
         </div>
         <div className="da-charts">
-          <div className="da-card"><Judul>Tren Pendapatan Bulanan {tahunTren}</Judul><Tren data={tren} /></div>
+          <div className="da-card"><Judul>Tren Pendapatan Bulanan {tahunTren}</Judul><Tren data={tren} aktif={bulan ? Number(bulan) - 1 : null} /></div>
           <div className="da-card"><Judul>Penjualan per Produk</Judul><Batang data={perProduk} color={T.teal} /></div>
           <div className="da-card"><Judul>8 Toko Teratas</Judul><Batang data={perToko} color={T.purple} /></div>
           <div className="da-card"><Judul>Penjualan per Wilayah</Judul><Donat data={perWilayah} /></div>
