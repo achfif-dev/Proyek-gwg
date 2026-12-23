@@ -32,6 +32,12 @@ export function cariTokoImport(tokoList, nama, kode) {
   return cocok.length === 1 ? { toko: cocok[0] } : { alasan: "ganda", jumlah: cocok.length };
 }
 
+// Sama seperti input manual Admin: berlaku ("disetujui"). `tindakLanjut` membuat efek di
+// TabKontrol memposting jurnal (menghormati saklar akuntansi & tanggal mulainya) satu per satu.
+export function entriImport(payload, { id, createdBy, waktu = Date.now() }) {
+  return { ...payload, id, status: "disetujui", tindakLanjut: true, createdAt: waktu, ...(createdBy ? { createdBy } : {}) };
+}
+
 // Stok & ceklis produk HANYA untuk toko yang ada di file import; hitungannya
 // sama dengan input manual (ikut Penyesuaian Stok, abaikan menunggu/ditolak).
 export function sinkronTokoSetelahImport({ db, produkAktif, kontrol, tokoIds }) {

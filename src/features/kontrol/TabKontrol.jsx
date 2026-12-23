@@ -17,7 +17,7 @@ import {
   ringkasanUangKontrol, uangDiterimaBaris, piutangRusakBaris,
 } from "../../lib/tagihanLamaHelpers";
 import { downloadKontrolTemplate } from "../../lib/importUtils";
-import { tanggalImport, cariTokoImport, sinkronTokoSetelahImport } from "../../lib/importKontrol";
+import { tanggalImport, cariTokoImport, entriImport, sinkronTokoSetelahImport } from "../../lib/importKontrol";
 import { bangunBarisJurnalKontrol, bangunBarisJurnalPenjualanLuar } from "../../lib/akuntansiHelpers";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { namaWilayah, wilayahPengguna } from "../../lib/wilayahAkses";
@@ -2221,6 +2221,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       const tanggal = tanggalImport(tanggalRaw);
       if (!tanggal) { errors.push(`Baris ${rowNum}: Format Tanggal tidak valid (\"${tanggalRaw}\")`); skipped++; return; }
 
+      if (isPeriodeTerkunci(db.tutupBuku || [], tanggal)) { errors.push(`Baris ${rowNum}: Periode ${bulanKeyOf(tanggal)} sudah Tutup Buku`); skipped++; return; }
+
       const payload = { tokoId: tokoObj.id, tanggal, catatanStatus:"", catatan:"" };
       let adaTerjualRow = false;
       produkAktif.forEach(p => {
@@ -2252,7 +2254,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       const [y,m] = tanggal.split("-");
       // ID unik (lihat catatan fix di submit()) — hindari tabrakan dengan data lain
       const uniqueSuffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + rowNum;
-      newKontrol.push({ ...payload, id:`${y}-${m}-${payload.tokoId}-${uniqueSuffix}` });
+      newKontrol.push(entriImport(payload, { id:`${y}-${m}-${payload.tokoId}-${uniqueSuffix}`, createdBy }));
       added++;
     });
     if (added > 0) {
@@ -3139,7 +3141,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))",
           gap:8, background:T.white, border:`1px solid ${T.gray200}`, borderRadius:12,
           padding:10, boxShadow:"0 1px 4px rgba(0,0,0,.05)", marginBottom:8 }}>
-          <ImportMenu label="Import Kontrol" onTemplate={()=>downloadKontrolTemplate(db)} onParseRows={importKontrolFromRows} />
+          {/* Import langsung berlaku & dijurnal → khusus Admin/Manajer */}
+          {!isSalesRestricted && <ImportMenu label="Import Kontrol" onTemplate={()=>downloadKontrolTemplate(db)} onParseRows={importKontrolFromRows} />}
           <Btn variant="secondary" icon={Icon.refresh} onClick={recalcAllTokoStok}
             style={{ width:"100%", justifyContent:"center" }}
             title="Hitung ulang stok Master Toko untuk semua toko yang pernah dikontrol, pakai data kontrol & penyesuaian yang sudah ada">

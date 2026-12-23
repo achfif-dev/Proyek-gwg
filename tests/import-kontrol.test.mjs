@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tanggalImport, cariTokoImport, sinkronTokoSetelahImport } from "../src/lib/importKontrol.js";
+import { tanggalImport, cariTokoImport, entriImport, sinkronTokoSetelahImport } from "../src/lib/importKontrol.js";
+import { bangunBarisJurnalKontrol } from "../src/lib/akuntansiHelpers.js";
 
 test("import: tanggal teks, serial Excel, Date, dan yang tidak valid", () => {
   assert.equal(tanggalImport("2026-12-23"), "2026-12-23");
@@ -34,4 +35,14 @@ test("import: toko di luar file tidak disentuh, penyesuaian ikut dihitung", () =
   assert.equal(a.stok_p, 13);
   assert.deepEqual(a.produkIds, ["p"]);
   assert.equal(x, luar);
+});
+
+test("import: entri berlaku, menunggu dijurnal, dan jurnalnya seimbang", () => {
+  const r = entriImport({ tokoId: "a", tanggal: "2026-12-23", terjual_p: 2 }, { id: "1", createdBy: "admin@x.id", waktu: 1 });
+  assert.equal(r.status, "disetujui");
+  assert.equal(r.tindakLanjut, true);
+  const baris = bangunBarisJurnalKontrol(r, [{ id: "p", harga: 10000, hargaModal: 4000 }]);
+  const jumlah = (k) => baris.reduce((s, b) => s + b[k], 0);
+  assert.ok(jumlah("debit") > 0);
+  assert.equal(jumlah("debit"), jumlah("kredit"));
 });
