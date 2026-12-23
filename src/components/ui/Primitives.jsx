@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useDeferredValue } from "react";
 import { T } from "../../theme/tokens";
 import { Icon } from "../../theme/icons.jsx";
 
@@ -92,8 +92,12 @@ export function SearchableSelect({ label, value, onChange, options, required, pl
   }, []);
 
   const selected = options.find(o => o.value === value);
-  const filteredAll = q
-    ? options.filter(o => o.label.toLowerCase().includes(q.toLowerCase()))
+  // ⚡ Huruf yang diketik tampil dulu; daftar hasil menyusul di prioritas rendah.
+  const qTunda = useDeferredValue(q);
+  const labelKecil = useMemo(() => (open ? options.map(o => o.label.toLowerCase()) : []), [open, options]);
+  const cari = qTunda.toLowerCase();
+  const filteredAll = !open ? [] : cari
+    ? options.filter((o, i) => labelKecil[i].includes(cari))
     : options;
   // ⚡ OPTIMISASI PERFORMA (relevan dengan skala ~5000 toko): sebelumnya
   // dropdown ini merender SEMUA hasil `filtered` sebagai elemen DOM
@@ -103,7 +107,7 @@ export function SearchableSelect({ label, value, onChange, options, required, pl
   // Fix: batasi jumlah yang benar-benar dirender, dengan pesan kalau ada
   // sisa yang tidak ditampilkan supaya pengguna tahu harus mengetik untuk
   // mempersempit (bukan diam-diam terpotong tanpa penjelasan).
-  const RENDER_LIMIT = 150;
+  const RENDER_LIMIT = 50;
   const filtered = filteredAll.slice(0, RENDER_LIMIT);
   const hiddenCount = filteredAll.length - filtered.length;
 

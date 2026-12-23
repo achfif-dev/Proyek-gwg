@@ -9,7 +9,7 @@ import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
 import { statusSetelahPenjualan } from "../../lib/statusKunjungan";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortProdukByUrutan, fmtDash, nilaiInput, tglLokal } from "../../lib/format";
-import { computeSiklusSegmentsPerWilayah, appendStatusHistory, buatEntriStokAwalToko, SUMBER_STOK_AWAL_TOKO, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
+import { rentangSiklusDenganDraft, computeSiklusSegmentsPerWilayah, appendStatusHistory, buatEntriStokAwalToko, SUMBER_STOK_AWAL_TOKO, recalcTokoStok as recalcTokoStokShared, buildProdukFlagUpdates as buildProdukFlagUpdatesShared } from "../../lib/dataHelpers";
 import { alasanTakBisaEdit, perubahanSales } from "../../lib/editKontrolSales.js";
 import { isPeriodeTerkunci, bulanKeyOf } from "../../lib/neracaHelpers";
 import {
@@ -2094,28 +2094,19 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // menganggap kunjungan dari putaran SEBELUMNYA sebagai bagian siklus
   // yang sedang berjalan. Sekarang memakai fungsi bersama yang sudah
   // dilengkapi deteksi toko-diulang, supaya batas siklusnya konsisten.
-  const siklusRangePerWilayah = useMemo(() => {
-    let list = enriched;
-    if (form.tanggal) {
-      const tokoTerpilih = (db.toko||[]).find(t => t.id === form.tokoId);
-      const ruteTerpilih = tokoTerpilih ? (db.rute||[]).find(r=>r.id===tokoTerpilih.ruteId) : null;
-      const wilayahAnchor = ruteTerpilih?.wilayahId || modalFilter.wilayahId;
-      if (wilayahAnchor) {
-        // tokoId draft dibuat unik ("__draft__" fallback) supaya kalau
-        // tokoId belum dipilih, entri draft ini tidak salah terhitung
-        // sebagai "toko diulang" terhadap kunjungan toko lain yang
-        // kebetulan juga belum punya tokoId (harusnya tidak mungkin,
-        // tapi tetap dijaga).
-        list = [...enriched, { wilayahId: wilayahAnchor, tanggal: form.tanggal, tokoId: form.tokoId || "__draft__" }];
-      }
-    }
-    const segMap = computeSiklusSegmentsPerWilayah(list, db.rute);
-    const map = {};
-    Object.entries(segMap).forEach(([wilayahId, segs]) => {
-      if (segs.length) map[wilayahId] = segs[segs.length - 1];
-    });
-    return map;
-  }, [enriched, form.tanggal, form.tokoId, db.toko, db.rute, modalFilter.wilayahId]);
+  // ⚡ Siklus dasar (tanpa draft) sudah dihitung di `siklusSegmentsPerWilayah`. Entri draft dari form
+  // hanya bisa mengubah siklus SATU wilayah, jadi cukup wilayah itu yang dihitung ulang — sebelumnya
+  // seluruh riwayat kontrol diolah ulang tiap kali toko dipilih.
+  const siklusDraft = useMemo(() => {
+    let wilayahAnchor = "";
+    if (modal && form.tanggal) wilayahAnchor = wilayahIdDariToko(form.tokoId) || modalFilter.wilayahId;
+    return rentangSiklusDenganDraft(siklusSegmentsPerWilayah, enriched, db.rute, wilayahAnchor, form.tanggal, form.tokoId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siklusSegmentsPerWilayah, enriched, db.rute, tokoByIdKontrol, ruteByIdKontrol, modal, form.tanggal, form.tokoId, modalFilter.wilayahId]);
+  // Identitas objek hanya berganti kalau rentangnya benar-benar berubah → daftar toko tidak disusun ulang sia-sia.
+  const kunciSiklus = Object.entries(siklusDraft).map(([w, s]) => `${w}:${s.start}:${s.end}`).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const siklusRangePerWilayah = useMemo(() => siklusDraft, [kunciSiklus]);
 
   // ⚡ OPTIMISASI PERFORMA (dengan toko ~5000 & kontrol yang terus bertambah
   // per siklus): versi sebelumnya, untuk SETIAP toko di dropdown, men-scan
@@ -2137,7 +2128,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   }, [db.kontrol]);
   const ruteByIdForModal = useMemo(() => new Map((db.rute||[]).map(r => [r.id, r])), [db.rute]);
 
+  // ⚡ Form muncul dulu, daftar toko (ribuan) disusun di render berikutnya berprioritas rendah.
+  const modalSiap = useDeferredValue(modal);
   const modalTokoOpts = useMemo(() => {
+    if (!modalSiap) return ARR_KOSONG;
     // Tampilkan toko Aktif DAN Baru di dropdown kontrol (jangan tampilkan Non-Aktif)
     // Label disertai badge status supaya petugas langsung tahu statusnya tanpa buka tab Toko.
     // tokoScope: Sales hanya toko di wilayahnya sendiri.
@@ -2184,7 +2178,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         : null;
       return { value:t.id, label: `${t.nama}${statusBadge}${t.kode?` (${t.kode})` :""}`, sudahDikontrol, extraBadge, secondaryBadge };
     });
-  }, [tokoScope, db.rute, kontrolByTokoMap, ruteByIdForModal, modalFilter, form.tanggal, form.id, modal, siklusRangePerWilayah]);
+  }, [tokoScope, db.rute, kontrolByTokoMap, ruteByIdForModal, modalFilter, form.tanggal, form.id, modal, modalSiap, siklusRangePerWilayah]);
 
   // ✅ Flag toko yang sedang dipilih di form: apakah SUDAH ada entri kontrol
   // untuk tanggal yang sama (dipakai untuk banner peringatan di modal)
@@ -2304,10 +2298,12 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // kontribusi luar rute per rute.
   // Semua ringkasan di bawah dihitung SEKALI per perubahan `data`/Luar Rute — bukan di setiap
   // render (sebelumnya ±2 reduce × jumlah produk × seluruh baris hasil, tiap render).
-  const { totalRevData, totalBonusData, ringkasanProduk, ringkasanUang } = useMemo(() => ({
+  const { totalRevData, totalBonusData, ringkasanProduk, rusakPerProduk, ringkasanUang } = useMemo(() => ({
     totalRevData: data.reduce((s,k)=>s+k.totalRev,0) + luarRuteDataForSummary.reduce((s,k)=>s+k.totalRev,0),
     totalBonusData: data.reduce((s,k)=>s+k.totalBonus,0) + luarRuteDataForSummary.reduce((s,k)=>s+k.totalBonus,0),
     ringkasanProduk: hitungRingkasanProduk(produkAktif, data, luarRuteDataForSummary),
+    // Dulu dijumlahkan langsung di JSX → seluruh baris diolah ulang di SETIAP render (tiap angka diketik).
+    rusakPerProduk: Object.fromEntries(produkAktif.map(p => [p.id, data.reduce((a,k)=>a+Number(k[`rusak_${p.id}`]||0),0)])),
     // Ringkasan uang untuk validasi laporan Sales: kontrol toko yang sesuai filter + Penjualan Luar
     // Rute (form-nya tidak punya kolom setoran/tagihan lama, jadi dianggap diterima penuh = nilai
     // penjualan, tanpa piutang). Sama dengan kartu di Tab Rekap.
@@ -3683,7 +3679,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               <StatCard key={p.id}
                 label={p.nama}
                 value={`${fmt(totalTerjual)} pcs`}
-                sub={`Bonus: ${fmt(bonusTotal)} pcs · Rusak: ${fmt(data.reduce((a,k)=>a+Number(k[`rusak_${p.id}`]||0),0))}`}
+                sub={`Bonus: ${fmt(bonusTotal)} pcs · Rusak: ${fmt(rusakPerProduk[p.id])}`}
                 icon={Icon.produk} color={T.gold} />
             );
           })}
@@ -4200,7 +4196,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 required
                 placeholder="Ketik nama toko untuk mencari..."
                 hint={
-                  modalTokoOpts.length === 0
+                  !modalSiap
+                    ? "Menyiapkan daftar toko..."
+                    : modalTokoOpts.length === 0
                     ? "Tidak ada toko Aktif/Baru untuk filter ini"
                     : hanyaBelumKontrol
                     ? `${modalTokoOpts.filter(o=>o.extraBadge).length} dari ${modalTokoOpts.length} toko belum ada kontrol berhasil di siklus berjalan`

@@ -562,3 +562,17 @@ export function decodeEmailKey(key) {
 // berfungsi di WebView native (Capacitor), jadi file harus ditulis lewat
 // plugin Filesystem lalu dibuka lewat dialog "Bagikan/Simpan ke...". Di web
 // biasa (PWA/browser), tetap pakai cara unduhan lama seperti sebelumnya.
+
+// Siklus yang sedang berjalan per wilayah, dengan tanggal yang sedang diisi di form ikut dihitung.
+// `segmenDasar` = computeSiklusSegmentsPerWilayah tanpa draft. Draft hanya memengaruhi wilayahnya
+// sendiri, jadi hanya wilayah itu yang dihitung ulang (hasil sama dengan menghitung semuanya).
+export function rentangSiklusDenganDraft(segmenDasar, kontrolList, ruteList, wilayahId, tanggal, tokoId) {
+  const hasil = {};
+  Object.entries(segmenDasar || {}).forEach(([id, segs]) => { if (segs.length) hasil[id] = segs[segs.length - 1]; });
+  if (!wilayahId || !tanggal) return hasil;
+  const daftar = (kontrolList || []).filter(k => k.wilayahId === wilayahId);
+  daftar.push({ wilayahId, tanggal, tokoId: tokoId || "__draft__" });
+  const segs = computeSiklusSegmentsPerWilayah(daftar, ruteList)[wilayahId];
+  if (segs?.length) hasil[wilayahId] = segs[segs.length - 1];
+  return hasil;
+}
