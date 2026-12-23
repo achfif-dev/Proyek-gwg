@@ -46,6 +46,7 @@ jobs:
           VITE_SUPER_ADMIN_EMAIL=${{ secrets.VITE_SUPER_ADMIN_EMAIL }}
           VITE_CLOUDINARY_CLOUD_NAME=${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
           VITE_CLOUDINARY_UPLOAD_PRESET=${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
+          VITE_SINKRON_DELTA=${{ secrets.VITE_SINKRON_DELTA }}
           EOF
 
       - name: Terapkan branding white-label ke project Android (dari .env)

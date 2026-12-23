@@ -58,6 +58,7 @@ jobs:
           VITE_SUPER_ADMIN_EMAIL=${{ secrets.VITE_SUPER_ADMIN_EMAIL }}
           VITE_CLOUDINARY_CLOUD_NAME=${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
           VITE_CLOUDINARY_UPLOAD_PRESET=${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
+          VITE_SINKRON_DELTA=${{ secrets.VITE_SINKRON_DELTA }}
           EOF
           for k in VITE_FIREBASE_API_KEY VITE_FIREBASE_DATABASE_URL VITE_FIREBASE_PROJECT_ID VITE_SUPER_ADMIN_EMAIL; do
             grep -Eq "^${k}=.+" .env.production || { echo "::error::Secret $k kosong"; exit 1; }
