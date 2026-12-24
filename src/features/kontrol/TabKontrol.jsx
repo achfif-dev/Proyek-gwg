@@ -1225,6 +1225,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // Kontrol dikelompokkan per toko SEKALI (bukan memindai semua kontrol untuk tiap toko).
   const kontrolPerTokoEnriched = useMemo(
     () => (viewMode === "monthly" ? indeksKontrolPerToko(enriched) : null), [viewMode, enriched]);
+  // View per Rute digambar bertahap: ribuan kartu sekaligus membuat SEMUA aksi di tab ini lambat.
+  const [batasKartu, setBatasKartu] = useState(20);
+  useEffect(() => { setBatasKartu(20); }, [filter]);
   const tokoPerRute = useMemo(() => {
     if (viewMode !== "monthly" || !kontrolPerTokoEnriched) return [];
     return hitungTokoPerRute({ rute: ruteScope, wilayah: db.wilayah, toko: tokoScope }, kontrolPerTokoEnriched, filter);
@@ -1562,6 +1565,14 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const wid = wilayahIdDariToko(tokoId);
     if (wid && !salesManualRef.current) updates.salesPelapor = salesPerWilayah[wid]?.utama || "";
     setForm(prev => ({ ...prev, ...updates }));
+  }
+
+  // Tombol "Tambah" di baris toko (View per Rute): form direset sama seperti "Tambah Kontrol"
+  // (foto draf, sales pelapor, setoran), lalu toko langsung dipilih.
+  function openAddUntukToko(toko, ruteId, wilayahId) {
+    openAdd();
+    setModalFilter({ wilayahId, ruteId });
+    handleTokoChange(toko.id);
   }
 
   // Cascade pilihan Wilayah & Rute di dalam modal Tambah/Edit Kontrol
@@ -3728,7 +3739,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 ? "Semua toko sudah dikontrol pada tanggal ini."
                 : "Belum ada toko aktif. Tambahkan toko terlebih dahulu di tab Toko."}
             </div></Card>
-          ) : tokoPerRute.map(({ rute, wilayah, tokoList }) => (
+          ) : tokoPerRute.map(({ rute, wilayah, tokoList }, idx) => {
+            const sebelum = tokoPerRute.slice(0, idx).reduce((n,x)=>n+x.tokoList.length, 0);
+            if (sebelum >= batasKartu) return null;
+            return (
             <Card key={rute.id} style={{ marginBottom:16 }}>
               {/* Header Rute */}
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
@@ -3748,7 +3762,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               </div>
 
               {/* Toko-toko dalam rute */}
-              {tokoList.map(({ toko, entries, sudahDikontrolHariIni }) => {
+              {tokoList.slice(0, batasKartu - sebelum).map(({ toko, entries, sudahDikontrolHariIni }) => {
                 const sudahDikontrol = entries.length > 0;
                 const lastEntry = entries[entries.length-1];
                 return (
@@ -3777,18 +3791,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         {sudahDikontrol
                           ? <Badge color={T.green}>{entries.length}x kontrol</Badge>
                           : <Badge color={T.orange} bg={T.orangeLt}>Belum dikontrol</Badge>}
-                        <Btn size="sm" icon={Icon.add} onClick={()=>{
-                          const today = tglLokal();
-                          const initial = { tokoId:toko.id, tanggal:today, catatanStatus:"", catatan:"" };
-                          produkAktif.forEach(p => {
-                            initial[`stok_${p.id}`] = toko[`stok_${p.id}`]||0;
-                            initial[`terjual_${p.id}`] = 0;
-                            initial[`bonusInput_${p.id}`] = p.bonus||0;
-                          });
-                          setForm(initial);
-                          setModalFilter({ wilayahId: wilayah?.id||"", ruteId: rute.id });
-                          setModal("add");
-                        }}>Tambah</Btn>
+                        <Btn size="sm" icon={Icon.add} onClick={()=>openAddUntukToko(toko, rute.id, wilayah?.id||"")}>Tambah</Btn>
                         <Btn size="sm" variant="secondary" icon={Icon.wrench} onClick={() => openPenyesuaian(toko.id)}>
                           Penyesuaian
                         </Btn>
@@ -3995,7 +3998,11 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 );
               })}
             </Card>
-          ))}
+            );
+          })}
+          {tokoPerRute.reduce((n,x)=>n+x.tokoList.length, 0) > batasKartu && (
+            <Btn variant="secondary" onClick={()=>setBatasKartu(n=>n+20)} style={{ width:"100%", justifyContent:"center" }}>Tampilkan 20 toko lagi</Btn>
+          )}
         </div>
       ) : (
         <>
@@ -4174,6 +4181,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 onChange={handleTokoChange}
                 options={hanyaBelumKontrol ? modalTokoOpts.filter(o => o.extraBadge) : modalTokoOpts}
                 required
+                memuat={!modalSiap}
                 placeholder="Ketik nama toko untuk mencari..."
                 hint={
                   !modalSiap

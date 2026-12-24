@@ -78,7 +78,7 @@ export function Input({ label, value, onChange, type="text", placeholder="", req
 
 // Dropdown dengan kotak pencarian di dalamnya — dipakai untuk Wilayah/Rute
 // yang opsinya bisa banyak, agar lebih mudah mencari saat input data.
-export function SearchableSelect({ label, value, onChange, options, required, placeholder="Cari...", hint, disabled }) {
+export function SearchableSelect({ label, value, onChange, options, required, placeholder="Cari...", hint, disabled, memuat }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const boxRef = useRef(null);
@@ -123,7 +123,7 @@ export function SearchableSelect({ label, value, onChange, options, required, pl
       </label>
       <div style={s} onClick={()=>{ if(!disabled){ setOpen(o=>!o); } }}>
         <span style={{ color: selected ? T.gray800 : T.gray400, display:"flex", alignItems:"center", gap:6, overflow:"hidden", minWidth:0, flex:1 }}>
-          <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0, flexShrink:1 }}>{selected ? selected.label : "— Pilih —"}</span>
+          <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0, flexShrink:1 }}>{selected ? selected.label : memuat && value ? "Memuat..." : "— Pilih —"}</span>
           {selected?.sudahDikontrol && (
             <span title="Toko ini sudah ada entri kontrol pada tanggal yang dipilih" style={{ flexShrink:0, fontSize:10, fontWeight:700,
               color:T.green, background:T.greenLt, border:`1px solid ${T.green}55`, borderRadius:99, padding:"1px 6px", display:"inline-flex", alignItems:"center", gap:2 }}><Icon.check size={9} strokeWidth={2.5}/>Sudah</span>
@@ -158,7 +158,7 @@ export function SearchableSelect({ label, value, onChange, options, required, pl
           </div>
           <div style={{ overflowY:"auto" }}>
             {filtered.length === 0 ? (
-              <div style={{ padding:"12px", fontSize:12, color:T.gray400, textAlign:"center" }}>Tidak ditemukan</div>
+              <div style={{ padding:"12px", fontSize:12, color:T.gray400, textAlign:"center" }}>{memuat ? "Menyiapkan daftar toko..." : "Tidak ditemukan"}</div>
             ) : filtered.map(o => (
               <div key={o.value} onClick={()=>{ onChange(o.value); setOpen(false); setQ(""); }}
                 style={{ padding:"9px 12px", fontSize:13, cursor:"pointer", color:T.gray800,
