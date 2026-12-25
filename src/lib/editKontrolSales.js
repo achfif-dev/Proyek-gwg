@@ -25,6 +25,9 @@ export function alasanTakBisaEdit(rec, { email, tanpaPersetujuan }, baru) {
 
 export function perubahanSales(rec, payload, { tanpaPersetujuan, tinjau }) {
   const ubah = {};
+  // bulanKoreksi WAJIB field pertama: aplikasi mengirim satu field per tulisan sesuai urutan ini,
+  // dan Rules menolak field lain pada entri yang sudah berlaku selama bulanKoreksi belum ada di server.
+  if (tanpaPersetujuan && !tinjau && rec.status !== "menunggu") ubah.bulanKoreksi = String(rec.tanggal).slice(0, 7);
   Object.keys(payload).forEach(k => {
     if (!ISIAN.includes(k) && !ISIAN_PRODUK.test(k)) return;
     if (payload[k] === undefined || payload[k] === null || payload[k] === rec[k]) return;
@@ -35,8 +38,6 @@ export function perubahanSales(rec, payload, { tanpaPersetujuan, tinjau }) {
   if (rec.status === "menunggu") {
     ubah.status = "disetujui";
     ubah.disetujuiOleh = OLEH_TANPA_PERSETUJUAN;
-  } else {
-    ubah.bulanKoreksi = String(rec.tanggal).slice(0, 7); // dipakai rules untuk menolak bulan Tutup Buku
   }
   return ubah;
 }

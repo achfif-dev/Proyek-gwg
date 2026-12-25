@@ -107,10 +107,15 @@ function edit(langsung, awal, isian, { kunci, pemilik = SALES } = {}) {
   if (kunci) b = put(b, ["gwg_data", "shared", "tutupBuku", kunci], { id: kunci });
   const rec = K.reduce((n, k) => n[k], b);
   const ubah = perubahanSales(rec, { ...rec, ...isian }, { tanpaPersetujuan: langsung });
-  let a = b; for (const [f, v] of Object.entries(ubah)) a = put(a, [...K, f], v);
+  // Server menerima satu field per tulisan, berurutan: tiap field dinilai terhadap keadaan saat itu.
   const node = sh.kontrol.$tahun.$id.$field;
-  return Object.keys(ubah).every((f) => boleh(node[".write"], b, a, [...K, f], { $field: f })
-    && boleh(node[".validate"], b, a, [...K, f], { $field: f }));
+  return Object.entries(ubah).every(([f, v]) => {
+    const a = put(b, [...K, f], v);
+    const ok = boleh(node[".write"], b, a, [...K, f], { $field: f })
+      && boleh(node[".validate"], b, a, [...K, f], { $field: f });
+    b = a;
+    return ok;
+  });
 }
 const menunggu = { status: "menunggu", disetujuiOleh: null };
 
