@@ -23,7 +23,7 @@ export function Btn({ children, onClick, variant="primary", size="md", icon: Ico
   };
   const iconSize = size==="sm" ? 14 : 16;
   return (
-    <button onClick={disabled?undefined:onClick} style={{ ...base, ...variants[variant] }}>
+    <button onClick={disabled?undefined:onClick} disabled={disabled} style={{ ...base, ...variants[variant] }}>
       {/* icon: komponen lucide-react (mis. icon={Icon.save}), string emoji lama masih
           didukung sementara untuk kompatibilitas tapi sebaiknya dimigrasikan */}
       {IconProp && (typeof IconProp === "string"

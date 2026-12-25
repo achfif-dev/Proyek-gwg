@@ -1238,6 +1238,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // View per Rute digambar bertahap: ribuan kartu sekaligus membuat SEMUA aksi di tab ini lambat.
   const [batasKartu, setBatasKartu] = useState(20);
   useEffect(() => { setBatasKartu(20); }, [filter]);
+  const [halamanLuar, setHalamanLuar] = useState(1);
+  useEffect(() => { setHalamanLuar(1); }, [filter]);
   const tokoPerRute = useMemo(() => {
     if (viewMode !== "monthly" || !kontrolPerTokoEnriched) return [];
     return hitungTokoPerRute({ rute: ruteScope, wilayah: db.wilayah, toko: tokoScope }, kontrolPerTokoEnriched, filter);
@@ -4085,6 +4087,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           produkAktif.forEach(p => { bonus += Number(pl[`bonusInput_${p.id}`]||0); });
           return s + bonus;
         }, 0);
+        const PER_HALAMAN = 50;
+        const jumlahHalaman = Math.ceil(luarList.length / PER_HALAMAN);
+        const halaman = Math.min(halamanLuar, jumlahHalaman);
         return (
           <Card padding={0} style={{ marginTop:16 }}>
             <div style={{ padding:"12px 16px", borderBottom:`1px solid ${T.gray200}`,
@@ -4114,7 +4119,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                   </tr>
                 </thead>
                 <tbody>
-                  {luarList.map(pl => {
+                  {luarList.slice((halaman - 1) * PER_HALAMAN, halaman * PER_HALAMAN).map(pl => {
                     let rev = 0;
                     const produkTerjual = produkAktif
                       .filter(p => Number(pl[`terjual_${p.id}`]||0) > 0)
@@ -4124,8 +4129,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                       .filter(p => Number(pl[`bonusInput_${p.id}`]||0) > 0)
                       .map(p => `${p.nama}: ${pl[`bonusInput_${p.id}`]}`)
                       .join(" · ");
-                    const wilayahNama = (db.wilayah||[]).find(w=>w.id===pl.wilayahId)?.nama;
-                    const ruteNama = (db.rute||[]).find(r=>r.id===pl.ruteId)?.nama;
+                    const wilayahNama = wilayahByIdKontrol.get(pl.wilayahId)?.nama;
+                    const ruteNama = ruteByIdKontrol.get(pl.ruteId)?.nama;
                     return (
                       <tr key={pl.id} style={{ borderTop:`1px solid ${T.gray100}` }}>
                         <td style={{ padding:"6px 10px", fontWeight:600, whiteSpace:"nowrap" }}>{pl.tanggal}</td>
@@ -4147,6 +4152,13 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                 </tbody>
               </table>
             </div>
+            {jumlahHalaman > 1 && (
+              <div style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:12, padding:10 }}>
+                <Btn size="sm" variant="secondary" disabled={halaman <= 1} onClick={()=>setHalamanLuar(halaman - 1)}>Sebelumnya</Btn>
+                <span style={{ fontSize:12, color:T.gray600 }}>Halaman {halaman} dari {jumlahHalaman}</span>
+                <Btn size="sm" variant="secondary" disabled={halaman >= jumlahHalaman} onClick={()=>setHalamanLuar(halaman + 1)}>Berikutnya</Btn>
+              </div>
+            )}
           </Card>
         );
       })()}

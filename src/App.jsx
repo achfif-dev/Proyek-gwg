@@ -4,6 +4,7 @@ import { tahunBelumDimuat, tahunSebelumnyaOtomatis, BULAN_AKHIR_MUAT_TAHUN_SEBEL
 import { wajibFoto } from "./lib/wajibFoto";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy } from "react";
 import { PanelTab } from "./components/PanelTab";
+import { BottomNav } from "./components/BottomNav";
 import { wilayahPengguna } from "./lib/wilayahAkses";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
@@ -114,7 +115,7 @@ export default function GWGSuperApp() {
     const STORAGE_KEY = "gwg-refresh-btn-pos";
 
     const headerH = 90;         // perkiraan tinggi header fixed, jangan sampai ketiban
-    const bottomSafe = 70;      // perkiraan area aman di bawah (nav/tab bar)
+    const bottomSafe = 96;      // perkiraan area aman di bawah (nav/tab bar)
 
     let side = "right";         // "left" | "right"
     let topY = window.innerHeight - 120;
@@ -280,6 +281,19 @@ export default function GWGSuperApp() {
   // (tombol header maupun refresh browser) tetap membuka tab yang sama.
   useEffect(() => {
     try { sessionStorage.setItem(ACTIVE_TAB_SESSION_KEY, activeTab); } catch {}
+  }, [activeTab]);
+  // Posisi scroll diingat per tab, supaya tidak terbawa ke tab lain.
+  const posisiScrollRef = useRef({});
+  const tabScrollRef = useRef(activeTab);
+  useEffect(() => {
+    const catat = () => { posisiScrollRef.current[tabScrollRef.current] = window.scrollY; };
+    window.addEventListener("scroll", catat, { passive: true });
+    return () => window.removeEventListener("scroll", catat);
+  }, []);
+  useLayoutEffect(() => {
+    if (tabScrollRef.current === activeTab) return;
+    tabScrollRef.current = activeTab;
+    window.scrollTo(0, posisiScrollRef.current[activeTab] || 0);
   }, [activeTab]);
   // Revenue di header bisa disembunyikan (ikon mata) — mis. saat layar dilihat orang lain.
   // Pilihan diingat per perangkat; akses storage dibungkus try/catch (bisa gagal di WebView).
@@ -531,7 +545,7 @@ export default function GWGSuperApp() {
       vp.name = "viewport";
       document.head.appendChild(vp);
     }
-    vp.content = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
+    vp.content = "width=device-width, initial-scale=1, viewport-fit=cover";
   }, []);
 
   // ── Mobile-friendly: pasang sekali class CSS responsif global, dipakai
@@ -576,6 +590,10 @@ export default function GWGSuperApp() {
       .gw-content button { transition: filter .15s, box-shadow .15s; }
       .gw-content button:not(:disabled):hover { filter: brightness(.96); }
       .gw-content :is(button, select, input, textarea):focus-visible { outline: 2px solid #6366F1; outline-offset: 2px; }
+      /* Umpan balik ketukan */
+      button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+      button:not(:disabled):active, .gw-content button:not(:disabled):active { transform: scale(.97); filter: brightness(.9); }
+      .gw-bottomnav { display: none; }
       .gw-content th { text-transform: none !important; letter-spacing: 0 !important; }
       .gw-content th, .gw-content td { font-variant-numeric: tabular-nums; }
       .gw-statcard { container-type: inline-size; min-width: 0; }
@@ -594,8 +612,13 @@ export default function GWGSuperApp() {
         .gw-statcard-label { font-size: 9.5px !important; }
         .gw-modal-body { padding: 16px !important; }
         .gw-modal-header { padding: 14px 16px !important; }
-        .gw-content { padding: 14px 10px !important; }
-        table { font-size: 11px !important; }
+        .gw-content { padding: 14px 10px calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
+        table { font-size: 12.5px !important; }
+        /* Area sentuh & teks isian; 16px mencegah zoom otomatis saat fokus */
+        :is(.gw-content, [data-gw-modal]) button { min-height: 40px; }
+        :is(.gw-content, [data-gw-modal]) :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])) { font-size: 16px !important; min-height: 44px; }
+        .gw-bottomnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; padding-bottom: env(safe-area-inset-bottom, 0px); }
+        body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) .gw-bottomnav { display: none; }
       }
       @media (max-width: 400px) {
         .gw-hide-xs { display: none !important; }
@@ -1454,6 +1477,8 @@ export default function GWGSuperApp() {
             </PanelTab>
           )}
       </div>
+
+      <BottomNav aktif={activeTab} onPilih={setActiveTab} isAdmin={isAdmin} isManajer={isManajer} />
 
       {/* BACKUP & RESTORE — hanya Admin (tombol disembunyikan untuk role lain) */}
       {showBackup && isAdmin && (
