@@ -3,7 +3,7 @@ import { T } from "../theme/tokens";
 import {
   SLOT_FOTO, fieldFoto, fotoAktif, urlThumb, urlPenuh, WAJIB_KAMERA,
   urlFotoTokoPenuh, tambahFotoTokoAntrean, hapusAntreanFotoToko,
-  daftarAntreanFoto, langgananAntreanFoto,
+  daftarAntreanFoto, langgananAntreanFoto, cobaFolderLain,
 } from "../lib/fotoKunjungan";
 import { Btn, Modal } from "./ui";
 import { Icon } from "../theme/icons.jsx";
@@ -45,7 +45,7 @@ function SlotInput({ slot, file, tokenAda, kontrolId, onPilih, onHapus }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, width: 104, minWidth: 0 }}>
       {gambar
-        ? <img src={gambar} alt={slot.label} style={kotak} />
+        ? <img src={gambar} alt={slot.label} onError={cobaFolderLain} style={kotak} />
         : <div style={{ ...kotak, display: "flex", alignItems: "center", justifyContent: "center", color: T.gray400 || "#9CA3AF", borderStyle: "dashed" }}><Icon.camera size={28} strokeWidth={1.6} /></div>}
       <TombolAmbil onFile={(f) => onPilih(slot.key, f)} />
       <div style={{ fontSize: 12, fontWeight: 600, textAlign: "center", color: T.gray800 }}>{slot.label}</div>
@@ -121,7 +121,7 @@ export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas, ukuran = 
           <button key={s.key} type="button" onClick={() => setBuka({ s, token: rec[fieldFoto(s.key)] })}
             style={{ padding: 0, border: "none", background: "none", cursor: "pointer", textAlign: "center" }}>
             <img src={urlThumb(rec.id, s.key, rec[fieldFoto(s.key)])} alt={s.label} loading="lazy"
-              onError={() => setRusak(p => ({ ...p, [idRusak(s)]: true }))}
+              onError={(e) => cobaFolderLain(e, () => setRusak(p => ({ ...p, [idRusak(s)]: true })))}
               style={{ ...kotak, width: ukuran, height: ukuran }} />
             <div style={{ fontSize: 10.5, color: T.gray600 }}>{s.label.replace("Foto ", "")}</div>
           </button>
@@ -140,7 +140,7 @@ export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas, ukuran = 
         <div onClick={() => setBuka(null)} role="dialog" aria-label={buka.s.label}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.85)", zIndex: 10000, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <img src={urlPenuh(rec.id, buka.s.key, buka.token)} alt={buka.s.label}
-            onError={() => { setRusak(p => ({ ...p, [idRusak(buka.s)]: true })); setBuka(null); }}
+            onError={(e) => cobaFolderLain(e, () => { setRusak(p => ({ ...p, [idRusak(buka.s)]: true })); setBuka(null); })}
             style={{ maxWidth: "100%", maxHeight: "85vh", borderRadius: 8 }} />
           <div style={{ color: "#fff", fontSize: 13, marginTop: 10 }}>{buka.s.label} — ketuk untuk menutup</div>
           {bisaLepas && onLepas && (
@@ -227,7 +227,7 @@ export function FotoTokoModal({ toko, bisaUbah, onClose, updateRecord }) {
         <>
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
             {gambar
-              ? <img src={gambar} alt={toko.nama} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 10, border: `1px solid ${T.gray200}` }} />
+              ? <img src={gambar} alt={toko.nama} onError={cobaFolderLain} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 10, border: `1px solid ${T.gray200}` }} />
               : <div style={{ ...kotak, width: 160, height: 160, display: "flex", alignItems: "center", justifyContent: "center", color: T.gray400 || "#9CA3AF" }}><Icon.camera size={44} strokeWidth={1.5} /></div>}
           </div>
           {antre && <div style={{ fontSize: 11.5, color: "#92400E", textAlign: "center", marginBottom: 8 }}><Icon.hourglass size={12} strokeWidth={2} style={{ verticalAlign: "-2px" }} /> Foto baru menunggu dikirim (otomatis saat online)</div>}

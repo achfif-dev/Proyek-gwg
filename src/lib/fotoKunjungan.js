@@ -65,6 +65,24 @@ export function urlPenuh(kontrolId, slot, token) {
   return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${publicIdFoto(kontrolId, slot, token)}.jpg`;
 }
 
+// ── Cadangan folder ─────────────────────────────────────────────────────
+// RTDB hanya menyimpan token; folder ikut ditentukan oleh build. Build lama (APK/Cloudflare)
+// mengunggah ke "gwg/", Vercel ke "consiq/gwg/". Kalau foto tidak ada di FOLDER, coba folder lain.
+const DAFTAR_FOLDER = [...new Set([FOLDER, "gwg", "consiq/gwg"])];
+export function urlCadangan(url) {
+  const m = /^(.*\/image\/upload\/(?:c_[^/]+\/)?)(.+?)\/((?:master|\d{4})\/[^/]+)$/.exec(String(url));
+  if (!m) return null; // mis. pratinjau blob:
+  const i = DAFTAR_FOLDER.indexOf(m[2]);
+  const lanjut = i < 0 ? null : DAFTAR_FOLDER[i + 1];
+  return lanjut ? `${m[1]}${lanjut}/${m[3]}` : null;
+}
+// Handler onError <img>: pindah ke folder berikutnya; `habis` dipanggil kalau semua gagal.
+export function cobaFolderLain(e, habis) {
+  const url = urlCadangan(e.currentTarget.src);
+  if (url) e.currentTarget.src = url;
+  else habis?.();
+}
+
 // ── Kompres di klien ────────────────────────────────────────────────────
 export async function kompresFoto(file, { sisiMaks = 1280, kualitas = 0.72 } = {}) {
   if (!file || !/^image\//.test(file.type || "image/jpeg")) throw new Error("File bukan gambar");
