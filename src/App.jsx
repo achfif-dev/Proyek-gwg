@@ -5,6 +5,7 @@ import { wajibFoto } from "./lib/wajibFoto";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy } from "react";
 import { PanelTab } from "./components/PanelTab";
 import { BottomNav } from "./components/BottomNav";
+import { ukuranTampilan, terapkanUkuran } from "./lib/tampilan";
 import { wilayahPengguna } from "./lib/wilayahAkses";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
@@ -494,6 +495,8 @@ export default function GWGSuperApp() {
   const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears } = useDB(user);
   const fbConnected = useFirebaseConnected(user);
   const analytics = useAnalytics(db);
+  const ukuran = ukuranTampilan(db);
+  useEffect(() => { terapkanUkuran(ukuran); }, [ukuran]);
 
   // ── Bedakan "LOGIN ULANG" (baru masuk) vs "REFRESH" (reload halaman saat
   // sesi masih berjalan):
@@ -615,8 +618,8 @@ export default function GWGSuperApp() {
         .gw-content { padding: 14px 10px calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
         table { font-size: 12.5px !important; }
         /* Area sentuh & teks isian; 16px mencegah zoom otomatis saat fokus */
-        :is(.gw-content, [data-gw-modal]) button { min-height: 40px; }
-        :is(.gw-content, [data-gw-modal]) :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])) { font-size: 16px !important; min-height: 44px; }
+        :is(.gw-content, [data-gw-modal]) button { min-height: var(--gw-tombol, 36px); }
+        :is(.gw-content, [data-gw-modal]) :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])) { font-size: var(--gw-teks-isian, 16px) !important; min-height: var(--gw-isian, 40px); }
         .gw-bottomnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; padding-bottom: env(safe-area-inset-bottom, 0px); }
         body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) .gw-bottomnav { display: none; }
       }
