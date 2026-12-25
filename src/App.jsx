@@ -396,7 +396,13 @@ export default function GWGSuperApp() {
   useLayoutEffect(() => {
     const el = headerEl;
     if (!el) return;
-    const measure = () => setHeaderHeight(Math.ceil(el.getBoundingClientRect().height) + 4);
+    // Selalu hitung tinggi PENUH, walau baris kedua sedang terlipat/beranimasi.
+    const measure = () => {
+      const lipat = el.querySelector(".gw-header-lipat");
+      const isi = el.querySelector(".gw-header-stats");
+      const terlipat = lipat && isi ? isi.offsetHeight - lipat.offsetHeight : 0;
+      setHeaderHeight(Math.ceil(el.getBoundingClientRect().height + terlipat) + 4);
+    };
     measure();
     const raf1 = requestAnimationFrame(() => { measure(); requestAnimationFrame(measure); });
     const t1 = setTimeout(measure, 150);
@@ -415,13 +421,21 @@ export default function GWGSuperApp() {
       clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
     };
   }, [headerEl]);
-  // Header dibuat PERMANEN diam di atas (freeze), persis seperti header di
-  // halaman chat ini — tidak lagi sembunyi/muncul otomatis saat di-scroll
-  // (pendekatan itu dilepas karena walau sudah dikasih hysteresis + debounce,
-  // tetap terasa jitter/kedip saat digeser bolak-balik pelan, mis. lagi cari
-  // data). Konten di bawahnya tetap dijamin tidak ketutupan lewat spacer
-  // yang tingginya diukur otomatis dari header asli (lihat penjelasan di
-  // atas headerRef/headerHeight).
+  // Header meringkas saat di-scroll (khusus layar < 900px, lihat CSS .gw-ringkas).
+  // Anti-kedip: spacer SELALU setinggi header penuh, jadi melipat/membuka header tidak
+  // menggeser konten maupun posisi scroll. Ambang lipat (> 64px) dan buka (< 8px)
+  // dibuat berjauhan supaya tidak bolak-balik di sekitar satu titik.
+  const [ringkas, setRingkas] = useState(false);
+  useEffect(() => {
+    const cek = () => {
+      const y = window.scrollY;
+      if (y > 64) { setRingkas(true); setShowActiveUsers(false); }
+      else if (y < 8) setRingkas(false);
+    };
+    cek();
+    window.addEventListener("scroll", cek, { passive: true });
+    return () => window.removeEventListener("scroll", cek);
+  }, []);
   const { user, loading, fbReady, loginGoogle, logout } = useAuth();
 
   // ── SENTRALISASI BRANDING (lihat src/lib/remoteConfig.js) ──────────────
@@ -573,15 +587,28 @@ export default function GWGSuperApp() {
       .gw-spin { animation: gw-spin 1s linear infinite; }
       @keyframes gw-pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.35; transform:scale(1.3); } }
 
-      /* Header dibuat "cair" (fluid) memakai clamp() supaya ukurannya
-         menyesuaikan lebar layar secara halus/dinamis, bukan cuma loncat
-         di titik-titik breakpoint tetap. */
-      .gw-header-top { flex-wrap: wrap; row-gap: 10px; column-gap: 10px; }
-      .gw-header-actions { flex-wrap: wrap; justify-content: flex-end; align-items: center; row-gap: 6px; column-gap: 6px; }
-      .gw-header-logo { width: clamp(32px, 9vw, 46px) !important; height: clamp(32px, 9vw, 46px) !important; }
-      .gw-header-title { font-size: clamp(15px, 4vw, 20px) !important; }
-      .gw-header-revenue { padding: clamp(4px, 1.2vw, 6px) clamp(8px, 2.5vw, 14px) !important; font-size: clamp(10.5px, 2.6vw, 12px) !important; }
-      .gw-header-activeusers button { padding: clamp(4px, 1.2vw, 6px) clamp(8px, 2.5vw, 12px) !important; font-size: clamp(10.5px, 2.6vw, 12px) !important; }
+      /* Header ringkas: HP = 2 baris (baris kedua melipat saat scroll), layar lebar = 1 baris. */
+      .gw-header { padding-top: env(safe-area-inset-top, 0px); }
+      .gw-header-top { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "brand aksi" "lipat lipat"; align-items: center; column-gap: 8px; }
+      .gw-header-brand { grid-area: brand; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; }
+      .gw-header-actions { grid-area: aksi; display: flex; align-items: center; gap: 6px; }
+      .gw-header-title { font-size: clamp(14px, 4vw, 18px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .gw-header-subtitle { display: flex; align-items: center; gap: 6px; font-size: 10px; color: rgba(255,255,255,.7); white-space: nowrap; }
+      .gw-header-tagline { text-transform: uppercase; letter-spacing: .08em; overflow: hidden; text-overflow: ellipsis; }
+      .gw-header-lipat { grid-area: lipat; display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s ease, opacity .2s ease, visibility .2s; }
+      .gw-header-stats { min-height: 0; overflow: hidden; align-self: start; display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
+      .gw-header-revenue { min-height: 32px; padding: 0 10px !important; }
+      .gw-header-activeusers button, .gw-header-stats > button { height: 32px; }
+      .gw-header-userinfo { margin-left: auto; }
+      @media (max-width: 899px) {
+        .gw-ringkas .gw-header-lipat { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+      }
+      @media (min-width: 900px) {
+        .gw-header-top { grid-template-columns: minmax(0,1fr) auto auto; grid-template-areas: "brand lipat aksi"; }
+        .gw-header-brand { min-height: 56px; }
+        .gw-header-stats { padding-bottom: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) { .gw-header-lipat { transition: none; } }
 
       /* ✅ Grid kartu ringkasan (semua tab): kolom minimal cukup lebar agar
          angka Rupiah tidak turun baris; auto-fit membuat kartu mengisi
@@ -606,8 +633,7 @@ export default function GWGSuperApp() {
       @media (min-width: 641px) { .gw-statcard-icon { width: 36px !important; height: 36px !important; } }
 
       @media (max-width: 640px) {
-        .gw-header-top { padding-top: 10px !important; padding-bottom: 10px !important; }
-        .gw-header-subtitle { display: none; }
+        .gw-header-tagline { display: none; }
         .gw-grid2, .gw-grid3 { grid-template-columns: 1fr !important; }
         .gw-dash-stats, .gw-stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; gap: 8px !important; }
         .gw-statcard { padding: 12px !important; }
@@ -1160,27 +1186,32 @@ export default function GWGSuperApp() {
           atas layar persis seperti header halaman chat ini. Pakai
           position:fixed (bukan sticky) supaya tetap diam walau app ini
           di-embed di dalam container dengan scroll sendiri. */}
-      <div ref={headerRef} style={{ position:"fixed", top:0, left:0, right:0, zIndex:100,
+      <div ref={headerRef} className={ringkas ? "gw-header gw-ringkas" : "gw-header"} style={{ position:"fixed", top:0, left:0, right:0, zIndex:100,
           background:`linear-gradient(135deg, ${T.green} 0%, ${T.greenMid} 100%)`, boxShadow:"0 2px 12px rgba(0,0,0,.15)" }}>
-        <div style={{ maxWidth:1400, margin:"0 auto", padding:"0 20px" }}>
-          <div className="gw-header-top" style={{ display:"flex", alignItems:"center", justifyContent:"space-between", paddingTop:16, paddingBottom:16 }}>
-            <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+        <div style={{ maxWidth:1400, margin:"0 auto", padding:"0 12px" }}>
+          <div className="gw-header-top">
+            <div className="gw-header-brand">
               <img src={brandLogo} alt={`${brand.companyName} Logo`} className="gw-header-logo"
-                style={{ width:46, height:46, borderRadius:"50%", background:"#fff",
-                  padding:3, boxShadow:"0 2px 8px rgba(0,0,0,.2)", objectFit:"contain" }} />
-              <div>
-                <div className="gw-header-title" style={{ fontSize:20, fontWeight:800, color:"#fff", letterSpacing:"-0.02em" }}>{brand.companyName}</div>
-                <div className="gw-header-subtitle" style={{ fontSize:11, color:"rgba(255,255,255,.7)", letterSpacing:"0.08em", textTransform:"uppercase" }}>
-                  {brand.tagline}
-                  <span style={{ marginLeft:8 }}><SyncIndicator variant="pill" isOnline={isOnline} fbConnected={fbConnected} writeDeniedCount={writeDenied?.length || 0}
+                style={{ width:36, height:36, borderRadius:"50%", background:"#fff",
+                  padding:2, flexShrink:0, boxShadow:"0 2px 8px rgba(0,0,0,.2)", objectFit:"contain" }} />
+              <div style={{ minWidth:0 }}>
+                <div className="gw-header-title" style={{ fontWeight:800, color:"#fff", letterSpacing:"-0.02em" }}>{brand.companyName}</div>
+                <div className="gw-header-subtitle">
+                  <span className="gw-header-tagline">{brand.tagline}</span>
+                  <SyncIndicator isOnline={isOnline} fbConnected={fbConnected} writeDeniedCount={writeDenied?.length || 0}
                       syncError={syncError} pendingSync={pendingSync} sendProgressAt={sendProgressAt}
                       syncing={syncing} dataStillSyncing={dataStillSyncing} lastSendOk={lastSendOk} lastSync={lastSync} sendError={sendError}
                       onKirimSekarang={kirimSekarang} getRingkasAntrean={getRingkasAntrean}
-                      onDenied={() => document.getElementById("gw-banner-ditolak")?.scrollIntoView({ behavior: "smooth", block: "center" })} /></span>
+                      onDenied={() => document.getElementById("gw-banner-ditolak")?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+                  {user && (
+                    <span style={{ background: daruratAktif ? "#DC2626" : "rgba(255,255,255,.2)", borderRadius:4, padding:"0 5px", color:"#fff", fontWeight:700, display:"inline-flex", alignItems:"center", gap:3 }}>
+                      {userRole}{daruratAktif && <Icon.warning size={10} strokeWidth={2.5} />}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
-            <div className="gw-header-actions" style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <div className="gw-header-actions">
               {isManajer && pengajuanSales && pengajuanSales.total > 0 && (
                 <button type="button" onClick={bukaPengajuanSales}
                   title={`Pengajuan dari Sales menunggu keputusan: ${pengajuanSales.total}${pengajuanSales.rusak ? ` (${pengajuanSales.rusak} memuat produk rusak)` : ""}. Klik untuk membuka di tab Kontrol.`}
@@ -1190,7 +1221,16 @@ export default function GWGSuperApp() {
                   <span>{pengajuanSales.total}</span><span className="gw-hide-xs"> Pengajuan Sales</span>
                 </button>
               )}
-              <div className="gw-header-revenue" style={{ display:"flex", alignItems:"center", gap:5, background:"rgba(255,255,255,.12)", borderRadius:T.radiusMd, padding:"6px 14px", fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, whiteSpace:"nowrap" }}
+              <HeaderMenu
+                icon={Icon.menu}
+                title="Menu"
+                items={mainMenuItems}
+              />
+            </div>
+            {/* Baris kedua: di HP melipat saat halaman di-scroll */}
+            <div className="gw-header-lipat">
+              <div className="gw-header-stats">
+                <div className="gw-header-revenue" style={{ display:"flex", alignItems:"center", gap:5, background:"rgba(255,255,255,.12)", borderRadius:T.radiusMd, padding:"6px 14px", fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, whiteSpace:"nowrap" }}
                 title={dataStillSyncing ? "Data kontrol masih disinkronkan di latar belakang — angka ini bisa masih bertambah" : undefined}>
                 <Icon.wallet size={14} strokeWidth={2} /> <span className="gw-hide-xs">Rev: </span>{revSembunyi ? "Rp ••••••" : fmtRp(
                   salesWilayahIds
@@ -1262,24 +1302,11 @@ export default function GWGSuperApp() {
                 user ? (
                   <div className="gw-header-userinfo" style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
                     {user.photoURL && (
-                      <img src={user.photoURL} alt="" style={{ width:30, height:30, borderRadius:"50%", border:"2px solid rgba(255,255,255,.4)", flexShrink:0 }} />
+                      <img src={user.photoURL} alt="" referrerPolicy="no-referrer"
+                        onError={e => { e.currentTarget.style.display = "none"; }}
+                        style={{ width:28, height:28, borderRadius:"50%", border:"2px solid rgba(255,255,255,.4)", flexShrink:0 }} />
                     )}
-                    <div style={{ fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, minWidth:0 }}>
-                      <div style={{ maxWidth:110, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{user.displayName?.split(" ")[0]}</div>
-                      <div style={{ fontSize:10, color:"rgba(255,255,255,.6)", fontWeight:400, whiteSpace:"nowrap" }}>
-                      <span style={{ fontSize:10, color:"rgba(255,255,255,.6)", fontWeight:400, whiteSpace:"nowrap" }}>
-                      <SyncIndicator isOnline={isOnline} fbConnected={fbConnected} writeDeniedCount={writeDenied?.length || 0}
-                      syncError={syncError} pendingSync={pendingSync} sendProgressAt={sendProgressAt}
-                      syncing={syncing} dataStillSyncing={dataStillSyncing} lastSendOk={lastSendOk} lastSync={lastSync} sendError={sendError}
-                      onKirimSekarang={kirimSekarang} getRingkasAntrean={getRingkasAntrean}
-                      onDenied={() => document.getElementById("gw-banner-ditolak")?.scrollIntoView({ behavior: "smooth", block: "center" })} />
-                      {" ·"}{" "}
-                      </span>
-                      <span style={{ background: daruratAktif ? "#DC2626" : "rgba(255,255,255,.2)", borderRadius:4, padding:"0 5px", fontWeight:700, display:"inline-flex", alignItems:"center", gap:3 }}>
-                        {userRole}{daruratAktif && <Icon.warning size={10} strokeWidth={2.5} />}
-                      </span>
-                    </div>
-                  </div>
+                    <div style={{ fontSize:12, color:"rgba(255,255,255,.9)", fontWeight:600, maxWidth:90, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{user.displayName?.split(" ")[0]}</div>
                   </div>
                 ) : (
                   <Btn variant="secondary" size="sm" onClick={() => loginGoogle().catch(e => alert("Login gagal: "+e.message))}
@@ -1292,12 +1319,7 @@ export default function GWGSuperApp() {
                   <Icon.save size={12} strokeWidth={2} /> Mode Lokal
                 </div>
               )}
-
-              <HeaderMenu
-                icon={Icon.menu}
-                title="Menu"
-                items={mainMenuItems}
-              />
+              </div>
             </div>
           </div>
 
