@@ -28,7 +28,7 @@ export function terapkanUbah(arr, ubah) {
 
 // fb: { ref, onValue, onChildAdded, onChildChanged, query, orderByValue, startAt, db }
 // terapkan({ penuh, data }) → Promise, selesai setelah salinan lokal tersimpan.
-export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLokal, terlindung, terapkan, siap, tuntas = () => {}, galat, sekarang = () => Date.now() }) {
+export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLokal, terlindung, terapkan, siap, tuntas = () => {}, pulih = () => {}, galat, sekarang = () => Date.now() }) {
   let mati = false;
   const lepas = [];
   const sekali = (r) => new Promise((ok, gagal) => fb.onValue(r, (s) => ok(s.val()), gagal, { onlyOnce: true }));
@@ -58,6 +58,7 @@ export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLoka
       for (const t of tertahan.values()) maju = Math.min(maju, t - 1);
       state = { ...state, kursor: Math.max(state.kursor, maju) };
       await simpanan.tulis(state);
+      pulih(); // pengambilan berhasil → galat sementara tabel ini hilang
     };
     // Susulan pertama diambil utuh, supaya kita tahu kapan "sinkron" benar-benar selesai.
     await ambil(Object.entries((await sekali(q)) || {}).map(([id, t]) => [id, Number(t) || 0]));
