@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bolehKirimWa, teksWaKontrol } from "../src/lib/waKontrol.js";
+import { bolehKirimWa, teksWaKontrol, teksWaLuar } from "../src/lib/waKontrol.js";
 
 test("hanya entri yang sudah berlaku", () => {
   assert.equal(bolehKirimWa({ status: "disetujui" }), true);
@@ -17,4 +17,12 @@ test("teks memuat produk terisi, revenue, dan setoran nol", () => {
   assert.doesNotMatch(teks, /B35/);
   assert.match(teks, /36\.000/);
   assert.match(teks, /Setoran: Rp 0/);
+});
+
+test("penjualan luar rute: revenue dari harga produk", () => {
+  const teks = teksWaLuar({ tanggal: "2026-12-25", terjual_P1: 2, keterangan: "kenalan" },
+    [{ id: "P1", nama: "Roll On", harga: 12000 }], { wilayahNama: "Bangkalan" });
+  assert.match(teks, /Roll On: terjual 2/);
+  assert.match(teks, /24\.000/);
+  assert.match(teks, /Keterangan: kenalan/);
 });

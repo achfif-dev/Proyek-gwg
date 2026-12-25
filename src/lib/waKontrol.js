@@ -31,6 +31,24 @@ export function teksWaKontrol(row, produk, { statusLabel = "Terjual", judul = ""
   return baris.join("\n");
 }
 
+// Penjualan Luar Rute: tanpa toko, tanpa persetujuan, tanpa foto. Revenue dihitung dari harga produk.
+export function teksWaLuar(rec, produk, { wilayahNama = "", ruteNama = "", t = (s) => s } = {}) {
+  const baris = [`*${t("PENJUALAN LUAR RUTE")}*`, `Tanggal: ${rec.tanggal}`,
+    `${t("Wilayah")}${ruteNama ? " / Rute" : ""}: ${wilayahNama || "-"}${ruteNama ? " / " + ruteNama : ""}`];
+  if (rec.dicatatOleh) baris.push(`${t("Sales")}: ${rec.dicatatOleh}`);
+  baris.push("");
+  let total = 0;
+  for (const p of produk) {
+    const jual = Number(rec[`terjual_${p.id}`]) || 0, bonus = Number(rec[`bonusInput_${p.id}`]) || 0;
+    if (!jual && !bonus) continue;
+    total += jual * (p.harga || 0);
+    baris.push(`• ${p.nama || p.id}: terjual ${jual}` + (bonus ? `, bonus ${bonus}` : ""));
+  }
+  baris.push("", `${t("Revenue")}: ${rupiah(total)}`);
+  if (rec.keterangan) baris.push(`Keterangan: ${rec.keterangan}`);
+  return baris.join("\n");
+}
+
 async function unduhFoto(url) {
   while (url) {
     try {
