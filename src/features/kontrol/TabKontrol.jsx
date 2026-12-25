@@ -25,6 +25,8 @@ import { usePersistedState } from "../../hooks/usePersistedState";
 import { hariIniLokal } from "../../lib/analitikToko";
 import { urutkanKontrol, bangunIndeksKontrol, saringKontrol, indeksKontrolPerToko, hitungTokoPerRute, ringkasanPerTanggal, hitungRingkasanProduk } from "../../lib/kontrolFilter";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
+import { KirimWaKontrol } from "../../components/KirimWaKontrol";
+import { bolehKirimWa, teksWaKontrol } from "../../lib/waKontrol";
 import { FotoKunjunganInput, FotoKunjunganGaleri, FotoTokoBaruInput } from "../../components/FotoKunjungan";
 import { tambahFotoAntrean, tambahFotoTokoAntrean, fotoAktif, SLOT_KEYS, fieldFoto } from "../../lib/fotoKunjungan";
 
@@ -68,6 +70,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // Foto kunjungan (File mentah) sengaja state TERPISAH: `submit()` mem-spread `{...form}` ke record RTDB,
   // jadi File tidak boleh ikut tersimpan di `form`.
   const [fotoDraft, setFotoDraft] = useState({});
+  const [kirimWa, setKirimWa] = useState(null); // { id, jumlahFoto }
   const [bersihFotoModal, setBersihFotoModal] = useState(false); // Admin/Manajer: lepas token foto kontrol per bulan
   const [bersihFotoBulan, setBersihFotoBulan] = useState("");
   // Jika Sales dengan wilayah terkunci, filter modal otomatis menggunakan wilayah Sales
@@ -1738,6 +1741,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     // 24 jam tidak ditinjau Admin/Manajer — persis alur Penyesuaian Stok.
     // Pengajuan dari Admin/Manajer langsung "disetujui" (tidak perlu approval).
     let sisaTagihanTakTeralokasi = 0;
+    let savedId = form.id;
     // Sales tanpa persetujuan: langsung berlaku, baik menambah maupun mengoreksi entri miliknya.
     // Produk rusak yang diajukan dibayar selalu ditinjau manual, walau Sales ini bebas persetujuan.
     const tinjauRusak = salesBolehRusak && rusakButuhTinjauan(payload, produkAktif);
@@ -1769,6 +1773,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       if (harusLokasi && !lokasi) return; // modal berganti dari edit ke tambah saat menunggu
       catatLokasi(newEntry.id, "kontrol", newEntry.tokoId, lokasi);
       addRecord("kontrol", newEntry);
+      savedId = newEntry.id;
       antrekanFoto(newEntry.id);
       // Sinkron stok master Toko pakai daftar kontrol + entri baru (db.kontrol di closure belum update).
       // recalcTokoStok sendiri sudah mengabaikan entri status "menunggu"/"ditolak",
@@ -1810,6 +1815,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     }
     setModal(null);
     setFotoDraft({});
+    // Sales tanpa persetujuan: hasilnya langsung berlaku, jadi langsung tawarkan kirim ke WhatsApp.
+    if (langsung) setKirimWa({ id: savedId, jumlahFoto: SLOT_KEYS.filter(k => fotoDraft[k]).length });
     if (sisaTagihanTakTeralokasi > 0) {
       alert(`Kontrol tersimpan. Tagihan lama ${fmtRp(sisaTagihanTakTeralokasi)} MELEBIHI total piutang toko ini yang masih berjalan, jadi bagian itu tidak mengurangi piutang mana pun (tetap dihitung sebagai uang diterima). Cek kembali nominalnya kalau tidak sesuai.`);
     }
@@ -2347,6 +2354,9 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
         </div>
       );
     }},
+    { key:"wa",           label:"WhatsApp",   render:(_,row)=> bolehKirimWa(row)
+      ? <Btn variant="secondary" size="sm" icon={Icon.note} onClick={()=>setKirimWa({ id:row.id })}>Kirim</Btn>
+      : <span style={{ color:T.gray400 }}>-</span> },
     // Foto kunjungan (thumbnail kecil, ketuk untuk layar penuh). Kosong bila kontrol tak punya foto.
     ...(fotoAktif() ? [{ key:"foto", label:"Foto", render:(_,row)=>
       SLOT_KEYS.some(sl=>row[fieldFoto(sl)])
@@ -2381,8 +2391,17 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     { key:"catatan",     label:"Catatan" },
   ];
 
+  const modalKirimWa = () => {
+    if (!kirimWa) return null;
+    const row = enriched.find(k => k.id === kirimWa.id);
+    if (!bolehKirimWa(row)) return null;
+    const teks = teksWaKontrol(row, produkAktif, { statusLabel: row.catatanStatus ? (CATATAN_STATUS[row.catatanStatus]?.label || row.catatanStatus) : "Terjual" });
+    return <KirimWaKontrol key={row.id} rec={row} teks={teks} jumlahDiharapkan={kirimWa.jumlahFoto||0} onClose={()=>setKirimWa(null)} />;
+  };
+
   return (
     <div>
+      {modalKirimWa()}
       {/* ✅ Ringkasan Penyesuaian Stok yang menunggu persetujuan (Admin/Manajer
           saja) — dulu cuma banner teks tanpa kejelasan toko mana yang
           mengajukan (harus buka toko satu-satu untuk ketahuan). Sekarang ada
@@ -3884,6 +3903,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                                           <Btn variant="secondary" size="sm" icon={Icon.closeCircle} onClick={()=>tolakKontrolPengajuan(e.id)}>Tolak</Btn>
                                         </>
                                       )}
+                                      {bolehKirimWa(e) && <Btn variant="secondary" size="sm" icon={Icon.note} onClick={()=>setKirimWa({ id:e.id })}>WhatsApp</Btn>}
                                       <Btn variant="secondary" size="sm" icon={Icon.edit} onClick={()=>openEdit(e)}>Edit</Btn>
                                       {e.hapusStatus==="menunggu" ? (
                                         <Badge color={T.gold} bg="#FFFBEB"><Icon.refresh size={10} strokeWidth={2} style={{verticalAlign:"-1px", marginRight:2}}/>Menunggu Hapus</Badge>
