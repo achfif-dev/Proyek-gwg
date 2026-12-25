@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Btn, Card, ExportMenu, StatCard, Table } from "../../components/ui";
+import { Badge, Btn, Card, ExportMenu, InputTeks, StatCard, Table } from "../../components/ui";
 import { Dashboard } from "../../features/dashboard/Dashboard";
 import { TabKontrol } from "../../features/kontrol/TabKontrol";
 import { autoUpgradeBaruToAktif } from "../../lib/dataHelpers";
@@ -14,7 +14,8 @@ import { ringkasanUangKontrol } from "../../lib/tagihanLamaHelpers";
 import { ringkasSisaPiutang } from "../../lib/piutangLokasi";
 import { hitungRankingToko, batasPeriodeRanking, labelPeriodeRanking } from "../../lib/rankingToko";
 
-function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears, tahunBelumDimuat, onMuatTahun }) {
+function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord, deleteRecord, save, isManajer, dataStillSyncing, archivedKontrolYears, tahunBelumDimuat, onMuatTahun,
+  postJurnal, voidJurnal, createdBy, harusLokasi, harusFoto, bolehFotoToko, bolehTambahToko, bolehTentukanRusak, tanpaPersetujuan, loadedKontrolYears, availableKontrolYears }) {
   const isSalesRestricted = Array.isArray(salesWilayahIds); // null = Admin/Manajer (semua wilayah)
   const bolehWilayah = useCallback(
     (wilayahId) => !isSalesRestricted || salesWilayahIds.includes(wilayahId),
@@ -1471,9 +1472,9 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
           Curiga ada salah input kontrol? Cari nama/kode tokonya di sini — daftar entrinya akan muncul di bawah dan bisa langsung diubah, sama seperti di Tab Kontrol.
         </div>
         <div style={{ position:"relative" }}>
-          <input
+          <InputTeks
             value={cariTokoQuery}
-            onChange={e=>setCariTokoQuery(e.target.value)}
+            onCommit={setCariTokoQuery}
             placeholder="Ketik nama atau kode toko..."
             style={{ width:"100%", padding:"9px 34px 9px 12px", border:`1.5px solid ${cariTokoQuery?T.green:T.gray200}`,
               borderRadius:10, fontSize:13, fontFamily:"inherit", boxSizing:"border-box" }} />
@@ -1493,6 +1494,17 @@ function TabRekapImpl({ db, analytics, salesWilayahIds, addRecord, updateRecord,
               save={save}
               salesWilayahIds={salesWilayahIds}
               isManajer={isManajer}
+              postJurnal={postJurnal}
+              voidJurnal={voidJurnal}
+              createdBy={createdBy}
+              harusLokasi={harusLokasi}
+              harusFoto={harusFoto}
+              bolehFotoToko={bolehFotoToko}
+              bolehTambahToko={bolehTambahToko}
+              bolehTentukanRusak={bolehTentukanRusak}
+              tanpaPersetujuan={tanpaPersetujuan}
+              loadedKontrolYears={loadedKontrolYears}
+              availableKontrolYears={availableKontrolYears}
               initialQuery={cariTokoQuery}
               dataStillSyncing={dataStillSyncing}
             />

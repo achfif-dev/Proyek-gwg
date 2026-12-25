@@ -207,7 +207,7 @@ export function Modal({ title, children, onClose, width=480 }) {
   return (
     <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.45)", zIndex:1000,
       display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}
-      onClick={e => e.target===e.currentTarget && onClose()}>
+      onClick={e => { if (e.target===e.currentTarget && !e.currentTarget.querySelector("input, select, textarea")) onClose(); }}>
       <div style={{ background:T.white, borderRadius:T.radiusLg, width:"100%", maxWidth:width,
         maxHeight:"90vh", overflowY:"auto", overflowX:"hidden", boxShadow:"0 20px 60px rgba(0,0,0,.2)", boxSizing:"border-box" }}>
         <div className="gw-modal-header" style={{ display:"flex", alignItems:"center", justifyContent:"space-between",

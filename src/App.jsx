@@ -1421,7 +1421,8 @@ export default function GWGSuperApp() {
             <div style={{ display: activeTab==="rekap" ? "block" : "none" }}>
               <TabRekap     db={db} analytics={analytics} salesWilayahIds={salesWilayahIds}
                 addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} isManajer={isManajer} dataStillSyncing={dataStillSyncing}
-                archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} />
+                archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} 
+                postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} harusLokasi={wajibLokasi(db, currentUserRecord)} harusFoto={wajibFoto(db, currentUserRecord)} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} bolehTentukanRusak={!!currentUserRecord?.bolehTentukanRusak} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} />
             </div>
           )}
           {canAccessTab("bagihasil",{ isAdmin, isManajer }) && (

@@ -8,7 +8,7 @@ import { Icon } from "../../theme/icons.jsx";
 // state induk (Tab Kontrol ±4000 baris kode) sehingga seluruh tab dirender ulang
 // per huruf — terasa "lemot" tepat saat daftar masih besar (0–2 huruf).
 const DEBOUNCE_MS = 250;
-function InputTeks({ value, onCommit, placeholder, style }) {
+export function InputTeks({ value, onCommit, placeholder, style }) {
   const [lokal, setLokal] = useState(value ?? "");
   const timerRef = useRef(null);
   const komitRef = useRef(value ?? "");

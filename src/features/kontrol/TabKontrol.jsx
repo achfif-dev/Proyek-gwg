@@ -3,7 +3,7 @@ import { produkDititip } from "../../lib/produkDititip";
 import { TANGGUNGAN_RUSAK, tanggunganRusak, nilaiRusak, totalPcsRusak, rencanaPiutangRusak, rusakButuhTinjauan } from "../../lib/rusakTanggungan";
 import { ambilLokasi, urlPeta } from "../../lib/lokasi";
 import { adaFotoDraft } from "../../lib/wajibFoto";
-import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, StatCard, Table } from "../../components/ui";
+import { Badge, Btn, BulkActionBar, Card, ConfirmDelete, ExportMenu, FilterBar, ImportMenu, Input, InputTeks, Modal, SearchableSelect, StatCard, Table } from "../../components/ui";
 import { TabToko } from "../../features/toko/TabToko";
 import { useDB } from "../../hooks/useDB";
 import { exportExcel } from "../../lib/exportUtils";
@@ -87,12 +87,19 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // dipilih (lihat salesPerWilayah). Ref ini menandai kalau admin sudah mengetik/
   // mengubah nama itu sendiri, supaya pindah toko/wilayah tidak menimpa ketikannya.
   const [produkTambahan, setProdukTambahan] = useState([]);
+  const [luarRuteModal, setLuarRuteModal] = useState(false);
   useEffect(() => { setProdukTambahan([]); }, [form.tokoId, modal]);
+  useEffect(() => {
+    sesiAmbilRef.current += 1;
+    sedangAmbilRef.current = false;
+    setMencariLokasi(false);
+  }, [modal, luarRuteModal, form.tokoId]);
   const salesManualRef = useRef(false);
   // Tag lokasi: GPS diambil saat Simpan, lalu submit versi TERBARU (lewat ref) dipanggil,
   // supaya tidak memakai db/form lama yang tertangkap sebelum menunggu GPS.
   const [mencariLokasi, setMencariLokasi] = useState(false);
   const sedangAmbilRef = useRef(false);
+  const sesiAmbilRef = useRef(0); // naik setiap form ditutup/diganti → penyimpanan yang menunggu GPS dibatalkan
   const submitRef = useRef(null);
   const submitLuarRef = useRef(null);
   // Sama seperti di atas, untuk modal Penjualan Luar Rute: "Dicatat Oleh" terisi otomatis
@@ -167,6 +174,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // Dicek sekali tiap kali tab ini dibuka/data penyesuaian berubah — cukup
   // untuk pemakaian normal (app dibuka rutin tiap hari oleh Admin/Manajer).
   useEffect(() => {
+    if (embedded) return; // proses otomatis cukup dijalankan instance utama
     // 🔒 FIX (audit): auto-approve HANYA boleh jalan di perangkat Admin/Manajer.
     // Rules Firebase menolak Sales mengubah status ke "disetujui" (butuh peran
     // Admin/Manajer, atau field diterimaServerAt yang tidak pernah ditulis klien),
@@ -212,6 +220,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // status "menunggu" otomatis jadi "disetujui" begitu lewat 24 jam kalau
   // tidak ditinjau/ditolak Admin/Manajer duluan.
   useEffect(() => {
+    if (embedded) return; // proses otomatis cukup dijalankan instance utama
     // 🔒 FIX (audit): auto-approve HANYA boleh jalan di perangkat Admin/Manajer.
     // Rules Firebase menolak Sales mengubah status ke "disetujui" (butuh peran
     // Admin/Manajer, atau field diterimaServerAt yang tidak pernah ditulis klien),
@@ -276,6 +285,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // ke Master Toko (status Non-Aktif, ceklis produk, stok) — lihat
   // terapkanPenarikanToko().
   useEffect(() => {
+    if (embedded) return; // proses otomatis cukup dijalankan instance utama
     // 🔒 FIX (audit): auto-approve HANYA boleh jalan di perangkat Admin/Manajer.
     // Rules Firebase menolak Sales mengubah status ke "disetujui" (butuh peran
     // Admin/Manajer, atau field diterimaServerAt yang tidak pernah ditulis klien),
@@ -728,7 +738,6 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // tahu/lupa nama toko & rutenya. Dicatat terpisah dari Kontrol Bulanan
   // (yang selalu mewajibkan toko & rute) supaya penjualan tetap tercatat &
   // masuk laporan, tanpa memaksa sales mengarang nama toko/rute.
-  const [luarRuteModal, setLuarRuteModal] = useState(false);
   const [luarRuteForm, setLuarRuteForm] = useState(null); // null saat tertutup
   const lf = (k,v) => setLuarRuteForm(p=>({...p,[k]:v}));
 
@@ -812,6 +821,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // tagihan lama hanya boleh ditulis Admin/Manajer. Satu entri per putaran supaya saldo piutang
   // dihitung dari data terbaru.
   useEffect(() => {
+    if (embedded) return; // proses otomatis cukup dijalankan instance utama
     if (!isManajer || dataStillSyncing) return;
     const rec = (db.kontrol||[]).find(k => k.tindakLanjut && (!k.status || k.status === "disetujui")
       && !isPeriodeTerkunci(db.tutupBuku || [], k.tanggal));
@@ -1613,15 +1623,18 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (!perlu) return ref.current();
     if (sedangAmbilRef.current) return;
     sedangAmbilRef.current = true;
+    const sesi = sesiAmbilRef.current;
     setMencariLokasi(true);
     try {
       const lokasi = await ambilLokasi();
-      ref.current(lokasi);
+      if (sesi === sesiAmbilRef.current) ref.current(lokasi);
     } catch (e) {
-      alert(e.message);
+      if (sesi === sesiAmbilRef.current) alert(e.message);
     } finally {
-      sedangAmbilRef.current = false;
-      setMencariLokasi(false);
+      if (sesi === sesiAmbilRef.current) {
+        sedangAmbilRef.current = false;
+        setMencariLokasi(false);
+      }
     }
   }
   function catatLokasi(id, jenis, tokoId, lokasi) {
@@ -3078,8 +3091,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         onChange={setDiagnostikFilterRuteId}
                         options={[{value:"",label:"Semua Rute"}, ...diagnostikRuteOpts]} />
                     </div>
-                    <input placeholder="Cari nama/kode toko..." value={diagnostikSearchQ}
-                      onChange={e=>setDiagnostikSearchQ(e.target.value)}
+                    <InputTeks placeholder="Cari nama/kode toko..." value={diagnostikSearchQ}
+                      onCommit={setDiagnostikSearchQ}
                       style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
                         borderRadius:10, fontSize:12.5, fontFamily:"inherit", boxSizing:"border-box", marginBottom:10 }} />
                     <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>

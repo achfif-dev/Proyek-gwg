@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Input, Modal, SearchableSelect, Table } from "../../components/ui";
+import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Input, InputTeks, Modal, SearchableSelect, Table } from "../../components/ui";
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput, tglLokal } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
 import { appendStatusHistory, auditStokAwalToko, buatEntriStokAwalToko, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
@@ -747,7 +747,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
                 background:T.white, border:`1px solid ${T.gray200}`, borderRadius:12, padding:"12px 16px", marginBottom:12 }}>
                 <div style={{ minWidth:180, flex:1 }}>
                   <div style={{ fontSize:11, fontWeight:600, color:T.gray600, marginBottom:4, display:"flex", alignItems:"center", gap:4 }}><Icon.search size={12} strokeWidth={2} /> Cari Toko</div>
-                  <input value={stokFilter.q} onChange={e=>setStokFilter(p=>({...p,q:e.target.value}))}
+                  <InputTeks value={stokFilter.q} onCommit={v=>setStokFilter(p=>({...p,q:v}))}
                     placeholder="Nama toko / kode..."
                     style={{ width:"100%", padding:"7px 10px", border:`1.5px solid ${T.gray200}`,
                       borderRadius:10, fontSize:12, fontFamily:"inherit", background:T.white, boxSizing:"border-box" }} />
