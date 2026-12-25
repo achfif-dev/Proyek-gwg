@@ -17,6 +17,10 @@ export function useAntreanFoto({ db, updateRecord, aktif }) {
         ada: (id) => (dbRef.current.kontrol || []).some(k => k.id === id),
         tulis: (id, field, token) => updRef.current("kontrol", id, { [field]: token }),
       },
+      luar: {
+        ada: (id) => (dbRef.current.penjualanLuar || []).some(p => p.id === id),
+        tulis: (id, field, token) => updRef.current("penjualanLuar", id, { [field]: token }),
+      },
       toko: {
         ada: (id) => (dbRef.current.toko || []).some(t => t.id === id),
         tulis: (id, field, token) => updRef.current("toko", id, { [field]: token }),

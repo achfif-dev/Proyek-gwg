@@ -1503,7 +1503,7 @@ export function useDB(user) {
             });
             pushUpdates(fieldUpdates);
           }
-        } else if (table === "toko" || table === "penyesuaian") {
+        } else if (table === "toko" || table === "penyesuaian" || table === "penjualanLuar") {
           // ✅ FIX: Firebase Rules mendefinisikan izin Sales HANYA di level
           // `toko/$tokoId/$field` (per field: status/produkIds/stok_*/
           // produk_*) — TIDAK ADA rule Sales di level `toko/$tokoId` atau di

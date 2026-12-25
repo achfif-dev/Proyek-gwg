@@ -26,7 +26,8 @@ import { hariIniLokal } from "../../lib/analitikToko";
 import { urutkanKontrol, bangunIndeksKontrol, saringKontrol, indeksKontrolPerToko, hitungTokoPerRute, ringkasanPerTanggal, hitungRingkasanProduk } from "../../lib/kontrolFilter";
 import { Icon, StatusDot } from "../../theme/icons.jsx";
 import { KirimWaKontrol } from "../../components/KirimWaKontrol";
-import { bolehKirimWa, teksWaKontrol, teksWaLuar } from "../../lib/waKontrol";
+import { bolehKirimWa, teksWaKontrol, teksWaLuar, teksWaMassal } from "../../lib/waKontrol";
+import { KirimWaMassal } from "../../components/KirimWaMassal";
 import { FotoKunjunganInput, FotoKunjunganGaleri, FotoTokoBaruInput } from "../../components/FotoKunjungan";
 import { tambahFotoAntrean, tambahFotoTokoAntrean, fotoAktif, SLOT_KEYS, fieldFoto } from "../../lib/fotoKunjungan";
 
@@ -70,6 +71,8 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   // Foto kunjungan (File mentah) sengaja state TERPISAH: `submit()` mem-spread `{...form}` ke record RTDB,
   // jadi File tidak boleh ikut tersimpan di `form`.
   const [fotoDraft, setFotoDraft] = useState({});
+  const [fotoLuar, setFotoLuar] = useState({});
+  const [waMassal, setWaMassal] = useState(null); // daftar bagian teks
   const [kirimWa, setKirimWa] = useState(null); // { id, jumlahFoto, luar }
   const [bersihFotoModal, setBersihFotoModal] = useState(false); // Admin/Manajer: lepas token foto kontrol per bulan
   const [bersihFotoBulan, setBersihFotoBulan] = useState("");
@@ -1430,6 +1433,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     salesLuarManualRef.current = false;
     produkAktif.forEach(p => { initial[`terjual_${p.id}`] = 0; initial[`bonusInput_${p.id}`] = 0; });
     setLuarRuteForm(initial);
+    setFotoLuar({});
     setLuarRuteModal(true);
   }
   function submitLuarRute(lokasi) {
@@ -1455,10 +1459,20 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     if (harusLokasi && !lokasi) return;
     catatLokasi(newId, "luar", null, lokasi);
     addRecord("penjualanLuar", newEntryLuar);
-    if (isSalesRestricted) setKirimWa({ id: newId, luar: true }); // langsung berlaku → tawarkan kirim
     postJurnalPenjualanLuar(newEntryLuar);
     setLuarRuteModal(false);
     setLuarRuteForm(null);
+    const slots = SLOT_KEYS.filter(k => fotoLuar[k]);
+    const gagal = [];
+    (async () => {
+      for (const slot of slots) {
+        try { await tambahFotoAntrean({ kontrolId: newId, slot, file: fotoLuar[slot], jenis: "luar" }); }
+        catch (e) { gagal.push(`${slot}: ${e?.message || "gagal"}`); }
+      }
+      setFotoLuar({});
+      if (gagal.length) alert(`Penjualan tersimpan, tetapi sebagian foto gagal disiapkan (${gagal.join("; ")}).`);
+      if (isSalesRestricted) setKirimWa({ id: newId, luar: true, jumlahFoto: slots.length - gagal.length }); // tawarkan kirim
+    })();
   }
   function deleteLuarRute(id) {
     // 🔒 Rules v16: Sales TIDAK boleh menghapus penjualan luar rute. Alasannya
@@ -2398,7 +2412,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
       const rec = (db.penjualanLuar||[]).find(r => r.id === kirimWa.id);
       if (!rec) return null;
       const teksLuar = teksWaLuar(rec, produkAktif, { wilayahNama: wilayahByIdKontrol.get(rec.wilayahId)?.nama, ruteNama: ruteByIdKontrol.get(rec.ruteId)?.nama });
-      return <KirimWaKontrol key={rec.id} rec={rec} teks={teksLuar} onClose={()=>setKirimWa(null)} />;
+      return <KirimWaKontrol key={rec.id} rec={rec} teks={teksLuar} jumlahDiharapkan={kirimWa.jumlahFoto||0} onClose={()=>setKirimWa(null)} />;
     }
     const row = enriched.find(k => k.id === kirimWa.id);
     if (!bolehKirimWa(row)) return null;
@@ -2409,6 +2423,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
   return (
     <div>
       {modalKirimWa()}
+      {waMassal && <KirimWaMassal bagian={waMassal.bagian} foto={waMassal.foto} onClose={()=>setWaMassal(null)} />}
       {/* ✅ Ringkasan Penyesuaian Stok yang menunggu persetujuan (Admin/Manajer
           saja) — dulu cuma banner teks tanpa kejelasan toko mana yang
           mengajukan (harus buka toko satu-satu untuk ketahuan). Sekarang ada
@@ -3534,6 +3549,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
               );
             })}
           </div>
+          <FotoKunjunganInput draft={fotoLuar} setDraft={setFotoLuar} record={null} kontrolId="" />
           {(() => {
             let estRev = 0;
             produkAktif.forEach(p => { estRev += Number(luarRuteForm[`terjual_${p.id}`]||0) * (p.harga||0); });
@@ -3558,6 +3574,27 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
           <Icon.lock size={13} strokeWidth={2} style={{verticalAlign:"-2px", marginRight:5}}/> Anda hanya dapat melihat data wilayah: <b>{namaWilayah(salesWilayahIds, db.wilayah) || "belum diatur — hubungi Admin"}</b>
         </div>
       )}
+      <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:8 }}>
+        <Btn variant="secondary" size="sm" icon={Icon.note} onClick={()=>{
+          const nama = (list, id) => (list||[]).find(x=>x.id===id)?.nama;
+          const keterangan = [
+            filter.bulan && `Bulan: ${filter.bulan}`, filter.tanggal && `Tanggal: ${filter.tanggal}`,
+            (filter.dari || filter.sampai) && `Periode: ${filter.dari||"awal"} s.d. ${filter.sampai||"sekarang"}`,
+            filter.wilayahId && `Wilayah: ${nama(db.wilayah, filter.wilayahId)}`, filter.ruteId && `Rute: ${nama(db.rute, filter.ruteId)}`,
+            filter.salesPelapor && `Sales: ${filter.salesPelapor}`,
+            filter.catatanStatus && `Status: ${CATATAN_STATUS[filter.catatanStatus]?.label || "Isi Manual"}`,
+            filter.q && `Cari: ${filter.q}`,
+          ].filter(Boolean).join("\n");
+          const disetujui = data.filter(bolehKirimWa);
+          const bagian = teksWaMassal(disetujui, luarRuteDataForSummary, produkAktif, { keterangan,
+            statusLabel: r => r.catatanStatus ? (CATATAN_STATUS[r.catatanStatus]?.label || r.catatanStatus) : "Terjual" });
+          if (!bagian.length) return alert("Tidak ada hasil kontrol yang disetujui pada filter ini.");
+          setWaMassal({ bagian, foto: [
+            ...disetujui.map((r, i) => ({ rec: r, label: `${i + 1}. ${r.tokoNama} ${r.tanggal}` })),
+            ...luarRuteDataForSummary.map((r, i) => ({ rec: r, label: `L${i + 1}. Luar rute ${r.wilayahNama} ${r.tanggal}` })),
+          ] });
+        }}>Kirim rekap ke WhatsApp</Btn>
+      </div>
       <FilterBar filters={[
         { key:"q",         label:"Cari Toko",value:filterLive.q,         placeholder:"Nama atau kode toko..." },
         { key:"bulan",     label:"Bulan",    value:filterLive.bulan,     type:"month", placeholder:"2026-06" },
@@ -4165,7 +4202,7 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
                         <td style={{ padding:"6px 10px" }}>{ruteNama || <span style={{ color:T.gray400 }}>—</span>}</td>
                         <td style={{ padding:"6px 10px" }}>{produkTerjual || "—"}</td>
                         <td style={{ padding:"6px 10px", color:T.gold }}>{bonusTerjual || <span style={{ color:T.gray400 }}>—</span>}</td>
-                        <td style={{ padding:"6px 10px", color:T.gray500, maxWidth:220 }}>{pl.keterangan || <span style={{ color:T.gray400 }}>—</span>}</td>
+                        <td style={{ padding:"6px 10px", color:T.gray500, maxWidth:220 }}>{pl.keterangan || <span style={{ color:T.gray400 }}>—</span>}<FotoKunjunganGaleri rec={pl} ukuran={48} /></td>
                         <td style={{ padding:"6px 10px", color:T.gray500 }}>{pl.dicatatOleh || <span style={{ color:T.gray400 }}>—</span>}</td>
                         <td style={{ padding:"6px 10px", textAlign:"right", fontWeight:700, color:T.green }}>{fmtRp(rev)}</td>
                         <td style={{ padding:"6px 10px", textAlign:"right" }}>

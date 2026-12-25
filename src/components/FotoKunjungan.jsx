@@ -90,7 +90,7 @@ export function FotoKunjunganGaleri({ rec, bisaLepas = false, onLepas, ukuran = 
   const [rusak, setRusak] = useState({}); // { [slotKey+token]: true }
   useEffect(() => {
     let hidup = true;
-    const muat = () => daftarAntreanFoto().then(a => { if (hidup) setAntre(a.filter(x => x.jenis === "kontrol" && x.refId === rec.id)); });
+    const muat = () => daftarAntreanFoto().then(a => { if (hidup) setAntre(a.filter(x => x.jenis !== "toko" && x.refId === rec.id)); });
     muat();
     const lepas = langgananAntreanFoto(muat);
     return () => { hidup = false; lepas(); };

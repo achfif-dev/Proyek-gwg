@@ -62,7 +62,7 @@ async function unduhFoto(url) {
 
 // Ambil foto tiap slot: antrean lokal (belum terkirim) didahulukan, selain itu dari Cloudinary.
 export async function kumpulkanFotoKontrol(rec, tersimpan = {}) {
-  const antre = (await foto.daftarAntreanFoto()).filter(x => x.jenis === "kontrol" && x.refId === rec.id);
+  const antre = (await foto.daftarAntreanFoto()).filter(x => x.jenis !== "toko" && x.refId === rec.id);
   const hasil = [], gagal = [];
   for (const s of foto.SLOT_FOTO) {
     const lokal = antre.find(x => x.slot === s.key)?.blob;
@@ -73,4 +73,38 @@ export async function kumpulkanFotoKontrol(rec, tersimpan = {}) {
     else if (token) gagal.push(s.label);
   }
   return { hasil, gagal };
+}
+
+// Kirim massal: satu rekap teks dari daftar yang sedang difilter. Dipecah per blok supaya tiap
+// bagian muat di WhatsApp (teks lewat share / wa.me terpotong di sekitar 4096 byte).
+export function teksWaMassal(rows, luar, produk, { keterangan = "", statusLabel = () => "Terjual", t = (s) => s, maks = 3000 } = {}) {
+  const item = (r) => produk.map(p => {
+    const jual = Number(r[`terjual_${p.id}`]) || 0, bonus = Number(r[`bonusInput_${p.id}`]) || 0, rusak = Number(r[`rusak_${p.id}`]) || 0;
+    if (!jual && !rusak) return "";
+    return `${p.nama || p.id} ${jual}` + (bonus && jual ? ` (+${bonus})` : "") + (rusak ? `, rusak ${rusak}` : "");
+  }).filter(Boolean).join("; ");
+  let rev = 0, setor = 0;
+  const blok = rows.map((r, i) => {
+    rev += Number(r.totalRev) || 0; setor += Number(r.nominalDisetor) || 0;
+    const isi = item(r), belum = r.nominalDisetor === "" || r.nominalDisetor == null;
+    return [`${i + 1}. *${r.tokoNama}* — ${r.tanggal} (${statusLabel(r)})`, `${r.wilayahNama || "-"} / ${r.ruteNama || "-"}`,
+      isi, `${t("Revenue")}: ${rupiah(r.totalRev)} | Setoran: ${belum ? "belum diisi" : rupiah(r.nominalDisetor)}`,
+      r.catatan ? `Catatan: ${r.catatan}` : ""].filter(Boolean).join("\n");
+  });
+  luar.forEach((r, i) => {
+    rev += Number(r.totalRev) || 0; setor += Number(r.totalRev) || 0; // luar rute dianggap diterima penuh
+    blok.push([`L${i + 1}. *${t("PENJUALAN LUAR RUTE")}* — ${r.tanggal}`, `${r.wilayahNama || "-"}${r.ruteNama ? " / " + r.ruteNama : ""}`,
+      item(r), `${t("Revenue")}: ${rupiah(r.totalRev)}`, r.keterangan ? `Keterangan: ${r.keterangan}` : ""].filter(Boolean).join("\n"));
+  });
+  if (!blok.length) return [];
+  blok.unshift([`*REKAP ${t("HASIL KONTROL")}*`, keterangan,
+    `${rows.length} kontrol, ${luar.length} luar rute`, `Total ${t("Revenue")}: ${rupiah(rev)}`, `Total setoran: ${rupiah(setor)}`].filter(Boolean).join("\n"));
+  const bagian = [""];
+  for (const b of blok) {
+    const n = bagian.length - 1;
+    if (!bagian[n]) bagian[n] = b;
+    else if (bagian[n].length + b.length + 2 <= maks) bagian[n] += "\n\n" + b;
+    else bagian.push(b);
+  }
+  return bagian.length > 1 ? bagian.map((x, i) => `(${i + 1}/${bagian.length})\n${x}`) : bagian;
 }
