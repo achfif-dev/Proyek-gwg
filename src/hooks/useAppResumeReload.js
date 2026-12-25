@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Capacitor } from "@capacitor/core";
+import { Network } from "@capacitor/network";
 import { App as CapApp } from "@capacitor/app";
 import { firebaseDB } from "../firebase/init";
 
@@ -38,10 +39,21 @@ export function useAppResumeReload() {
     const RELOAD_THRESHOLD_MS = 3 * 60 * 1000; // 3 menit (sebelumnya 60 detik)
     const CONNECTED_CHECK_TIMEOUT_MS = 8000; // sinyal lemah butuh waktu menyambung; 4 dtk terlalu cepat memicu reload
 
-    function maybeReloadIfDisconnected() {
+    async function sedangOnline() {
+      try { return (await Network.getStatus()).connected; } catch { return navigator.onLine; }
+    }
+    const adaFormTerbuka = () => !!document.querySelector("[data-gw-modal] input, [data-gw-modal] select, [data-gw-modal] textarea");
+    // Reload hanya bila ada jaringan dan tidak ada form yang sedang diisi.
+    async function muatUlangBilaAman() {
+      if (adaFormTerbuka() || !(await sedangOnline()) || adaFormTerbuka()) return;
+      window.location.reload();
+    }
+
+    async function maybeReloadIfDisconnected() {
+      if (!(await sedangOnline())) return; // offline: tetap pakai data & isian yang ada
       // Firebase belum sempat init (jarang, tapi jaga-jaga) — tidak bisa
       // dicek, langsung reload seperti perilaku lama supaya tetap aman.
-      if (!firebaseDB) { window.location.reload(); return; }
+      if (!firebaseDB) { muatUlangBilaAman(); return; }
       const { db: rtdb, ref, onValue } = firebaseDB;
       const connectedRef = ref(rtdb, ".info/connected");
       let settled = false;
@@ -55,7 +67,7 @@ export function useAppResumeReload() {
         if (settled) return;
         settled = true;
         lepas();
-        window.location.reload(); // tidak kunjung tersambung — reload penuh
+        muatUlangBilaAman(); // tidak kunjung tersambung
       }, CONNECTED_CHECK_TIMEOUT_MS);
       berhenti = onValue(connectedRef, snap => {
         if (settled || snap.val() !== true) return;

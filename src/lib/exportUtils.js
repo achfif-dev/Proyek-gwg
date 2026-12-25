@@ -1,6 +1,3 @@
-import * as XLSX from "xlsx";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
 import { saveOrShareBlob, saveWorkbookNative, shareTextWhatsApp } from "./fileSave";
 import { GWG_EXPORT_LOGO_B64 } from "../theme/logo";
 import { loadAppConfig, lighten } from "../config/appConfig";
@@ -267,6 +264,7 @@ export function setWaUkuran(n) {
 // Export Excel (XLSX) menggunakan SheetJS
 // opsi.tetapNol = true → angka 0 dibiarkan apa adanya (untuk arsip data mentah).
 export async function exportExcel(data, columns, title, filename, opsi = {}) {
+  const XLSX = await import("xlsx");
   try {
     const header = columns.map(c => c.label);
     const rows = data.map(row =>
@@ -309,6 +307,8 @@ export async function exportExcel(data, columns, title, filename, opsi = {}) {
 
 // Export PDF landscape profesional menggunakan browser print dengan layout khusus
 export async function exportPDF(data, columns, title, filename) {
+  const { jsPDF } = await import("jspdf");
+  const { default: autoTable } = await import("jspdf-autotable");
   const now = new Date().toLocaleString("id-ID");
 
   // jsPDF pakai font standar (Helvetica) yang TIDAK punya karakter

@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
@@ -62,6 +61,7 @@ export async function salinTeks(text) {
 // Sama seperti saveOrShareBlob, tapi khusus workbook Excel (SheetJS) supaya
 // tidak perlu diubah ke Blob dulu — XLSX bisa langsung menulis base64.
 export async function saveWorkbookNative(wb, filename) {
+  const XLSX = await import("xlsx");
   if (!Capacitor.isNativePlatform()) {
     XLSX.writeFile(wb, filename);
     return;

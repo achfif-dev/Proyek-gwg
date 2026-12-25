@@ -205,7 +205,7 @@ export function SearchableSelect({ label, value, onChange, options, required, pl
 
 export function Modal({ title, children, onClose, width=480 }) {
   return (
-    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.45)", zIndex:1000,
+    <div data-gw-modal style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.45)", zIndex:1000,
       display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}
       onClick={e => { if (e.target===e.currentTarget && !e.currentTarget.querySelector("input, select, textarea")) onClose(); }}>
       <div style={{ background:T.white, borderRadius:T.radiusLg, width:"100%", maxWidth:width,

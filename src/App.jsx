@@ -2,7 +2,8 @@ import { useAksesServer } from "./hooks/useAksesServer";
 import { wajibLokasi } from "./lib/lokasi";
 import { tahunBelumDimuat, tahunSebelumnyaOtomatis, BULAN_AKHIR_MUAT_TAHUN_SEBELUMNYA } from "./lib/tahunKontrol";
 import { wajibFoto } from "./lib/wajibFoto";
-import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, lazy } from "react";
+import { PanelTab } from "./components/PanelTab";
 import { wilayahPengguna } from "./lib/wilayahAkses";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
@@ -54,6 +55,17 @@ import { Icon } from "./theme/icons.jsx";
 // Tab Toko tidak punya mode "semua wilayah" untuk non-Manajer.
 const TANPA_WILAYAH = [];
 const TAHUN_KOSONG = [];
+// Kode tiap tab diunduh saat aplikasi senggang (tanpa dirender), supaya tetap bisa dibuka saat offline.
+const MUAT_TAB = [
+  () => import("./features/wilayah/TabWilayah"),
+  () => import("./features/rute/TabRute"),
+  () => import("./features/toko/TabToko"),
+  () => import("./features/produk/TabProduk"),
+  () => import("./features/kontrol/TabKontrol"),
+  () => import("./features/rekap/TabRekap"),
+  () => import("./features/bagihasil/TabBagiHasil"),
+  () => import("./features/pengguna/TabPengguna"),
+];
 const TabWilayah   = lazy(() => import("./features/wilayah/TabWilayah").then(m => ({ default: m.TabWilayah })));
 const TabRute      = lazy(() => import("./features/rute/TabRute").then(m => ({ default: m.TabRute })));
 const TabToko      = lazy(() => import("./features/toko/TabToko").then(m => ({ default: m.TabToko })));
@@ -258,6 +270,10 @@ export default function GWGSuperApp() {
   }, []);
 
   const isOnline = useOnlineStatus();
+  useEffect(() => {
+    const id = setTimeout(() => MUAT_TAB.forEach(muat => muat().catch(() => {})), 2500);
+    return () => clearTimeout(id);
+  }, []);
   useAppResumeReload();
   const [activeTab, setActiveTab] = useState(getInitialActiveTab);
   // Simpan tab aktif ke sessionStorage setiap kali berubah, supaya refresh
@@ -919,9 +935,9 @@ export default function GWGSuperApp() {
   );
   const bukaPengajuanSales = useCallback(() => {
     setActiveTab("kontrol");
-    setTimeout(() => {
+    const sorot = (sisa) => {
       const el = document.querySelector("[data-pengajuan-sales]");
-      if (!el) return;
+      if (!el) { if (sisa > 0) setTimeout(() => sorot(sisa - 1), 150); return; }
       el.style.scrollMarginTop = (headerHeight + 12) + "px";
       el.scrollIntoView({ behavior: "smooth", block: "start" });
       try {
@@ -930,7 +946,8 @@ export default function GWGSuperApp() {
           { duration: 1200, iterations: 2 }
         );
       } catch { /* browser tanpa Web Animations: cukup scroll */ }
-    }, 150);
+    };
+    setTimeout(() => sorot(20), 150);
   }, [headerHeight]);
 
   // ✅ FASE 1 DOUBLE-ENTRY ACCOUNTING: seed Chart of Accounts default HANYA
@@ -1383,62 +1400,59 @@ export default function GWGSuperApp() {
             menggantikan) fix sessionStorage activeTab di atas — yang itu
             mengingat tab mana yang aktif lintas refresh, yang ini menjaga
             state DI DALAM tiap tab tetap utuh saat pindah-pindah tab. */}
-        <div style={{ display: activeTab==="dashboard" ? "block" : "none" }}>
+        <PanelTab aktif={activeTab==="dashboard"} fallback={<TabLoadingFallback />}>
           <Dashboard db={db} analytics={analytics} salesWilayahIds={salesWilayahIds} dataStillSyncing={dataStillSyncing} bolehAturPeringatan={isManajer} lihatTerlewat={isManajer} tahunBelumDimuat={tahunBelumDimuatDashboard} onMuatTahun={loadKontrolYear} />
-        </div>
-        {/* ✅ CODE-SPLITTING: 1 Suspense boundary membungkus semua tab yang
-            di-lazy-load. Tab yang gagal lolos canAccessTab() tidak pernah
-            masuk sini sama sekali, jadi chunk-nya tidak pernah di-fetch. */}
-        <Suspense fallback={<TabLoadingFallback />}>
+        </PanelTab>
+        {/* Tiap tab punya PanelTab sendiri: dipasang saat pertama dibuka, dibekukan saat tersembunyi.
+            Tab yang gagal lolos canAccessTab() tidak pernah dirender. */}
           {canAccessTab("wilayah",  { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="wilayah" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="wilayah"} fallback={<TabLoadingFallback />}>
               <TabWilayah   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("rute",     { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="rute" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="rute"} fallback={<TabLoadingFallback />}>
               <TabRute      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("toko",     { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="toko" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="toko"} fallback={<TabLoadingFallback />}>
               <TabToko      db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds || TANPA_WILAYAH} isSalesRestricted={!isManajer} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehUbahNamaToko={!!currentUserRecord?.bolehUbahNamaToko} bolehPindahRuteToko={!!currentUserRecord?.bolehPindahRuteToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} createdBy={user?.email || null} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("produk",   { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="produk" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="produk"} fallback={<TabLoadingFallback />}>
               <TabProduk    db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("kontrol",  { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="kontrol" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="kontrol"} fallback={<TabLoadingFallback />}>
               <TabKontrol   db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} salesWilayahIds={salesWilayahIds}
                 isManajer={isManajer} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} dataStillSyncing={dataStillSyncing}
                 harusLokasi={wajibLokasi(db, currentUserRecord)} harusFoto={wajibFoto(db, currentUserRecord)} postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} bolehTentukanRusak={!!currentUserRecord?.bolehTentukanRusak} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("rekap",    { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="rekap" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="rekap"} fallback={<TabLoadingFallback />}>
               <TabRekap     db={db} analytics={analytics} salesWilayahIds={salesWilayahIds}
                 addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} save={save} isManajer={isManajer} dataStillSyncing={dataStillSyncing}
                 archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} 
                 postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} harusLokasi={wajibLokasi(db, currentUserRecord)} harusFoto={wajibFoto(db, currentUserRecord)} bolehFotoToko={!!currentUserRecord?.bolehFotoToko} bolehTambahToko={!!currentUserRecord?.bolehTambahToko} bolehTentukanRusak={!!currentUserRecord?.bolehTentukanRusak} tanpaPersetujuan={!!currentUserRecord?.langsungDisetujui} loadedKontrolYears={loadedKontrolYears} availableKontrolYears={availableKontrolYears} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("bagihasil",{ isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="bagihasil" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="bagihasil"} fallback={<TabLoadingFallback />}>
               <TabBagiHasil db={db} analytics={analytics} save={save} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord}
                 archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} archivedKontrolAgregat={archivedKontrolAgregat}
                 recalcArchivedYearAgregat={recalcArchivedYearAgregat} totalArsipPcsTerjual={totalArsipPcsTerjual}
                 postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} />
-            </div>
+            </PanelTab>
           )}
           {canAccessTab("pengguna", { isAdmin, isManajer }) && (
-            <div style={{ display: activeTab==="pengguna" ? "block" : "none" }}>
+            <PanelTab aktif={activeTab==="pengguna"} fallback={<TabLoadingFallback />}>
               <TabPengguna  db={db} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord} isEmergencyAdmin={isEmergencyAdmin} listDeletedUsers={listDeletedUsers} restoreDeletedUser={restoreDeletedUser} activeUsers={visibleActiveUsers} pindahIdPengguna={pindahIdPengguna}  viewerIsSuperAdmin={isUserSuperAdmin} />
-            </div>
+            </PanelTab>
           )}
-        </Suspense>
       </div>
 
       {/* BACKUP & RESTORE — hanya Admin (tombol disembunyikan untuk role lain) */}

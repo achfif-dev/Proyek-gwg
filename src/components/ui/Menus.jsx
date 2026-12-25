@@ -1,5 +1,4 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import * as XLSX from "xlsx";
 import { T } from "../../theme/tokens";
 import { Btn, Modal, Badge } from "./Primitives";
 import { exportCSV, exportExcel, exportHTML, exportJSON, exportPDF, exportJPG, exportWhatsApp, buildWhatsAppParts, WA_BANYAK_BAGIAN, WA_UKURAN_PILIHAN, WA_AMAN_KIRIM, getWaUkuran, setWaUkuran } from "../../lib/exportUtils";
@@ -98,9 +97,10 @@ export function ImportMenu({ label="Import", onTemplate, onParseRows }) {
     e.target.value = "";
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
         const data = new Uint8Array(ev.target.result);
+        const XLSX = await import("xlsx");
         const wb = XLSX.read(data, { type:"array" });
         const sheetName = wb.SheetNames.find(n=>!/petunjuk/i.test(n)) || wb.SheetNames[0];
         const sheet = wb.Sheets[sheetName];
