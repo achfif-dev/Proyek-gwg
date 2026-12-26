@@ -4,12 +4,17 @@ import * as foto from "./fotoKunjungan.js";
 // Hanya entri yang sudah berlaku. Entri lama tanpa field `status` dianggap disetujui.
 export const bolehKirimWa = (rec) => !!rec && (!rec.status || rec.status === "disetujui");
 
+// Nama toko dibersihkan sebelum diapit *...*: tanda format WhatsApp bawaan nama, karakter tak terlihat,
+// dan spasi berlebih membuat huruf tebal gagal.
+export const namaWa = (v) => String(v ?? "").replace(/[*~`\u200B-\u200F\u2060\uFEFF]/g, "")
+  .replace(/\s+/g, " ").replace(/^[\s_]+|[\s_]+$/g, "");
+
 const rupiah = (n) => "Rp " + (Number(n) || 0).toLocaleString("id-ID");
 
 // `row` = baris kontrol yang sudah diperkaya (tokoNama, ruteNama, wilayahNama, totalRev, toko).
 export function teksWaKontrol(row, produk, { statusLabel = "Terjual", judul = "", t = (s) => s } = {}) {
   const baris = [`*${t("HASIL KONTROL")}*${judul ? " — " + judul : ""}`,
-    `${t("Toko")}: *${row.tokoNama}*${row.toko?.kode ? ` (${row.toko.kode})` : ""}`,
+    `${t("Toko")}: *${namaWa(row.tokoNama)}*${row.toko?.kode ? ` (${row.toko.kode})` : ""}`,
     `${t("Wilayah")} / Rute: ${row.wilayahNama} / ${row.ruteNama}`,
     `Tanggal: ${row.tanggal}`];
   if (row.salesPelapor) baris.push(`${t("Sales")}: ${row.salesPelapor}`);
@@ -87,7 +92,7 @@ export function teksWaMassal(rows, luar, produk, { keterangan = "", statusLabel 
   const blok = rows.map((r, i) => {
     rev += Number(r.totalRev) || 0; setor += Number(r.nominalDisetor) || 0;
     const isi = item(r), belum = r.nominalDisetor === "" || r.nominalDisetor == null;
-    return [`${i + 1}. *${r.tokoNama}* — ${r.tanggal} (${statusLabel(r)})`, `${r.wilayahNama || "-"} / ${r.ruteNama || "-"}`,
+    return [`${i + 1}. *${namaWa(r.tokoNama)}* — ${r.tanggal} (${statusLabel(r)})`, `${r.wilayahNama || "-"} / ${r.ruteNama || "-"}`,
       isi, `${t("Revenue")}: ${rupiah(r.totalRev)} | Setoran: ${belum ? "belum diisi" : rupiah(r.nominalDisetor)}`,
       r.catatan ? `Catatan: ${r.catatan}` : ""].filter(Boolean).join("\n");
   });
