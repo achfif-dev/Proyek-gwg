@@ -38,11 +38,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 if (!Capacitor.isNativePlatform()) {
   import('virtual:pwa-register').then(({ registerSW }) => {
     try {
-      registerSW({
+      const updateSW = registerSW({
         immediate: true,
         onNeedRefresh() {
-          if (confirm('Versi baru aplikasi tersedia. Muat ulang sekarang?')) {
-            window.location.reload()
+          if (confirm('Versi baru tersedia. Muat ulang sekarang? Pilih Batal jika ada isian yang belum disimpan.')) {
+            updateSW(true)
           }
         },
         onOfflineReady() {

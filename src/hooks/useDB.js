@@ -303,14 +303,17 @@ export function useDB(user) {
       // dari Firebase — mencegah race condition di mana auto-register jalan
       // saat deletedUsersRef masih kosong meski pengguna sudah ada di blacklist.
       const deletedRef = ref(rtdb, `gwg_data/shared/deletedUsers`);
-      const unsubDeleted = onValue(deletedRef, snap => {
-        deletedUsersRef.current = snap.val() || {};
+      const tandaiDeletedUsers = () => {
         loadedSet.add("deletedUsers");
         if (loadedSet.size >= paths.length + 1) { // +1 untuk deletedUsers
           setSyncing(false);
           setCloudLoaded(true);
         }
-      });
+      };
+      const unsubDeleted = onValue(deletedRef, snap => {
+        deletedUsersRef.current = snap.val() || {};
+        tandaiDeletedUsers();
+      }, tandaiDeletedUsers); // Sales/Viewer memang tidak boleh membacanya
       unsubs.push(() => off(deletedRef));
 
       const markLoadedAndFlush = (key) => {
@@ -1765,6 +1768,27 @@ export function useDB(user) {
     }, (err) => { console.warn("Membaca produkHpp gagal:", err?.message || err); });
     return () => { off(r); };
   }, [user, bolehBackupCloud]);
+
+  // HPP tidak boleh tertinggal di HP bersama: hapus salinan lokal saat keluar / ganti akun, dan saat
+  // akun yang masuk ternyata tidak berhak. Antrean kirim tidak disentuh.
+  const hapusHppLokal = useCallback(() => {
+    setDB(prev => {
+      if (!prev.produkHpp || !Object.keys(prev.produkHpp).length) return prev;
+      const next = { ...prev, produkHpp: {} };
+      saveLocalDB(next);
+      flushLocalDBNow();
+      return next;
+    });
+  }, []);
+  const uidSebelumRef = useRef(null);
+  useEffect(() => {
+    const uid = user?.uid || null;
+    if (uidSebelumRef.current && uidSebelumRef.current !== uid) hapusHppLokal();
+    uidSebelumRef.current = uid;
+  }, [user, hapusHppLokal]);
+  useEffect(() => {
+    if (user && cloudLoaded && !bolehBackupCloud) hapusHppLokal();
+  }, [user, cloudLoaded, bolehBackupCloud, db.produkHpp, hapusHppLokal]);
 
   // Migrasi SEKALI (idempoten): data lama menyimpan hargaModal di produk/{id} yang bisa dibaca
   // Sales. Pindahkan ke produkHpp/{id} dan hapus dari produk/{id} dalam SATU multi-path update
