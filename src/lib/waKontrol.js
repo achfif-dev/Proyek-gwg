@@ -92,7 +92,8 @@ export function teksWaMassal(rows, luar, produk, { keterangan = "", statusLabel 
   const blok = rows.map((r, i) => {
     rev += Number(r.totalRev) || 0; setor += Number(r.nominalDisetor) || 0;
     const isi = item(r), belum = r.nominalDisetor === "" || r.nominalDisetor == null;
-    return [`${i + 1}. *${namaWa(r.tokoNama)}* — ${r.tanggal} (${statusLabel(r)})`, `${r.wilayahNama || "-"} / ${r.ruteNama || "-"}`,
+    // Nama berakhiran angka ("Roll 24") gagal tebal bila diikuti "— tanggal"; tanggal dipindah ke baris sendiri.
+    return [`${i + 1}. *${namaWa(r.tokoNama)}* (${statusLabel(r)})`, r.tanggal, `${r.wilayahNama || "-"} / ${r.ruteNama || "-"}`,
       isi, `${t("Revenue")}: ${rupiah(r.totalRev)} | Setoran: ${belum ? "belum diisi" : rupiah(r.nominalDisetor)}`,
       r.catatan ? `Catatan: ${r.catatan}` : ""].filter(Boolean).join("\n");
   });
