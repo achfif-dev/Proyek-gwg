@@ -660,7 +660,6 @@ Proyek-gwg-main/
 └── public/
     ├── logo.png                    # Logo default + ikon PWA (public/icons/*) — GANTI MANUAL untuk white-label, lihat §5.B Langkah 6
     ├── icons/                      # Ikon PWA (192px, 512px, apple-touch-icon) — GANTI MANUAL juga
-    └── restore-tool.html           # Alat pemulihan darurat manual (di luar app utama, minta tempel config Firebase sendiri — white-label safe)
 ```
 
 > Aplikasi disusun **modular per fitur** (satu folder per tab di `src/features/`) supaya mudah ditelusuri per area bisnis tanpa harus menggulir satu file raksasa. Logika sinkronisasi/state global dipusatkan di `src/hooks/useDB.js`, sementara identitas/branding dipisah total ke `src/config/appConfig.js` — inilah yang memungkinkan aplikasi yang sama dipakai banyak perusahaan tanpa fork kode (lihat [§5.B](#5b-untuk-perusahaan-lain-setup-white-label-tanpa-edit-kode)).

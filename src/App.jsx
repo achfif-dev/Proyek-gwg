@@ -27,6 +27,7 @@ import { useAppResumeReload } from "./hooks/useAppResumeReload";
 import { usePresence } from "./hooks/usePresence";
 import { kelompokkanPengguna, ringkasPresence, teksDiam } from "./lib/presenceHelpers";
 import { useDB } from "./hooks/useDB";
+import { periksaIsiFile } from "./lib/backupRestore";
 import { BannerLisensi } from "./components/BannerLisensi";
 import { PanelLisensi } from "./features/lisensi/PanelLisensi";
 import { useLisensi } from "./hooks/useLisensi";
@@ -710,8 +711,15 @@ export default function GWGSuperApp() {
         const snapshot = looksLikeSnapshot
           ? { key: file.name, ts: parsed.ts, reason: parsed.reason || "file-upload", data: parsed.data }
           : { key: file.name, ts: null, reason: "file-upload", data: parsed };
+        const cek = periksaIsiFile(snapshot.data);
+        if (!cek.ok) {
+          setRestoreFileError(cek.rusak.length
+            ? `File ditolak, tabel berikut rusak: ${cek.rusak.join(", ")}. Data tidak diubah.`
+            : "File ditolak: tidak ada data yang bisa dipulihkan. Data tidak diubah.");
+          return;
+        }
         // Reuse alur konfirmasi yang sama dengan restore dari Riwayat Backup Cloud
-        setRestoreTarget(snapshot);
+        setRestoreTarget({ ...snapshot, data: cek.data, tidakAda: cek.tidakAda, dariFile: true });
         setRestoreConfirmText("");
       } catch (err) {
         setRestoreFileError("Gagal membaca file: " + err.message + ". Pastikan file adalah backup .json yang valid dan tidak rusak.");
@@ -1903,6 +1911,11 @@ export default function GWGSuperApp() {
               Seluruh data <b>saat ini</b> akan <b>diganti</b> dengan isi backup ini. Tindakan ini tidak bisa dibatalkan.
               Disarankan membuat backup data saat ini dulu sebelum melanjutkan (tombol "Unduh Backup Sekarang" di menu sebelumnya).
             </div>
+            {restoreTarget.tidakAda?.length > 0 && (
+              <div style={{ fontSize:12, color:T.orange, marginBottom:16, textAlign:"left" }}>
+                Tidak ada di file ini, jadi <b>tidak akan diubah</b>: {restoreTarget.tidakAda.join(", ")}.
+              </div>
+            )}
             <div style={{ fontSize:13, color:T.gray800, marginBottom:8, textAlign:"left" }}>
               Ketik <b>PULIHKAN</b> di kolom bawah untuk mengonfirmasi:
             </div>
@@ -1925,10 +1938,10 @@ export default function GWGSuperApp() {
                   if (!isAdmin || restoreConfirmText.trim().toUpperCase() !== "PULIHKAN" || restoring) return;
                   setRestoring(true);
                   let isiBackup;
-                  try { isiBackup = await muatIsiBackup(restoreTarget.key); }
+                  try { isiBackup = restoreTarget.dariFile ? restoreTarget.data : await muatIsiBackup(restoreTarget.key); }
                   catch (e) { setRestoring(false); alert("Restore DIBATALKAN: gagal membaca isi backup dari server (" + (e?.message || e) + "). Data tidak diubah."); return; }
                   if (!isiBackup || Object.keys(isiBackup).length === 0) { setRestoring(false); alert("Restore DIBATALKAN: isi backup kosong atau tidak terbaca. Data tidak diubah."); return; }
-                  const result = await restoreBackup(isiBackup);
+                  const result = await restoreBackup(isiBackup, { hanyaYangAda: !!restoreTarget.dariFile });
                   setRestoring(false);
                   setRestoreTarget(null);
                   setRestoreConfirmText("");

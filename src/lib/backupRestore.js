@@ -282,8 +282,34 @@ async function jobsRekonsiliasiPartisi(fb, tabel, arr) {
   return { jobs, tahun: Object.keys(perTahun) };
 }
 
+// ── FILE UNGGAHAN ───────────────────────────────────────────────────
+// Memeriksa isi file backup sebelum dipakai. RTDB tidak menyimpan tabel kosong,
+// jadi file unduhan dari cloud yang SAH pun bisa tidak memuat semua tabel.
+// Karena itu tabel yang tidak ada tidak ditolak, tetapi dilaporkan di `tidakAda`
+// dan TIDAK diubah saat restore (opsi hanyaYangAda).
+export function periksaIsiFile(mentah) {
+  const data = { ...(mentah || {}) };
+  const rusak = [], tidakAda = [];
+  let adaIsi = false;
+  for (const t of LIST_TABLES) {
+    if (!Object.prototype.hasOwnProperty.call(data, t)) {
+      if (t !== "pengguna" && t !== "jurnalUmum") tidakAda.push(t);
+      continue;
+    }
+    const v = data[t];
+    if (v !== null && typeof v !== "object") { rusak.push(t); continue; }
+    const arr = keArray(v).filter(r => r !== null && r !== undefined);
+    if (arr.some(r => typeof r !== "object" || r.id === undefined || r.id === null)) { rusak.push(t); continue; }
+    data[t] = arr;
+    if (arr.length && t !== "pengguna") adaIsi = true;
+  }
+  return { ok: adaIsi && rusak.length === 0, data, rusak, tidakAda };
+}
+
 // snapshotData = isi `data` dari backup. Tidak menyentuh tabel "pengguna".
-export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan } = {}) {
+// hanyaYangAda (untuk file unggahan): tabel yang tidak ada di file tidak disentuh.
+export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hanyaYangAda = false } = {}) {
+  const ada = (k) => !hanyaYangAda || Object.prototype.hasOwnProperty.call(snapshotData || {}, k);
   const restored = { ...DB_EMPTY, ...(snapshotData || {}) };
   const sertakanJurnal = jurnalDisertakan ?? Object.prototype.hasOwnProperty.call(snapshotData || {}, "jurnalUmum");
   const gagal = [];
@@ -299,17 +325,18 @@ export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan } = {
   // 1) master data (root tabel), 2) konfigurasi, 3) tabel per record, 4) saldo, 5) partisi tahun
   // HPP RAHASIA: hargaModal tidak boleh tertulis di produk/{id} (rules v25 menolaknya) — pecah ke produkHpp.
   const { produkBersih, hpp: hppRestore } = pisahHppSnapshot(restored);
-  await jalankan("master data", async () => TABEL_ROOT.map(t => ({ path: t, value: arrToMap(t === "produk" ? produkBersih : keArray(restored[t])) })));
-  await jalankan("produkHpp", async () => [{ path: "produkHpp", value: Object.keys(hppRestore).length ? hppRestore : null }]);
+  await jalankan("master data", async () => TABEL_ROOT.filter(ada).map(t => ({ path: t, value: arrToMap(t === "produk" ? produkBersih : keArray(restored[t])) })));
+  const adaHpp = Object.keys(hppRestore).length > 0;
+  if (ada("produkHpp") || adaHpp) await jalankan("produkHpp", async () => [{ path: "produkHpp", value: adaHpp ? hppRestore : null }]);
   await jalankan("konfigurasi", async () => [
     { path: "stokAwal", value: restored.stokAwal || {} },
     { path: "bagiHasilConfig", value: restored.bagiHasilConfig ?? null },
     { path: "daftarAkun", value: restored.daftarAkun || {} },
-  ]);
-  for (const t of TABEL_PER_RECORD) {
+  ].filter(j => ada(j.path)));
+  for (const t of TABEL_PER_RECORD.filter(ada)) {
     await jalankan(t, () => jobsRekonsiliasiPerRecord(fb, t, restored[t]));
   }
-  await jalankan("saldoAkunBulanan", async () => {
+  if (ada("saldoAkunBulanan")) await jalankan("saldoAkunBulanan", async () => {
     const baru = restored.saldoAkunBulanan || {};
     const lama = (await baca(fb, "saldoAkunBulanan")) || {};
     const jobs = [];

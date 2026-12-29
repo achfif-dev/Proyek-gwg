@@ -1872,7 +1872,9 @@ export function useDB(user) {
     }
 
     // HPP RAHASIA: snapshot format lama menyimpan hargaModal di dalam produk — pecah ke produkHpp.
-    const restoredMentah = { ...DB_EMPTY, ...snapshotData, pengguna: db.pengguna };
+    const hanyaYangAda = !!opsi.hanyaYangAda;
+    const ada = (k) => !hanyaYangAda || Object.prototype.hasOwnProperty.call(snapshotData || {}, k);
+    const restoredMentah = { ...(hanyaYangAda ? db : DB_EMPTY), ...snapshotData, pengguna: db.pengguna };
     const { dbBersih: restored } = bersihkanProdukHpp({ produk: [], produkHpp: {} }, {
       ...restoredMentah, produkHpp: restoredMentah.produkHpp || {} });
     if (!jurnalDisertakan) restored.jurnalUmum = db.jurnalUmum;
@@ -1881,7 +1883,7 @@ export function useDB(user) {
     flushLocalDBNow(); // hindari race dengan write lama yang masih ditunda debounce
 
     if (online) {
-      const hasil = await jalankanRestore(fbApi(), snapshotData, { jurnalDisertakan });
+      const hasil = await jalankanRestore(fbApi(), snapshotData, { jurnalDisertakan, hanyaYangAda });
       await naikkanEpoch();
       // Tahun-tahun kontrol yang baru dipulihkan harus resmi "termuat" supaya
       // tidak hilang dari layar saat recompute berikutnya.
@@ -1896,18 +1898,18 @@ export function useDB(user) {
     // Mode lokal tanpa Firebase: antrean per-record (dikirim NANTI saat Firebase tersedia).
     const updates = {};
     LIST_TABLES.forEach(key => {
-      if (key === "pengguna") return;
+      if (key === "pengguna" || !ada(key)) return;
       (restored[key] || []).forEach(rec => {
         const p = (key === "kontrol" || key === "jurnalUmum") ? `${key}/${kontrolYearOf(rec)}/${rec.id}` : `${key}/${rec.id}`;
         updates[p] = rec;
       });
     });
-    updates.stokAwal = restored.stokAwal || {};
-    updates.bagiHasilConfig = restored.bagiHasilConfig ?? null;
+    if (ada("stokAwal")) updates.stokAwal = restored.stokAwal || {};
+    if (ada("bagiHasilConfig")) updates.bagiHasilConfig = restored.bagiHasilConfig ?? null;
     Object.entries(restored.produkHpp || {}).forEach(([pid, v]) => { updates[`produkHpp/${pid}`] = v; });
     pushUpdates(updates);
     return { ok: true };
-  }, [user, flushWriteQueue, backupNow, pushUpdates, loadKontrolYear, db.pengguna, db.jurnalUmum]);
+  }, [user, flushWriteQueue, backupNow, pushUpdates, loadKontrolYear, db]);
 
   // ✅ FIX (audit): Reset versi lama menulis null di ROOT tabel — ditolak rules
   // untuk kontrol/penyesuaian/jurnalUmum/dst — sehingga hanya master data
