@@ -823,6 +823,16 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     }
   }
 
+  // Jurnal Penjualan Luar Rute yang dicatat Sales (lihat submitLuarRute).
+  useEffect(() => {
+    if (embedded || !isManajer || dataStillSyncing) return;
+    const rec = (db.penjualanLuar||[]).find(p => p.tindakLanjut && !isPeriodeTerkunci(db.tutupBuku || [], p.tanggal));
+    if (!rec) return;
+    updateRecord("penjualanLuar", rec.id, { tindakLanjut: null });
+    if (!jurnalAktifUntukSumber("penjualanLuar", rec.id).length) postJurnalPenjualanLuar({ ...rec, tindakLanjut: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db.penjualanLuar, db.tutupBuku, isManajer, dataStillSyncing]);
+
   // Entri dari Sales tanpa persetujuan sudah "disetujui", tetapi jurnal, piutang setoran, dan
   // tagihan lama hanya boleh ditulis Admin/Manajer. Satu entri per putaran supaya saldo piutang
   // dihitung dari data terbaru.
@@ -1458,8 +1468,10 @@ function TabKontrolImpl({ db, addRecord, updateRecord, deleteRecord, save, sales
     const newEntryLuar = { ...payload, id:newId, createdAt: Date.now() };
     if (harusLokasi && !lokasi) return;
     catatLokasi(newId, "luar", null, lokasi);
-    addRecord("penjualanLuar", newEntryLuar);
-    postJurnalPenjualanLuar(newEntryLuar);
+    // Jurnal hanya boleh ditulis Admin/Manajer (lihat Rules). Entri dari Sales diberi tanda
+    // tindakLanjut dan jurnalnya diposting oleh perangkat Admin/Manajer.
+    if (isManajer) { addRecord("penjualanLuar", newEntryLuar); postJurnalPenjualanLuar(newEntryLuar); }
+    else addRecord("penjualanLuar", { ...newEntryLuar, tindakLanjut: true });
     setLuarRuteModal(false);
     setLuarRuteForm(null);
     const slots = SLOT_KEYS.filter(k => fotoLuar[k]);
