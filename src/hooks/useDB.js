@@ -704,6 +704,7 @@ export function useDB(user) {
         // ── Tabel kecil (wilayah/rute/produk/pengguna/dst): tetap pakai
         // onValue seperti semula — aman karena ukurannya tidak akan
         // membesar signifikan seiring waktu. ──
+        let lepasBarisSendiri = null;
         const unsub = onValue(r, snap => {
           dariServerRef.current.add(key);
           const val = snap.val();
@@ -719,11 +720,29 @@ export function useDB(user) {
           markLoadedAndFlush(key);
         }, (err) => {
           if (key === "pengaturan" && /permission/i.test(err.message)) { markLoadedAndFlush(key); return; }
+          // Sales/Viewer tidak boleh membaca seluruh daftar pengguna: pantau baris miliknya saja,
+          // supaya role dan izinnya tetap terbarui langsung.
+          if (key === "pengguna" && /permission/i.test(err.message) && user?.email) {
+            const idSendiri = "U_" + encodeEmailKey(user.email.toLowerCase());
+            const rs = ref(rtdb, `gwg_data/shared/pengguna/${idSendiri}`);
+            onValue(rs, snap => {
+              const baris = snap.val();
+              remoteRef.current.pengguna = baris ? { [idSendiri]: baris } : null;
+              setDB(prev => {
+                const next = { ...prev, pengguna: baris ? [baris] : [] };
+                saveLocalDB(next);
+                return next;
+              });
+              markLoadedAndFlush(key);
+            }, (e) => { catatBaca(key, e); markLoadedAndFlush(key); });
+            lepasBarisSendiri = () => off(rs);
+            return;
+          }
           setSyncing(false);
           catatBaca(key, err);
           setCloudLoaded(true); // gagal konek pun jangan sampai bootstrap menunggu selamanya
         });
-        unsubs.push(() => off(r));
+        unsubs.push(() => { off(r); lepasBarisSendiri?.(); });
       };
       if (!DELTA_AKTIF) paths.forEach(pasang);
     });

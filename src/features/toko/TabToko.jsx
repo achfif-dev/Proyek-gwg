@@ -3,6 +3,7 @@ import { Badge, Btn, BulkActionBar, Card, ExportMenu, FilterBar, ImportMenu, Inp
 import { fmt, fmtRp, nextKodeCounter, genUniqueId, naturalCompare, normTxt, sortByNama, sortProdukByUrutan, nilaiInput, tglLokal } from "../../lib/format";
 import { downloadTokoTemplate } from "../../lib/importUtils";
 import { appendStatusHistory, auditStokAwalToko, buatEntriStokAwalToko, buildProdukFlagUpdates, recalcTokoStok } from "../../lib/dataHelpers";
+import { periksaSelisihStok } from "../../lib/selisihStok";
 import { CATATAN_STATUS, T } from "../../theme/tokens";
 import { namaWilayah } from "../../lib/wilayahAkses";
 import { usePersistedState } from "../../hooks/usePersistedState";
@@ -125,6 +126,8 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
     });
     alert(`${aman.length} toko berhasil dicatat stok awalnya.`);
   }
+
+  const [laporanStok, setLaporanStok] = useState(null);
 
   function scanDuplicateKode() {
     const byKode = {};
@@ -665,6 +668,7 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           {!isSalesRestricted && <ImportMenu label="Import Toko" onTemplate={()=>downloadTokoTemplate(db)} onParseRows={importTokoFromRows} />}
           <ExportMenu data={data} columns={cols} title="Data Toko" filename="toko" />
           {!isSalesRestricted && <Btn variant="secondary" onClick={scanDuplicateKode} icon={Icon.refresh} title="Alat sekali-pakai: cari & perbaiki toko yang kebagian kode tampilan yang sama (bug lama, sudah diperbaiki untuk data baru)">Perbaiki Kode Duplikat</Btn>}
+          {!isSalesRestricted && <Btn variant="secondary" icon={Icon.warning} onClick={() => setLaporanStok(periksaSelisihStok(db, produkAktif))}>Cek Selisih Stok</Btn>}
           {!isSalesRestricted && <Btn variant="secondary" onClick={auditStokAwal} icon={Icon.refresh} title="Alat sekali-pakai: catat stok awal toko lama yang belum punya catatan, dan tampilkan toko yang stoknya perlu ditinjau">Audit Stok Awal</Btn>}
           {bisaTambahToko && <Btn onClick={openAdd} icon={Icon.add}>Tambah Toko</Btn>}
         </div>
@@ -921,6 +925,26 @@ function TabTokoImpl({ db, addRecord, updateRecord, deleteRecord, save, salesWil
           <div style={{ display:"flex", gap:10, justifyContent:"flex-end", marginTop:8 }}>
             <Btn variant="secondary" onClick={()=>setModal(null)}>Batal</Btn>
             <Btn onClick={submit}>{modal==="add"?"Simpan":"Update"}</Btn>
+          </div>
+        </Modal>
+      )}
+
+      {laporanStok && !isSalesRestricted && (
+        <Modal title="Cek Selisih Stok" onClose={()=>setLaporanStok(null)}>
+          <div style={{ fontSize:13, lineHeight:1.6, maxHeight:"60vh", overflowY:"auto" }}>
+            <p>Pastikan sinkron sudah selesai dan semua HP Sales sudah mengirim datanya. Laporan ini tidak mengubah apa pun.</p>
+            <p><b>{laporanStok.selisih.length}</b> toko berbeda, <b>{laporanStok.dilewati.length}</b> tidak bisa dicek (muat tahun lama dulu), <b>{laporanStok.tanpaRiwayat.length}</b> punya stok tanpa riwayat (tidak bisa diverifikasi).</p>
+            {laporanStok.selisih.map(({ toko, beda }) => (
+              <div key={toko.id} style={{ borderTop:"1px solid #E5E7EB", padding:"8px 0" }}>
+                <b>{toko.nama}</b> ({toko.kode || toko.id})
+                {beda.map(b => <div key={b.produk}>{b.produk}: tercatat {b.tercatat}, seharusnya {b.seharusnya}</div>)}
+              </div>
+            ))}
+            {laporanStok.tanpaRiwayat.length > 0 && (
+              <div style={{ borderTop:"1px solid #E5E7EB", padding:"8px 0" }}>
+                Tanpa riwayat: {laporanStok.tanpaRiwayat.map(t => t.nama).join(", ")}
+              </div>
+            )}
           </div>
         </Modal>
       )}

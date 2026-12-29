@@ -777,7 +777,8 @@ export default function GWGSuperApp() {
   const lisensi = useLisensi(user, fbReady);
 
   const currentUserRecord = user
-    ? (akses.status === "terbatas" ? akses.barisSendiri : db.pengguna.find(p => p.email?.toLowerCase() === user.email?.toLowerCase()))
+    ? (db.pengguna.find(p => p.email?.toLowerCase() === user.email?.toLowerCase())
+        || (akses.status === "terbatas" ? akses.barisSendiri : undefined))
     : null;
 
   // ✅ SELF-HEAL SUPER ADMIN: sebelumnya, UI (variabel userRole di bawah)
@@ -943,7 +944,9 @@ export default function GWGSuperApp() {
   // kondisi ini terjadi otomatis diberi akses Admin sementara, supaya dia bisa
   // membuka tab Pengguna dan menetapkan ulang Admin yang benar.
   const tidakAdaAdminSamaSekali = (db.pengguna||[]).length > 0 && !(db.pengguna||[]).some(p => p.role === "Admin");
-  const isEmergencyAdmin = tidakAdaAdminSamaSekali;
+  // Hanya akun yang terbukti boleh membaca SELURUH daftar pengguna yang boleh menyimpulkan
+  // "tidak ada Admin". Sales hanya memegang barisnya sendiri, juga saat offline.
+  const isEmergencyAdmin = akses.status === "penuh" && tidakAdaAdminSamaSekali;
 
   // PENTING: jika sistem sedang dalam kondisi darurat (bootstrap atau tidak ada
   // Admin sama sekali), status Admin sementara ini HARUS menang meskipun baris
@@ -952,7 +955,7 @@ export default function GWGSuperApp() {
   // Sales, sehingga currentUserRecord?.role akan selalu "Sales" dan tidak pernah
   // memberi kesempatan perbaikan). Role Admin/Manajer yang SUDAH tercatat tetap
   // dihormati dan tidak pernah diturunkan oleh logika ini.
-  const daruratAktif = akses.status !== "terbatas" && (isBootstrapAdmin || isEmergencyAdmin);
+  const daruratAktif = akses.status === "penuh" && (isBootstrapAdmin || isEmergencyAdmin);
   const userRole = isSuperAdminEmail(user?.email)
     ? "Admin" // SUPER ADMIN: selalu Admin, tidak peduli apa yang tercatat di tabel
     : (daruratAktif && currentUserRecord?.role !== "Admin" && currentUserRecord?.role !== "Manajer")

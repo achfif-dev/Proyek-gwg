@@ -5,7 +5,7 @@
 export const TABEL_TERBATAS = [
   "bagiHasilConfig", "kasTransaksi", "asetAmortisasi", "stockOpname", "hutangPiutang",
   "distribusiLog", "tutupBuku", "gudangTransaksi", "jurnalUmum", "daftarAkun",
-  "saldoAkunBulanan", "lokasiKunjungan",
+  "saldoAkunBulanan", "lokasiKunjungan", "pengguna",
 ];
 
 export function catatGalat(peta, id, pesan) {
