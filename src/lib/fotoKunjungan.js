@@ -154,7 +154,7 @@ export async function unggahKeCloudinary(blob, publicId, meta = null, tanpaAsset
 
 // ── Antrean offline (IndexedDB terpisah) ────────────────────────────────
 const IDB_FOTO = "gwg_foto_db", STORE = "antrean";
-const MAKS_UMUR_MS = 14 * 24 * 3600 * 1000; // buang item yatim (kontrol dihapus) setelah 14 hari
+const MAKS_UMUR_YATIM_MS = 90 * 24 * 3600 * 1000; // hanya untuk foto yang record-nya tidak ditemukan
 const pendengar = new Set();
 const kabari = () => pendengar.forEach(fn => { try { fn(); } catch { /* abaikan */ } });
 export const langgananAntreanFoto = (fn) => { pendengar.add(fn); return () => pendengar.delete(fn); };
@@ -223,11 +223,13 @@ export async function prosesAntreanFoto(handler) {
   try {
     const items = await daftarAntreanFoto();
     for (const it of items) {
-      if (Date.now() - it.ts > MAKS_UMUR_MS) { await hapusItem(it.key); kabari(); continue; }
       if (it.nextAt && Date.now() < it.nextAt) continue;
       const isToko = it.jenis === "toko";
       const h = isToko ? handler.toko : (it.jenis === "luar" ? handler.luar : handler.kontrol);
-      if (!h.ada(it.refId)) continue; // record belum sampai/dimuat — tunggu putaran berikut
+      if (!h.ada(it.refId)) { // record belum sampai/dimuat: tunggu. Foto yang recordnya ada tidak pernah dibuang.
+        if (Date.now() - it.ts > MAKS_UMUR_YATIM_MS) { await hapusItem(it.key); kabari(); }
+        continue;
+      }
       const pid = isToko ? publicIdFotoToko(it.refId, it.token) : publicIdFoto(it.refId, it.slot, it.token);
       const r = await unggahKeCloudinary(it.blob, pid, isToko ? metaFotoToko() : metaFotoKontrol(it.refId));
       if (r.ok) {

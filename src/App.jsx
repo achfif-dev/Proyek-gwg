@@ -21,6 +21,7 @@ import { TABS, canAccessTab, getInitialActiveTab, ACTIVE_TAB_SESSION_KEY, SALES_
 import { useAuth } from "./hooks/useAuth";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import { useAntreanFoto } from "./hooks/useAntreanFoto";
+import KesiapanLapangan from "./components/KesiapanLapangan";
 import { useFirebaseConnected } from "./hooks/useFirebaseConnected";
 import { SyncIndicator } from "./components/SyncIndicator";
 import { useAppResumeReload } from "./hooks/useAppResumeReload";
@@ -1347,6 +1348,10 @@ export default function GWGSuperApp() {
               artikan sebagai "data hilang". Tanpa ini, pengguna hanya melihat
               angka yang diam-diam terus bertambah tanpa penjelasan kenapa
               belum lengkap saat aplikasi baru dibuka. */}
+          {user && !isViewer && (
+            <KesiapanLapangan cloudLoaded={cloudLoaded} masihMemuat={dataStillSyncing} pendingSync={pendingSync} />
+          )}
+
           {user && firebaseDB && syncing && !cloudLoaded && (
             <div style={{ background:"rgba(59,130,246,.2)", border:"1px solid rgba(59,130,246,.4)", borderRadius:8, padding:"8px 14px",
               marginBottom:12, fontSize:12, color:"#DBEAFE", display:"flex", alignItems:"center", gap:8 }}>
