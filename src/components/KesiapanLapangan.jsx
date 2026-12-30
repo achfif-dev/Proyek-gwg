@@ -44,10 +44,14 @@ export default function KesiapanLapangan({ cloudLoaded, masihMemuat, pendingSync
           <b>{antre.data} data dan {antre.foto} foto belum terkirim, yang tertua sudah {antre.hari} hari.</b> Cari sinyal, lalu biarkan aplikasi terbuka. Jangan Keluar atau menghapus data situs.
         </div>
       )}
+      <div className="gw-kesiapan-lipat">
+      <div className="gw-kesiapan-isi">
       <button type="button" onClick={() => setBuka(true)}
         style={{ marginBottom: 12, padding: "6px 12px", borderRadius: 8, border: "1px solid rgba(255,255,255,.35)", background: "rgba(0,0,0,.25)", color: "#fff", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>
         📡 Cek siap ke lapangan
       </button>
+      </div>
+      </div>
       {buka && (
         <Modal title="Siap ke lapangan?" onClose={() => setBuka(false)} width={420}>
           <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: siap ? "#166534" : "#92400E" }}>
