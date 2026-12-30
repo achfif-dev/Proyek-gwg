@@ -18,7 +18,7 @@ test("toko tanpa riwayat dilaporkan terpisah", () => {
   assert.equal(periksaSelisihStok({ toko: [{ id: "T2", stok_P1: 3 }] }, produk, []).tanpaRiwayat.length, 1);
 });
 test("Rules: Sales tidak membaca seluruh daftar pengguna", () => {
-  const r = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v39_kunci_field_tutupbuku.json", import.meta.url), "utf8")).rules.gwg_data.shared.pengguna;
+  const r = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v40_arsip_bukakunci.json", import.meta.url), "utf8")).rules.gwg_data.shared.pengguna;
   assert.ok(!r[".read"].includes("'Sales'"));
   assert.ok(r.$penggunaId[".read"].includes("$penggunaId ==="));
 });

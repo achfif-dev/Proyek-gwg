@@ -19,7 +19,7 @@ import { akuntansiBerlaku, akuntansiAktif, SECTION_AKUNTANSI } from "../../lib/a
 
 const todayStr = () => tglLokal();
 
-export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord, config, saveConfig, akuntansi, revPeriode, periodeMode, PERIODE_LABELS, bounds, analytics, totalArsipPcsTerjual, recalcArchivedYearAgregat, postJurnal, voidJurnal, createdBy }) {
+export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord, config, saveConfig, akuntansi, revPeriode, periodeMode, PERIODE_LABELS, bounds, analytics, totalArsipPcsTerjual, recalcArchivedYearAgregat, postJurnal, voidJurnal, createdBy, bisaBukaKunci }) {
   // ✅ FIX: sebelumnya pakai useState biasa, jadi tiap refresh (tombol
   // header/APK maupun reload browser) sub-bagian Neraca (Ringkasan/Kas/Stok/
   // Amortisasi) selalu balik ke "ringkasan" walau user sedang di bagian lain
@@ -586,6 +586,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
     setCatatanTutupBuku("");
   }
   function bukaKunciBulan(id) {
+    if (!bisaBukaKunci) return alert("Buka Kunci hanya bisa dilakukan Admin.");
     if (!confirm(`Buka kunci periode ${id}? Data di bulan ini akan bisa diubah lagi.`)) return;
     voidJurnalSumberAman("tutupBuku-amortisasi", id, `Buka kunci periode ${id}`);
     voidJurnalSumberAman("danaCadangan-apropriasi", id, `Buka kunci periode ${id}`);
@@ -1579,7 +1580,7 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
             ) : bulanIniSudahTertutup ? (
               <div style={{ padding: "12px 16px", background: T.greenLt, borderRadius: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: T.green }}><Icon.check size={13} strokeWidth={2.2} style={{ verticalAlign: "-2px", marginRight: 4 }} />Periode {bulanIniKey} sudah ditutup buku</span>
-                <Btn size="sm" variant="secondary" onClick={() => bukaKunciBulan(bulanIniKey)}>Buka Kunci</Btn>
+                {bisaBukaKunci && <Btn size="sm" variant="secondary" onClick={() => bukaKunciBulan(bulanIniKey)}>Buka Kunci</Btn>}
               </div>
             ) : (
               <>
@@ -1631,10 +1632,10 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
                   { key: "snapshotSHU", label: "SHU (saat ditutup)", render: v => fmtRpDash(v) },
                   { key: "catatan", label: "Catatan", render: v => v || "-" },
                 ]}
-                onDelete={bukaKunciBulan}
+                onDelete={bisaBukaKunci ? bukaKunciBulan : undefined}
               />
             )}
-            <div style={{ fontSize: 11, color: T.gray400, marginTop: 10 }}>Tombol hapus di tabel ini berfungsi sebagai "Buka Kunci" periode.</div>
+            <div style={{ fontSize: 11, color: T.gray400, marginTop: 10 }}>{bisaBukaKunci ? 'Tombol hapus di tabel ini berfungsi sebagai "Buka Kunci" periode.' : "Buka Kunci periode hanya bisa dilakukan Admin."}</div>
           </Card>
         </>
       )}

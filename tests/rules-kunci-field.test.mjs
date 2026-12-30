@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const S = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v39_kunci_field_tutupbuku.json", import.meta.url), "utf8")).rules.gwg_data.shared;
+const S = JSON.parse(readFileSync(new URL("../firebase-rules/database_rules_v40_arsip_bukakunci.json", import.meta.url), "utf8")).rules.gwg_data.shared;
 String.prototype.matches = function (r) { return r.test(String(this)); };
 String.prototype.beginsWith = function (s) { return String(this).startsWith(s); };
 

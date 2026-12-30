@@ -1501,7 +1501,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("bagihasil",{ isAdmin, isManajer }) && (
             <PanelTab aktif={activeTab==="bagihasil"} fallback={<TabLoadingFallback />}>
-              <TabBagiHasil db={db} analytics={analytics} save={save} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord}
+              <TabBagiHasil bisaBukaKunci={isAdmin} db={db} analytics={analytics} save={save} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord}
                 archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} archivedKontrolAgregat={archivedKontrolAgregat}
                 recalcArchivedYearAgregat={recalcArchivedYearAgregat} totalArsipPcsTerjual={totalArsipPcsTerjual}
                 postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} />

@@ -29,7 +29,7 @@ test("pulihnya satu tabel tidak menghapus galat tabel lain", () => {
 });
 
 test("daftar tabel terbatas cocok dengan Rules: Sales memang tak boleh membaca", () => {
-  const rules = JSON.parse(fs.readFileSync(new URL("../firebase-rules/database_rules_v39_kunci_field_tutupbuku.json", import.meta.url))).rules;
+  const rules = JSON.parse(fs.readFileSync(new URL("../firebase-rules/database_rules_v40_arsip_bukakunci.json", import.meta.url))).rules;
   const shared = rules.gwg_data.shared;
   const terbatas = Object.keys(shared).filter((k) => shared[k][".read"] && !shared[k][".read"].includes("'Sales'"));
   assert.deepEqual(terbatas.filter((k) => !["produkHpp", "_migratedV3", "deletedUsers"].includes(k)).sort(), [...TABEL_TERBATAS].sort());

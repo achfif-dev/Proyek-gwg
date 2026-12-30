@@ -2071,7 +2071,7 @@ export function useDB(user) {
   const archiveJurnalTahun = useCallback(async (year) => {
     year = String(year);
     if (!user || !firebaseDB) return { ok: false, message: "Firebase belum siap." };
-    const { db: rtdb, ref, get, set } = firebaseDB;
+    const { db: rtdb, ref, get, update } = firebaseDB;
     let pointOfNoReturn = false;
     try {
       const snap = await get(ref(rtdb, `gwg_data/shared/jurnalUmum/${year}`));
@@ -2094,24 +2094,19 @@ export function useDB(user) {
         return { ok: false, message: "Upload arsip jurnal tampak gagal (tidak dapat file ID) — data ASLI di database tidak diubah, aman untuk dicoba lagi." };
       }
 
-      await set(ref(rtdb, `gwg_data/shared/jurnalUmum/${year}`), null);
-      pointOfNoReturn = true;
-
-      const cleanupWarnings = [];
-      try {
-        await set(ref(rtdb, `gwg_data/shared/jurnalYearsIndex/${year}`), null);
-      } catch (e) {
-        cleanupWarnings.push(`index tahun (jurnalYearsIndex) gagal dibersihkan: ${e.message}`);
-      }
-      try {
-        await set(ref(rtdb, `gwg_data/shared/jurnalArchiveIndex/${year}`), {
+      // Satu penulisan atomik: rules hanya mengizinkan hapus setahun penuh
+      // kalau daftar arsipnya ikut ditulis pada saat yang sama.
+      await update(ref(rtdb, `gwg_data/shared`), {
+        [`jurnalUmum/${year}`]: null,
+        [`jurnalYearsIndex/${year}`]: null,
+        [`jurnalArchiveIndex/${year}`]: {
           fileId: fileData.id,
           driveLink: fileData.webViewLink || `https://drive.google.com/file/d/${fileData.id}/view`,
           archivedAt, recordCount, semuaBulanTertutup,
-        });
-      } catch (e) {
-        cleanupWarnings.push(`daftar arsip (jurnalArchiveIndex) gagal dicatat: ${e.message}`);
-      }
+        },
+      });
+      pointOfNoReturn = true;
+      const cleanupWarnings = [];
 
       setDB(prev => {
         const next = { ...prev, jurnalUmum: (prev.jurnalUmum || []).filter(rec => kontrolYearOf(rec) !== year) };
@@ -2139,7 +2134,7 @@ export function useDB(user) {
   const archiveKontrolYear = useCallback(async (year) => {
     year = String(year);
     if (!user || !firebaseDB) return { ok: false, message: "Firebase belum siap." };
-    const { db: rtdb, ref, get, set } = firebaseDB;
+    const { db: rtdb, ref, get, update } = firebaseDB;
     let pointOfNoReturn = false; // true setelah kontrol/{year} berhasil dihapus dari RTDB
     try {
       // 1) Ambil seluruh data tahun ini langsung dari RTDB (bukan dari
@@ -2177,39 +2172,10 @@ export function useDB(user) {
       // 3) Baru sekarang aman menghapus dari RTDB + hentikan listener
       //    tahun tsb kalau sedang aktif, dan perbarui index (sekarang
       //    menyimpan fileId Drive, bukan cuma `true`).
-      if (kontrolYearUnsubsRef.current[year]) {
-        kontrolYearUnsubsRef.current[year]();
-        delete kontrolYearUnsubsRef.current[year];
-      }
-      delete kontrolByYearRef.current[year];
-      if (jurnalYearUnsubsRef.current[year]) { jurnalYearUnsubsRef.current[year](); delete jurnalYearUnsubsRef.current[year]; }
-      delete jurnalByYearRef.current[year];
-
-      // ✅ FIX BUG #3: sebelum baris ini, kalau salah satu langkah di bawah
-      // gagal (mis. karena permission-denied di rules), error-nya lolos ke
-      // catch paling luar yang isi pesannya "data ASLI tidak diubah" — padahal
-      // `kontrol/{year}` di bawah ini SUDAH dihapus dari database aktif duluan.
-      // Sekarang, begitu baris hapus `kontrol/{year}` di bawah berhasil, kita
-      // anggap sudah "titik tanpa jalan balik" (point of no return): upload
-      // Drive sudah sukses & data live sudah terhapus, jadi pesan error
-      // sesudah titik ini TIDAK BOLEH lagi bilang "data aman/tidak diubah".
-      // Langkah pembersihan index (kontrolYearsIndex, kontrolArchiveIndex)
-      // juga dibuat best-effort satu-satu — kalau salah satu gagal, yang lain
-      // tetap dicoba, dan hasil akhirnya tetap dilaporkan sebagai SUKSES
-      // (recordCount tersimpan) tapi dengan catatan langkah mana yang perlu
-      // dicek manual, bukan seolah-olah seluruh proses gagal total.
-      await set(ref(rtdb, `gwg_data/shared/kontrol/${year}`), null);
-      pointOfNoReturn = true;
-
-      const cleanupWarnings = [];
-      try {
-        await set(ref(rtdb, `gwg_data/shared/kontrolYearsIndex/${year}`), null);
-      } catch (e) {
-        console.warn(`Gagal membersihkan kontrolYearsIndex/${year}:`, e);
-        cleanupWarnings.push(`index tahun (kontrolYearsIndex) — coba lagi lewat menu Arsip, atau abaikan (tidak memengaruhi data yang sudah diarsipkan).`);
-      }
-      try {
-        await set(ref(rtdb, `gwg_data/shared/kontrolArchiveIndex/${year}`), {
+      await update(ref(rtdb, `gwg_data/shared`), {
+        [`kontrol/${year}`]: null,
+        [`kontrolYearsIndex/${year}`]: null,
+        [`kontrolArchiveIndex/${year}`]: {
           fileId: fileData.id,
           driveLink: fileData.webViewLink || `https://drive.google.com/file/d/${fileData.id}/view`,
           archivedAt, recordCount,
@@ -2217,11 +2183,18 @@ export function useDB(user) {
           totalRevTahun: agregatTahunIni.totalRevTahun,
           totalBonusTahun: agregatTahunIni.totalBonusTahun,
           agregatComputedAt: archivedAt,
-        });
-      } catch (e) {
-        console.warn(`Gagal mencatat kontrolArchiveIndex/${year}:`, e);
-        cleanupWarnings.push(`daftar arsip (kontrolArchiveIndex) — file sudah ada di Google Drive, tapi mungkin tidak muncul di daftar "Riwayat Arsip" sampai dicatat ulang.`);
+        },
+      });
+      pointOfNoReturn = true;
+      const cleanupWarnings = [];
+
+      if (kontrolYearUnsubsRef.current[year]) {
+        kontrolYearUnsubsRef.current[year]();
+        delete kontrolYearUnsubsRef.current[year];
       }
+      delete kontrolByYearRef.current[year];
+      if (jurnalYearUnsubsRef.current[year]) { jurnalYearUnsubsRef.current[year](); delete jurnalYearUnsubsRef.current[year]; }
+      delete jurnalByYearRef.current[year];
 
       await naikkanEpoch();
 
