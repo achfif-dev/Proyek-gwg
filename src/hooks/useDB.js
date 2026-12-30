@@ -1704,10 +1704,19 @@ export function useDB(user) {
   const backupNow = useCallback(async (dbToBackup, { reason = "manual", termasukJurnal, sufiks } = {}) => {
     const nowIso = new Date().toISOString();
     const dateKey = nowIso.slice(0, 10); // YYYY-MM-DD
-    const key = sufiks ? `${dateKey}-${sufiks}` : dateKey;
+    let key = sufiks ? `${dateKey}-${sufiks}` : dateKey;
     const sertakanJurnal = termasukJurnal ?? (reason === "auto-harian" ? HARIAN_TERMASUK_JURNAL : true);
 
     if (user && firebaseDB && basePathRef.current) {
+      // Backup yang sudah lengkap dikunci Rules (tidak bisa ditimpa).
+      if (reason === "auto-harian") {
+        try {
+          const { db: rtdb, ref, get } = firebaseDB;
+          if ((await get(ref(rtdb, `gwg_data/_backups/${key}/ts`))).val()) return { snapshot: null, cloudOk: true, cloudError: null };
+        } catch { /* lanjut; kegagalan akan dilaporkan di bawah */ }
+      } else {
+        key = `${dateKey}-${nowIso.slice(11, 19).replace(/:/g, "")}-${sufiks || "manual"}`;
+      }
       let data;
       try {
         data = await ambilSnapshotServer(fbApi(), { termasukJurnal: sertakanJurnal });

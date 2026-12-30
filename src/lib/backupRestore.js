@@ -151,6 +151,8 @@ export async function simpanBackupCloud(fb, snapshot, key, maxBackups = 5, { jed
     }
   }
   const metaBersih = Object.fromEntries(Object.entries(meta).filter(([, v]) => v !== undefined));
+  // dibuatServer = jam server; dipakai Rules untuk mengunci backup yang masih baru.
+  metaBersih.dibuatServer = { ".sv": "timestamp" };
   await denganTimeout(fb.update(R(""), metaBersih), timeoutMs, "metadata backup");
 
   // Pangkas: backup tak lengkap (tanpa ts) dihapus; sisanya dipertahankan maxBackups terbaru.
@@ -165,7 +167,8 @@ export async function simpanBackupCloud(fb, snapshot, key, maxBackups = 5, { jed
   }
   const lebih = lengkap.length - maxBackups;
   const hapus = [...rusak, ...(lebih > 0 ? lengkap.filter(k => k !== key).slice(0, lebih) : [])];
-  await Promise.all(hapus.map(k => fb.set(fb.ref(fb.rtdb, `gwg_data/_backups/${k}`), null)));
+  // Rules bisa menolak hapus (backup < 3 hari); itu tidak boleh menggagalkan backup yang sudah tersimpan.
+  await Promise.allSettled(hapus.map(k => fb.set(fb.ref(fb.rtdb, `gwg_data/_backups/${k}`), null)));
 }
 
 // ── BACA BACKUP DARI CLOUD (hemat: tidak mengunduh semua snapshot) ─────

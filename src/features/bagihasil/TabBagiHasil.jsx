@@ -123,7 +123,7 @@ function TabBagiHasilImpl({ db, analytics, save, addRecord, updateRecord, delete
   function cairkanKeKas(p) {
     const kasId = genUniqueId("KAS");
     const kasRec = { id: kasId, tanggal: tglLokal(), tipe:"keluar",
-      kategori:"Pencairan Bagi Hasil", nominal: p.nominal, keterangan: `Bagi hasil ${p.nama} — ${PERIODE_LABELS[periodeMode]}` };
+      kategori:"Pencairan Bagi Hasil", nominal: p.nominal, bulanKey: tglLokal().slice(0, 7), keterangan: `Bagi hasil ${p.nama} — ${PERIODE_LABELS[periodeMode]}` };
     // Akuntansi mati: tidak ada Kas/jurnal, tapi distribusiLog tetap dibuat supaya status "sudah
     // dicairkan" untuk periode & pihak ini tetap tercatat dan tidak bisa dicairkan dobel.
     const kasAktif = akuntansiBerlaku(db, kasRec.tanggal);
