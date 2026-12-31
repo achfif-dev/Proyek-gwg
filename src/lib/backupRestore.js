@@ -28,7 +28,12 @@ export const TABEL_ROOT = ["wilayah", "rute", "toko", "produk"]; // master data 
 export const TABEL_PER_RECORD = [
   "penyesuaian", "penarikanToko", "penjualanLuar", "kasTransaksi", "asetAmortisasi",
   "stockOpname", "hutangPiutang", "gudangTransaksi", "distribusiLog", "tutupBuku",
+  "pengaturan", "lokasiKunjungan",
 ];
+// Backup lama bisa belum memuat tabel ini: kalau tidak ada, jangan diubah.
+const HANYA_JIKA_ADA = ["pengaturan", "lokasiKunjungan"];
+const KUNCI_PENGAMAN = /-sebelum-(restore|reset)$/;
+const UMUR_AMAN_PENGAMAN_MS = 3 * 86400000;
 // "pengguna" sengaja TIDAK ada di daftar: tabel akses (siapa boleh apa) tidak
 // ikut Reset maupun Restore — memulihkannya dari backup lama bisa mengunci
 // Admin yang sekarang, dan menghapusnya membuka celah "akun pertama jadi Admin".
@@ -131,7 +136,7 @@ function denganTimeout(promise, ms, label) {
   return Promise.race([promise, batas]).finally(() => clearTimeout(t));
 }
 
-export async function simpanBackupCloud(fb, snapshot, key, maxBackups = 5, { jedaMs = 150, timeoutMs = 90000, batas = BATAS_POTONGAN_BYTE, onProgress } = {}) {
+export async function simpanBackupCloud(fb, snapshot, key, maxBackups = 5, { jedaMs = 150, timeoutMs = 90000, batas = BATAS_POTONGAN_BYTE, onProgress, lindungi } = {}) {
   const { data = {}, ...meta } = snapshot || {};
   const akar = `gwg_data/_backups/${key}`;
   const R = (sub) => fb.ref(fb.rtdb, sub ? `${akar}/${sub}` : akar);
@@ -159,14 +164,22 @@ export async function simpanBackupCloud(fb, snapshot, key, maxBackups = 5, { jed
   // Tanpa shallowKeys → lewati (JANGAN mengunduh semua snapshot hanya untuk memangkas).
   const keys = typeof fb.shallowKeys === "function" ? await fb.shallowKeys("gwg_data/_backups") : null;
   if (!Array.isArray(keys)) return;
-  const lengkap = [], rusak = [];
+  // Jatah dipisah: backup harian/manual (maxBackups) dan backup pengaman
+  // sebelum Restore/Reset (1). Yang satu tidak pernah menggusur yang lain.
+  // Pengaman berumur < 3 hari dan backup sumber restore tidak dihapus.
+  const jenisPengaman = KUNCI_PENGAMAN.test(key);
+  const jatah = jenisPengaman ? 1 : maxBackups;
+  const lengkap = [], rusak = [], waktu = {};
   for (const k of [...keys].sort()) {
-    if (k === key) { lengkap.push(k); continue; }
+    if (k === key) continue;
     const ts = (await fb.get(fb.ref(fb.rtdb, `gwg_data/_backups/${k}/ts`))).val();
-    (ts ? lengkap : rusak).push(k);
+    if (!ts) rusak.push(k);
+    else if (KUNCI_PENGAMAN.test(k) === jenisPengaman) { lengkap.push(k); waktu[k] = Date.parse(ts); }
   }
-  const lebih = lengkap.length - maxBackups;
-  const hapus = [...rusak, ...(lebih > 0 ? lengkap.filter(k => k !== key).slice(0, lebih) : [])];
+  const lebih = lengkap.length + 1 - jatah;
+  const usang = (lebih > 0 ? lengkap.slice(0, lebih) : [])
+    .filter(k => k !== lindungi && !(jenisPengaman && Date.now() - waktu[k] < UMUR_AMAN_PENGAMAN_MS));
+  const hapus = [...rusak, ...usang];
   // Rules bisa menolak hapus (backup < 3 hari); itu tidak boleh menggagalkan backup yang sudah tersimpan.
   await Promise.allSettled(hapus.map(k => fb.set(fb.ref(fb.rtdb, `gwg_data/_backups/${k}`), null)));
 }
@@ -179,8 +192,8 @@ export async function daftarBackupMeta(fb) {
   if (!Array.isArray(keys)) throw new Error("daftar backup tidak dapat dibaca (koneksi atau izin)");
   const baca = async (k, f) => (await fb.get(fb.ref(fb.rtdb, `gwg_data/_backups/${k}/${f}`))).val();
   const hasil = await Promise.all(keys.map(async (key) => {
-    const [ts, reason, jurnalUmumDikecualikan] = await Promise.all([baca(key, "ts"), baca(key, "reason"), baca(key, "jurnalUmumDikecualikan")]);
-    return { key, ts, reason, jurnalUmumDikecualikan };
+    const [ts, reason, jurnalUmumDikecualikan, versi] = await Promise.all(["ts", "reason", "jurnalUmumDikecualikan", "versi"].map(f => baca(key, f)));
+    return { key, ts, reason, jurnalUmumDikecualikan, versi };
   }));
   return hasil.filter(b => b.ts).sort((a, b) => b.key.localeCompare(a.key)); // tanpa ts = belum lengkap
 }
@@ -198,6 +211,11 @@ export async function ambilIsiBackup(fb, key, { onProgress } = {}) {
   }
   return data;
 }
+
+// ── KUNCI TUTUP BUKU ────────────────────────────────────────────────
+const bacaKunci = async (fb) => Object.entries((await baca(fb, "tutupBuku")) || {}).filter(([, v]) => v);
+const bukaKunci = (fb, kunci) => jalankanJobs(fb, kunci.map(([id]) => ({ path: `tutupBuku/${id}`, value: null })));
+const pasangKunci = (fb, kunci) => jalankanJobs(fb, kunci.map(([id, value]) => ({ path: `tutupBuku/${id}`, value })));
 
 // ── RESET ───────────────────────────────────────────────────────────
 async function jobsHapusPerRecord(fb, tabel) {
@@ -221,10 +239,24 @@ async function jobsHapusPartisi(fb, tabel) {
 // Berhenti bila satu tahap gagal supaya tidak meninggalkan transaksi yatim
 // (master terhapus tapi transaksinya masih ada).
 export async function jalankanReset(fb) {
+  // Jurnal bulan yang sudah Tutup Buku ditolak Rules selama kuncinya ada:
+  // buka kunci dulu, pasang lagi kalau Reset berhenti di tengah.
+  let kunci;
+  try { kunci = await bacaKunci(fb); }
+  catch (e) { return { ok: false, tahap: "membaca tutup buku", gagal: [{ path: "tutupBuku", pesan: e?.message || String(e) }], dihapus: 0 }; }
+  const gagalBuka = await bukaKunci(fb, kunci);
+  if (gagalBuka.length) {
+    await pasangKunci(fb, kunci);
+    return { ok: false, tahap: "membuka tutup buku", gagal: gagalBuka, dihapus: 0 };
+  }
+  const berhenti = async (hasil) => {
+    const g = await pasangKunci(fb, kunci);
+    return { ...hasil, gagal: [...hasil.gagal, ...g] };
+  };
   const tahap = [
     ["transaksi", async () => {
       const jobs = [];
-      for (const t of ["penyesuaian", "penarikanToko", "penjualanLuar", "kasTransaksi", "asetAmortisasi", "stockOpname", "hutangPiutang", "gudangTransaksi"]) {
+      for (const t of ["penyesuaian", "penarikanToko", "penjualanLuar", "kasTransaksi", "asetAmortisasi", "stockOpname", "hutangPiutang", "gudangTransaksi", "lokasiKunjungan"]) {
         jobs.push(...await jobsHapusPerRecord(fb, t));
       }
       jobs.push(...await jobsHapusPartisi(fb, "kontrol"), ...await jobsHapusPartisi(fb, "jurnalUmum"));
@@ -245,10 +277,10 @@ export async function jalankanReset(fb) {
   let dihapus = 0;
   for (const [nama, bangun] of tahap) {
     let jobs;
-    try { jobs = await bangun(); } catch (e) { return { ok: false, tahap: nama, gagal: [{ path: `(membaca ${nama})`, pesan: e?.message || String(e) }], dihapus }; }
+    try { jobs = await bangun(); } catch (e) { return berhenti({ ok: false, tahap: nama, gagal: [{ path: `(membaca ${nama})`, pesan: e?.message || String(e) }], dihapus }); }
     const gagal = await jalankanJobs(fb, jobs);
     dihapus += jobs.length - gagal.length;
-    if (gagal.length) return { ok: false, tahap: nama, gagal, dihapus };
+    if (gagal.length) return berhenti({ ok: false, tahap: nama, gagal, dihapus });
   }
   return { ok: true, dihapus, gagal: [] };
 }
@@ -262,7 +294,7 @@ async function jobsRekonsiliasiPerRecord(fb, tabel, arr) {
   Object.keys(server).forEach(id => { if (!baru.has(id)) jobs.push({ path: `${tabel}/${id}`, value: null }); });
   return jobs;
 }
-async function jobsRekonsiliasiPartisi(fb, tabel, arr) {
+async function jobsRekonsiliasiPartisi(fb, tabel, arr, { hapusTahunLain = false } = {}) {
   const perTahun = {};
   keArray(arr).forEach(rec => {
     if (!rec || rec.id == null) return;
@@ -281,6 +313,13 @@ async function jobsRekonsiliasiPartisi(fb, tabel, arr) {
       Object.keys(sy).forEach(id => { if (!(id in recs)) jobs.push({ path: `${tabel}/${y}/${id}`, value: null }); });
     }
     jobs.push({ path: `${idx}/${y}`, value: true });
+  });
+  // Backup lengkap (semua tahun): tahun yang tidak ada di dalamnya dibuat
+  // SETELAH backup (mis. data 2027 saat memulihkan backup 2026) → dihapus.
+  if (hapusTahunLain) Object.entries(server).forEach(([y, node]) => {
+    if (perTahun[y] || !node || typeof node !== "object" || typeof node.id === "string") return;
+    Object.keys(node).forEach(id => jobs.push({ path: `${tabel}/${y}/${id}`, value: null }));
+    jobs.push({ path: `${idx}/${y}`, value: null });
   });
   return { jobs, tahun: Object.keys(perTahun) };
 }
@@ -311,7 +350,7 @@ export function periksaIsiFile(mentah) {
 
 // snapshotData = isi `data` dari backup. Tidak menyentuh tabel "pengguna".
 // hanyaYangAda (untuk file unggahan): tabel yang tidak ada di file tidak disentuh.
-export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hanyaYangAda = false } = {}) {
+export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hanyaYangAda = false, lengkap = false } = {}) {
   const ada = (k) => !hanyaYangAda || Object.prototype.hasOwnProperty.call(snapshotData || {}, k);
   const restored = { ...DB_EMPTY, ...(snapshotData || {}) };
   const sertakanJurnal = jurnalDisertakan ?? Object.prototype.hasOwnProperty.call(snapshotData || {}, "jurnalUmum");
@@ -325,6 +364,18 @@ export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hany
     } catch (e) { catat(nama, e); }
   };
 
+  // Kunci Tutup Buku dibuka SEBELUM apa pun ditulis, dipasang lagi paling akhir.
+  let kunciLama = [];
+  if (sertakanJurnal) {
+    try { kunciLama = await bacaKunci(fb); }
+    catch (e) { return { ok: false, gagal: [{ nama: "tutupBuku", pesan: e?.message || String(e) }], tahunKontrol: [] }; }
+    const g = await bukaKunci(fb, kunciLama);
+    if (g.length) {
+      await pasangKunci(fb, kunciLama);
+      return { ok: false, gagal: g.map(x => ({ nama: "tutupBuku", pesan: `${x.path}: ${x.pesan}` })), tahunKontrol: [] };
+    }
+  }
+
   // 1) master data (root tabel), 2) konfigurasi, 3) tabel per record, 4) saldo, 5) partisi tahun
   // HPP RAHASIA: hargaModal tidak boleh tertulis di produk/{id} (rules v25 menolaknya) — pecah ke produkHpp.
   const { produkBersih, hpp: hppRestore } = pisahHppSnapshot(restored);
@@ -336,7 +387,8 @@ export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hany
     { path: "bagiHasilConfig", value: restored.bagiHasilConfig ?? null },
     { path: "daftarAkun", value: restored.daftarAkun || {} },
   ].filter(j => ada(j.path)));
-  for (const t of TABEL_PER_RECORD.filter(ada)) {
+  const punya = (k) => Object.prototype.hasOwnProperty.call(snapshotData || {}, k);
+  for (const t of TABEL_PER_RECORD.filter(t => t !== "tutupBuku" && ada(t) && (!HANYA_JIKA_ADA.includes(t) || punya(t)))) {
     await jalankan(t, () => jobsRekonsiliasiPerRecord(fb, t, restored[t]));
   }
   if (ada("saldoAkunBulanan")) await jalankan("saldoAkunBulanan", async () => {
@@ -351,12 +403,17 @@ export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hany
   });
   let tahunKontrol = [];
   await jalankan("kontrol", async () => {
-    const { jobs, tahun } = await jobsRekonsiliasiPartisi(fb, "kontrol", restored.kontrol);
+    const { jobs, tahun } = await jobsRekonsiliasiPartisi(fb, "kontrol", restored.kontrol, { hapusTahunLain: lengkap && ada("kontrol") });
     tahunKontrol = tahun;
     return jobs;
   });
   if (sertakanJurnal) {
-    await jalankan("jurnalUmum", async () => (await jobsRekonsiliasiPartisi(fb, "jurnalUmum", restored.jurnalUmum)).jobs);
+    await jalankan("jurnalUmum", async () => (await jobsRekonsiliasiPartisi(fb, "jurnalUmum", restored.jurnalUmum, { hapusTahunLain: lengkap && ada("jurnalUmum") })).jobs);
+  }
+  if (ada("tutupBuku")) {
+    await jalankan("tutupBuku", () => jobsRekonsiliasiPerRecord(fb, "tutupBuku", restored.tutupBuku));
+  } else {
+    (await pasangKunci(fb, kunciLama)).forEach(x => gagal.push({ nama: "tutupBuku", pesan: `${x.path}: ${x.pesan}` }));
   }
   return { ok: gagal.length === 0, gagal, tahunKontrol };
 }

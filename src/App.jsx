@@ -36,7 +36,7 @@ import { useTokoTerlewat } from "./features/dashboard/TokoTerlewat.jsx";
 import { useAnalytics } from "./hooks/useAnalytics";
 import { encodeEmailKey, decodeEmailKey, kontrolYearOf, autoUpgradeBaruToAktif, hitungPengajuanSales } from "./lib/dataHelpers";
 import { downloadJSON, saveOrShareBlob } from "./lib/fileSave";
-import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile } from "./lib/googleDrive";
+import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile, getGDriveAccessToken } from "./lib/googleDrive";
 import { exportExcel, autoColumns } from "./lib/exportUtils";
 import { fmt, fmtRp, genUniqueId } from "./lib/format";
 import { LoginPage } from "./components/LoginPage";
@@ -755,11 +755,14 @@ export default function GWGSuperApp() {
     setGDriveLoading(true);
     setGDriveMsg(null);
     try {
-      const ts = new Date().toISOString();
+      await getGDriveAccessToken(); // minta izin dulu, selagi masih dekat dengan ketukan tombol
+      const ekspor = await eksporPenuh();
+      if (!ekspor?.ok) throw new Error(ekspor?.message || "gagal membaca data dari server");
+      const ts = ekspor.snapshot.ts;
       const filename = `gwg_backup_${ts.slice(0,19).replace(/[:T]/g,"-")}.json`;
       const fileData = await gdriveUploadJSON(
         filename,
-        { ts, reason: "gdrive-manual", data: db },
+        { ...ekspor.snapshot, reason: "gdrive-manual" },
         `${loadAppConfig().brand.appName || "App"} backup - ${ts}`
       );
       const viewLink = fileData.webViewLink || `https://drive.google.com/file/d/${fileData.id}/view`;
@@ -774,7 +777,7 @@ export default function GWGSuperApp() {
     } finally {
       setGDriveLoading(false);
     }
-  }, [user, db]);
+  }, [user, db, eksporPenuh]);
 
   // Cari role user yang login berdasarkan email di tabel pengguna
   // Tanya server apa yang benar-benar boleh diakses akun ini (lihat useAksesServer).
@@ -1406,7 +1409,7 @@ export default function GWGSuperApp() {
             marginBottom:16, display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
             <div style={{ flex:1, minWidth:200, fontSize:13, color:"#92400E", lineHeight:1.6 }}>
               <b>Ekspor penuh {hariSejakEksporPenuh === null ? "belum pernah dilakukan di perangkat ini" : `terakhir ${hariSejakEksporPenuh} hari lalu`}.</b>{" "}
-              Backup otomatis harian hanya 5 hari terakhir; ekspor penuh (semua tahun + jurnal) simpan ke Google Drive/perangkat sebagai cadangan mandiri.
+              Cloud hanya menyimpan 2 backup terakhir; ekspor penuh (semua tahun + jurnal) simpan ke Google Drive/perangkat sebagai cadangan mandiri.
             </div>
             <div style={{ display:"flex", gap:8 }}>
               <Btn size="sm" disabled={eksporLoading} onClick={lakukanEksporPenuh}>{eksporLoading ? "Membaca…" : "Ekspor Sekarang"}</Btn>
@@ -1918,7 +1921,7 @@ export default function GWGSuperApp() {
               Pulihkan data dari backup <b>{restoreTarget.key}</b>?
             </div>
             <div style={{ fontSize:13, color:T.gray400, marginBottom:16 }}>
-              Seluruh data <b>saat ini</b> akan <b>diganti</b> dengan isi backup ini. Tindakan ini tidak bisa dibatalkan.
+              Seluruh data <b>saat ini</b> akan <b>diganti</b> dengan isi backup ini. Data yang diinput setelah backup dibuat (termasuk tahun baru) akan hilang. Tindakan ini tidak bisa dibatalkan.
               Disarankan membuat backup data saat ini dulu sebelum melanjutkan (tombol "Unduh Backup Sekarang" di menu sebelumnya).
             </div>
             {restoreTarget.tidakAda?.length > 0 && (
@@ -1951,7 +1954,9 @@ export default function GWGSuperApp() {
                   try { isiBackup = restoreTarget.dariFile ? restoreTarget.data : await muatIsiBackup(restoreTarget.key); }
                   catch (e) { setRestoring(false); alert("Restore DIBATALKAN: gagal membaca isi backup dari server (" + (e?.message || e) + "). Data tidak diubah."); return; }
                   if (!isiBackup || Object.keys(isiBackup).length === 0) { setRestoring(false); alert("Restore DIBATALKAN: isi backup kosong atau tidak terbaca. Data tidak diubah."); return; }
-                  const result = await restoreBackup(isiBackup, { hanyaYangAda: !!restoreTarget.dariFile });
+                  const lengkap = restoreTarget.versi === 2;
+                  const result = await restoreBackup(isiBackup, { hanyaYangAda: !!restoreTarget.dariFile, lengkap, kunciSumber: restoreTarget.key,
+                    ...(lengkap && restoreTarget.jurnalUmumDikecualikan === false && !restoreTarget.dariFile ? { jurnalDisertakan: true } : {}) });
                   setRestoring(false);
                   setRestoreTarget(null);
                   setRestoreConfirmText("");

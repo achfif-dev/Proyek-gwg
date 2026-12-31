@@ -1656,12 +1656,12 @@ export function useDB(user) {
   // hari itu saja (tidak menumpuk tanpa batas), dan backup lebih tua dari
   // MAX_BACKUPS hari otomatis dibersihkan.
   // ───────────────────────────────────────────────────────────────────────
-  // Diturunkan dari 30 → 10 → 5 hari. Backup adalah SALINAN PENUH seluruh
+  // Diturunkan dari 30 → 10 → 5 → 2 salinan (+1 pengaman sebelum Restore/Reset). Backup adalah SALINAN PENUH seluruh
   // database (termasuk tabel "kontrol" yang akan terus membesar selama
   // bertahun-tahun), jadi menyimpan banyak salinan penuh sekaligus adalah
   // pengguna kuota storage gratis Firebase (1GB) paling boros — bisa habis
-  // jauh sebelum data penjualan asli sendiri mendekati batas itu. 5 hari
-  // masih cukup untuk jaga-jaga kalau ada kesalahan input/impor yang baru
+  // jauh sebelum data penjualan asli sendiri mendekati batas itu. 2 salinan
+  // dianggap cukup untuk jaga-jaga kalau ada kesalahan input/impor yang baru
   // ketahuan beberapa hari kemudian, dan mengurangi separuh pengganda
   // ukuran backup (lihat catatan di backupNow() soal jurnalUmum).
   const MAX_BACKUPS = 2;
@@ -1701,9 +1701,9 @@ export function useDB(user) {
   // mengunduh semua snapshot (lihat shallowKeys), jadi biayanya hanya storage
   // (~MAX_BACKUPS × ukuran database). Kalau suatu saat database sudah besar,
   // ubah HARIAN_TERMASUK_JURNAL ke false.
-  const backupNow = useCallback(async (dbToBackup, { reason = "manual", termasukJurnal, sufiks } = {}) => {
+  const backupNow = useCallback(async (dbToBackup, { reason = "manual", termasukJurnal, sufiks, lindungi } = {}) => {
     const nowIso = new Date().toISOString();
-    const dateKey = nowIso.slice(0, 10); // YYYY-MM-DD
+    const dateKey = tglLokal(); // tanggal lokal (WIB), bukan UTC
     let key = sufiks ? `${dateKey}-${sufiks}` : dateKey;
     const sertakanJurnal = termasukJurnal ?? (reason === "auto-harian" ? HARIAN_TERMASUK_JURNAL : true);
 
@@ -1715,7 +1715,7 @@ export function useDB(user) {
           if ((await get(ref(rtdb, `gwg_data/_backups/${key}/ts`))).val()) return { snapshot: null, cloudOk: true, cloudError: null };
         } catch { /* lanjut; kegagalan akan dilaporkan di bawah */ }
       } else {
-        key = `${dateKey}-${nowIso.slice(11, 19).replace(/:/g, "")}-${sufiks || "manual"}`;
+        key = `${dateKey}-${new Date().toTimeString().slice(0, 8).replace(/:/g, "")}-${sufiks || "manual"}`;
       }
       let data;
       try {
@@ -1728,7 +1728,7 @@ export function useDB(user) {
       }
       const snapshot = { ts: nowIso, reason, versi: 2, data, jurnalUmumDikecualikan: !sertakanJurnal };
       try {
-        await simpanBackupCloud(fbApi(), snapshot, key, MAX_BACKUPS);
+        await simpanBackupCloud(fbApi(), snapshot, key, MAX_BACKUPS, { lindungi });
         return { snapshot, cloudOk: true, cloudError: null };
       } catch (e) {
         console.warn("Backup ke cloud gagal:", e);
@@ -1893,7 +1893,7 @@ export function useDB(user) {
       if (tertunda > 0) {
         return { ok: false, failed: ["antrean"], message: `Restore DIBATALKAN: masih ada ${tertunda} perubahan yang belum terkirim ke server. Sambungkan internet, tunggu sinkron selesai, lalu ulangi. Data tidak diubah.` };
       }
-      const pengaman = await backupNow(null, { reason: "sebelum-restore", termasukJurnal: jurnalDisertakan, sufiks: "sebelum-restore" });
+      const pengaman = await backupNow(null, { reason: "sebelum-restore", termasukJurnal: jurnalDisertakan, sufiks: "sebelum-restore", lindungi: opsi.kunciSumber });
       if (!pengaman.cloudOk) {
         return { ok: false, failed: ["backup-pengaman"], message: `Restore DIBATALKAN: backup pengaman kondisi saat ini gagal (${pengaman.cloudError}). Data tidak diubah.` };
       }
@@ -1903,6 +1903,7 @@ export function useDB(user) {
     const hanyaYangAda = !!opsi.hanyaYangAda;
     const ada = (k) => !hanyaYangAda || Object.prototype.hasOwnProperty.call(snapshotData || {}, k);
     const restoredMentah = { ...(hanyaYangAda ? db : DB_EMPTY), ...snapshotData, pengguna: db.pengguna };
+    for (const k of ["pengaturan", "lokasiKunjungan"]) if (!snapshotData?.[k]) restoredMentah[k] = db[k];
     const { dbBersih: restored } = bersihkanProdukHpp({ produk: [], produkHpp: {} }, {
       ...restoredMentah, produkHpp: restoredMentah.produkHpp || {} });
     if (!jurnalDisertakan) restored.jurnalUmum = db.jurnalUmum;
@@ -1911,7 +1912,7 @@ export function useDB(user) {
     flushLocalDBNow(); // hindari race dengan write lama yang masih ditunda debounce
 
     if (online) {
-      const hasil = await jalankanRestore(fbApi(), snapshotData, { jurnalDisertakan, hanyaYangAda });
+      const hasil = await jalankanRestore(fbApi(), snapshotData, { jurnalDisertakan, hanyaYangAda, lengkap: !!opsi.lengkap });
       await naikkanEpoch();
       // Tahun-tahun kontrol yang baru dipulihkan harus resmi "termuat" supaya
       // tidak hilang dari layar saat recompute berikutnya.
