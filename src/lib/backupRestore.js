@@ -348,6 +348,17 @@ export function periksaIsiFile(mentah) {
   return { ok: adaIsi && rusak.length === 0, data, rusak, tidakAda };
 }
 
+// Bungkus isi file unggahan. `versi` dan `jurnalUmumDikecualikan` WAJIB ikut:
+// tanpa `versi`, backup lengkap dianggap parsial dan data tahun yang lebih baru
+// tidak dihapus saat restore.
+export function bungkusFileBackup(parsed, namaFile) {
+  if (parsed?.data && typeof parsed.data === "object") {
+    const { ts, reason, data, versi, jurnalUmumDikecualikan } = parsed;
+    return { key: namaFile, ts, reason: reason || "file-upload", data, versi, jurnalUmumDikecualikan };
+  }
+  return { key: namaFile, ts: null, reason: "file-upload", data: parsed };
+}
+
 // snapshotData = isi `data` dari backup. Tidak menyentuh tabel "pengguna".
 // hanyaYangAda (untuk file unggahan): tabel yang tidak ada di file tidak disentuh.
 export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hanyaYangAda = false, lengkap = false } = {}) {

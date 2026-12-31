@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { jalankanRestore, jalankanReset, simpanBackupCloud } from "../src/lib/backupRestore.js";
+import { jalankanRestore, jalankanReset, simpanBackupCloud, bungkusFileBackup } from "../src/lib/backupRestore.js";
 
 // Firebase tiruan: jurnal bulan terkunci tidak bisa ditulis/dihapus (seperti Rules).
 function tiruan(shared) {
@@ -50,4 +50,10 @@ test("backup pengaman tidak menggusur backup harian", async () => {
   await simpan("2027-01-01-090000-sebelum-restore", "2027-01-01T02:00:00Z");
   const keys = await fb.shallowKeys(`gwg_data/_backups`);
   assert.equal(keys.length, 3);
+});
+
+test("file backup: penanda versi tidak hilang saat dibaca", () => {
+  const s = bungkusFileBackup({ ts: "t", versi: 2, jurnalUmumDikecualikan: false, data: {} }, "a.json");
+  assert.equal(s.versi, 2);
+  assert.equal(s.jurnalUmumDikecualikan, false);
 });

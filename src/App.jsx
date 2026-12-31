@@ -28,7 +28,7 @@ import { useAppResumeReload } from "./hooks/useAppResumeReload";
 import { usePresence } from "./hooks/usePresence";
 import { kelompokkanPengguna, ringkasPresence, teksDiam } from "./lib/presenceHelpers";
 import { useDB } from "./hooks/useDB";
-import { periksaIsiFile } from "./lib/backupRestore";
+import { periksaIsiFile, bungkusFileBackup } from "./lib/backupRestore";
 import { BannerLisensi } from "./components/BannerLisensi";
 import { PanelLisensi } from "./features/lisensi/PanelLisensi";
 import { useLisensi } from "./hooks/useLisensi";
@@ -714,9 +714,7 @@ export default function GWGSuperApp() {
           setRestoreFileError(`File tidak dikenali sebagai backup ${loadAppConfig().brand.appName || "App"} yang valid (format JSON tidak sesuai).`);
           return;
         }
-        const snapshot = looksLikeSnapshot
-          ? { key: file.name, ts: parsed.ts, reason: parsed.reason || "file-upload", data: parsed.data }
-          : { key: file.name, ts: null, reason: "file-upload", data: parsed };
+        const snapshot = bungkusFileBackup(parsed, file.name);
         const cek = periksaIsiFile(snapshot.data);
         if (!cek.ok) {
           setRestoreFileError(cek.rusak.length
