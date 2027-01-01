@@ -510,7 +510,14 @@ export default function GWGSuperApp() {
     return () => { cancelled = true; };
   }, [fbReady, user]);
 
-  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus } = useDB(user);
+  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus } = useDB(user);
+  // Selama restore berjalan: cegah tab ditutup/di-refresh tanpa sadar.
+  useEffect(() => {
+    if (!kemajuanRestore) return;
+    const tahan = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", tahan);
+    return () => window.removeEventListener("beforeunload", tahan);
+  }, [!!kemajuanRestore]);
   const fbConnected = useFirebaseConnected(user);
   const analytics = useAnalytics(db);
   const ukuran = ukuranTampilan(db);
@@ -1936,6 +1943,16 @@ export default function GWGSuperApp() {
 
       {/* KONFIRMASI RESTORE — backup akan MENGGANTI seluruh data saat ini,
           jadi perlu konfirmasi ketat sama seperti Reset. */}
+      {kemajuanRestore && (
+        <div role="alert" style={{ position:"fixed", inset:0, zIndex:3000, background:"rgba(0,0,0,.65)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+          <div style={{ background:"#fff", color:"#111", borderRadius:12, padding:20, maxWidth:360, width:"100%", textAlign:"center", fontSize:13, lineHeight:1.6 }}>
+            <div style={{ fontWeight:700, fontSize:15, marginBottom:8 }}>Memulihkan data…</div>
+            <progress max={Math.max(kemajuanRestore.total, 1)} value={Math.min(kemajuanRestore.tersimpan, kemajuanRestore.total)} style={{ width:"100%" }} />
+            <div>Tersimpan {Math.min(kemajuanRestore.tersimpan, kemajuanRestore.total).toLocaleString("id-ID")} dari ±{kemajuanRestore.total.toLocaleString("id-ID")}</div>
+            <div>Jangan tutup atau refresh aplikasi sampai muncul pesan hasil.</div>
+          </div>
+        </div>
+      )}
       {restoreTarget && isAdmin && (
         <Modal title={<><Icon.warning size={16} style={{verticalAlign:"-3px", marginRight:6}}/>Pulihkan dari Backup</>} onClose={()=>{ setRestoreTarget(null); setRestoreConfirmText(""); }}>
           <div style={{ textAlign:"center", padding:"8px 0 20px" }}>
@@ -1947,7 +1964,7 @@ export default function GWGSuperApp() {
               Seluruh data <b>saat ini</b> akan <b>diganti</b> dengan isi backup ini. Data yang diinput setelah backup dibuat (termasuk tahun baru) akan hilang. Tindakan ini tidak bisa dibatalkan.
               Disarankan membuat backup data saat ini dulu sebelum melanjutkan (tombol "Unduh Backup Sekarang" di menu sebelumnya).
             </div>
-            {restoreTarget.tidakAda?.length > 0 && (
+      {restoreTarget.tidakAda?.length > 0 && (
               <div style={{ fontSize:12, color:T.orange, marginBottom:16, textAlign:"left" }}>
                 Tidak ada di file ini, jadi <b>tidak akan diubah</b>: {restoreTarget.tidakAda.join(", ")}.
               </div>

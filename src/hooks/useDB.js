@@ -1885,6 +1885,7 @@ export function useDB(user) {
   //    kondisi saat ini (kunci terpisah "-sebelum-restore"). Kalau salah satu
   //    gagal, restore dibatalkan dan data tidak berubah.
   //  • Hanya tahun kontrol yang ADA di snapshot yang direkonsiliasi.
+  const [kemajuanRestore, setKemajuanRestore] = useState(null); // { tersimpan, total } selama restore online
   const restoreBackup = useCallback(async (snapshotData, opsi = {}) => {
     const jurnalDisertakan = opsi.jurnalDisertakan ?? Object.prototype.hasOwnProperty.call(snapshotData || {}, "jurnalUmum");
     const online = !!(firebaseDB && user && basePathRef.current);
@@ -1909,13 +1910,24 @@ export function useDB(user) {
     const { dbBersih: restored } = bersihkanProdukHpp({ produk: [], produkHpp: {} }, {
       ...restoredMentah, produkHpp: restoredMentah.produkHpp || {} });
     if (!jurnalDisertakan) restored.jurnalUmum = db.jurnalUmum;
-    setDB(restored);
-    saveLocalDB(restored);
-    flushLocalDBNow(); // hindari race dengan write lama yang masih ditunda debounce
+    const tampilkan = () => {
+      setDB(restored);
+      saveLocalDB(restored);
+      flushLocalDBNow(); // hindari race dengan write lama yang masih ditunda debounce
+    };
 
     if (online) {
-      const hasil = await jalankanRestore(fbApi(), snapshotData, { jurnalDisertakan, hanyaYangAda, lengkap: !!opsi.lengkap });
-      await naikkanEpoch();
+      // Layar baru diganti SETELAH server selesai, supaya tidak terkesan sudah beres.
+      const total = LIST_TABLES.reduce((n, k) => n + (k !== "pengguna" && Array.isArray(snapshotData?.[k]) ? snapshotData[k].length : 0), 0);
+      setKemajuanRestore({ tersimpan: 0, total });
+      const fb = { ...fbApi(), update: firebaseDB.update,
+        lapor: (n) => setKemajuanRestore(p => p && { ...p, tersimpan: p.tersimpan + n }) };
+      let hasil;
+      try {
+        hasil = await jalankanRestore(fb, snapshotData, { jurnalDisertakan, hanyaYangAda, lengkap: !!opsi.lengkap });
+        await naikkanEpoch();
+      } finally { setKemajuanRestore(null); }
+      if (hasil.ok) tampilkan();
       // Tahun-tahun kontrol yang baru dipulihkan harus resmi "termuat" supaya
       // tidak hilang dari layar saat recompute berikutnya.
       (hasil.tahunKontrol || []).forEach(year => loadKontrolYear(year));
@@ -1929,6 +1941,7 @@ export function useDB(user) {
     }
 
     // Mode lokal tanpa Firebase: antrean per-record (dikirim NANTI saat Firebase tersedia).
+    tampilkan();
     const updates = {};
     LIST_TABLES.forEach(key => {
       if (key === "pengguna" || !ada(key)) return;
@@ -2380,7 +2393,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
 }
 
 

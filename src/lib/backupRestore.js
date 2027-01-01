@@ -55,16 +55,28 @@ async function tulis(fb, p, value) {
   await fb.set(fb.ref(fb.rtdb, path(p)), value === undefined ? null : value);
 }
 
-// Jalankan daftar { path, value } berkelompok (tidak menembakkan ribuan set
-// sekaligus di sinyal lemah). Mengembalikan daftar kegagalan.
-export async function jalankanJobs(fb, jobs, { ukuran = 15 } = {}) {
+// Jalankan daftar { path, value }. Dikirim per paket dalam SATU update()
+// (ratusan record sekali jalan). Paket yang ditolak diulang per record supaya
+// record bermasalah ketahuan. fb.lapor(n) dipanggil untuk indikator kemajuan.
+export async function jalankanJobs(fb, jobs, { ukuran = 15, paket = 500 } = {}) {
   const gagal = [];
-  for (let i = 0; i < jobs.length; i += ukuran) {
-    const kelompok = jobs.slice(i, i + ukuran);
-    const hasil = await Promise.allSettled(kelompok.map(j => tulis(fb, j.path, j.value)));
-    hasil.forEach((h, k) => {
-      if (h.status === "rejected") gagal.push({ path: kelompok[k].path, pesan: h.reason?.message || String(h.reason) });
-    });
+  const satuSatu = async (daftar) => {
+    for (let i = 0; i < daftar.length; i += ukuran) {
+      const kelompok = daftar.slice(i, i + ukuran);
+      const hasil = await Promise.allSettled(kelompok.map(j => tulis(fb, j.path, j.value)));
+      hasil.forEach((h, k) => {
+        if (h.status === "rejected") gagal.push({ path: kelompok[k].path, pesan: h.reason?.message || String(h.reason) });
+      });
+      fb.lapor?.(kelompok.length);
+    }
+  };
+  if (!fb.update) { await satuSatu(jobs); return gagal; }
+  for (let i = 0; i < jobs.length; i += paket) {
+    const bagian = jobs.slice(i, i + paket);
+    try {
+      await fb.update(fb.ref(fb.rtdb, BASE), Object.fromEntries(bagian.map(j => [j.path, j.value === undefined ? null : j.value])));
+      fb.lapor?.(bagian.length);
+    } catch { await satuSatu(bagian); }
   }
   return gagal;
 }

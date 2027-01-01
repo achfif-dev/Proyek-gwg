@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { jalankanRestore, jalankanReset, simpanBackupCloud, bungkusFileBackup } from "../src/lib/backupRestore.js";
+import { jalankanRestore, jalankanReset, simpanBackupCloud, bungkusFileBackup, jalankanJobs } from "../src/lib/backupRestore.js";
 
 // Firebase tiruan: jurnal bulan terkunci tidak bisa ditulis/dihapus (seperti Rules).
 function tiruan(shared) {
@@ -56,4 +56,15 @@ test("file backup: penanda versi tidak hilang saat dibaca", () => {
   const s = bungkusFileBackup({ ts: "t", versi: 2, jurnalUmumDikecualikan: false, data: {} }, "a.json");
   assert.equal(s.versi, 2);
   assert.equal(s.jurnalUmumDikecualikan, false);
+});
+
+test("tulis massal: satu update per paket, jatuh ke per record bila paket ditolak", async () => {
+  let update = 0; const ditulis = [];
+  const fb = { ref: (_, p) => p, set: async (p) => { if (p.endsWith("/x/3")) throw new Error("DITOLAK"); ditulis.push(p); },
+    update: async (_, o) => { update++; if ("x/3" in o) throw new Error("DITOLAK"); } };
+  const jobs = Array.from({ length: 6 }, (_, i) => ({ path: `x/${i}`, value: i }));
+  const gagal = await jalankanJobs(fb, jobs, { paket: 3 });
+  assert.equal(update, 2);
+  assert.deepEqual(gagal.map(g => g.path), ["x/3"]);
+  assert.equal(ditulis.length, 2);
 });
