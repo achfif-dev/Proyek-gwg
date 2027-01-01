@@ -4,7 +4,7 @@ import {
   onChildRemoved, off, onDisconnect, serverTimestamp, remove, goOffline, goOnline, enableLogging, forceLongPolling, update, query, orderByValue, startAt,
 } from "firebase/database";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential,
+  getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signInWithCredential,
   signOut, onAuthStateChanged,
 } from "firebase/auth";
 import { FIREBASE_CONFIG, FIREBASE_CONFIGURED } from "./config";
@@ -29,7 +29,7 @@ export async function initFirebase() {
     } catch { /* abaikan */ }
     firebaseApp = initializeApp(FIREBASE_CONFIG);
     firebaseDB = { db: getDatabase(firebaseApp), ref, set, get, onValue, onChildAdded, onChildChanged, onChildRemoved, off, onDisconnect, serverTimestamp, remove, goOffline, goOnline, enableLogging, update, query, orderByValue, startAt };
-    firebaseAuth = { auth: getAuth(firebaseApp), GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged };
+    firebaseAuth = { auth: getAuth(firebaseApp), GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signInWithCredential, signOut, onAuthStateChanged };
     firebaseReady = true;
     return true;
   } catch (e) {

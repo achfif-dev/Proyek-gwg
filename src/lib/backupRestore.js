@@ -20,7 +20,7 @@ import { LIST_TABLES, arrToMap, mapToArr, kontrolYearOf } from "./dataHelpers";
 import { DB_EMPTY } from "../config/dbEmpty";
 import { pisahHppSnapshot } from "./hppRahasia";
 
-const BASE = "gwg_data/shared";
+export const BASE = "gwg_data/shared";
 
 // Klasifikasi tabel menurut level izin tulis di rules.
 export const TABEL_PARTISI_TAHUN = ["kontrol", "jurnalUmum"];
@@ -213,9 +213,9 @@ export async function ambilIsiBackup(fb, key, { onProgress } = {}) {
 }
 
 // ── KUNCI TUTUP BUKU ────────────────────────────────────────────────
-const bacaKunci = async (fb) => Object.entries((await baca(fb, "tutupBuku")) || {}).filter(([, v]) => v);
-const bukaKunci = (fb, kunci) => jalankanJobs(fb, kunci.map(([id]) => ({ path: `tutupBuku/${id}`, value: null })));
-const pasangKunci = (fb, kunci) => jalankanJobs(fb, kunci.map(([id, value]) => ({ path: `tutupBuku/${id}`, value })));
+export const bacaKunci = async (fb) => Object.entries((await baca(fb, "tutupBuku")) || {}).filter(([, v]) => v);
+export const bukaKunci = (fb, kunci) => jalankanJobs(fb, kunci.map(([id]) => ({ path: `tutupBuku/${id}`, value: null })));
+export const pasangKunci = (fb, kunci) => jalankanJobs(fb, kunci.map(([id, value]) => ({ path: `tutupBuku/${id}`, value })));
 
 // ── RESET ───────────────────────────────────────────────────────────
 async function jobsHapusPerRecord(fb, tabel) {
@@ -294,11 +294,13 @@ async function jobsRekonsiliasiPerRecord(fb, tabel, arr) {
   Object.keys(server).forEach(id => { if (!baru.has(id)) jobs.push({ path: `${tabel}/${id}`, value: null }); });
   return jobs;
 }
-async function jobsRekonsiliasiPartisi(fb, tabel, arr, { hapusTahunLain = false } = {}) {
+async function jobsRekonsiliasiPartisi(fb, tabel, arr, { hapusTahunLain = false, terarsip = new Set(), dilewati = new Set() } = {}) {
   const perTahun = {};
   keArray(arr).forEach(rec => {
     if (!rec || rec.id == null) return;
     const y = kontrolYearOf(rec);
+    // Tahun yang sudah diarsipkan dipulihkan lewat "Pulihkan dari Arsip", bukan dari backup (mencegah hitung dobel).
+    if (terarsip.has(y)) { dilewati.add(y); return; }
     (perTahun[y] = perTahun[y] || {})[rec.id] = rec;
   });
   const server = (await baca(fb, tabel)) || {};
@@ -317,7 +319,7 @@ async function jobsRekonsiliasiPartisi(fb, tabel, arr, { hapusTahunLain = false 
   // Backup lengkap (semua tahun): tahun yang tidak ada di dalamnya dibuat
   // SETELAH backup (mis. data 2027 saat memulihkan backup 2026) → dihapus.
   if (hapusTahunLain) Object.entries(server).forEach(([y, node]) => {
-    if (perTahun[y] || !node || typeof node !== "object" || typeof node.id === "string") return;
+    if (perTahun[y] || terarsip.has(y) || !node || typeof node !== "object" || typeof node.id === "string") return;
     Object.keys(node).forEach(id => jobs.push({ path: `${tabel}/${y}/${id}`, value: null }));
     jobs.push({ path: `${idx}/${y}`, value: null });
   });
@@ -413,18 +415,26 @@ export async function jalankanRestore(fb, snapshotData, { jurnalDisertakan, hany
     return jobs;
   });
   let tahunKontrol = [];
+  const dilewati = new Set();
+  let terarsip = { kontrol: new Set(), jurnalUmum: new Set() };
+  try {
+    terarsip = {
+      kontrol: new Set(Object.keys((await baca(fb, "kontrolArchiveIndex")) || {})),
+      jurnalUmum: new Set(Object.keys((await baca(fb, "jurnalArchiveIndex")) || {})),
+    };
+  } catch (e) { catat("indeks arsip", e); }
   await jalankan("kontrol", async () => {
-    const { jobs, tahun } = await jobsRekonsiliasiPartisi(fb, "kontrol", restored.kontrol, { hapusTahunLain: lengkap && ada("kontrol") });
+    const { jobs, tahun } = await jobsRekonsiliasiPartisi(fb, "kontrol", restored.kontrol, { hapusTahunLain: lengkap && ada("kontrol"), terarsip: terarsip.kontrol, dilewati });
     tahunKontrol = tahun;
     return jobs;
   });
   if (sertakanJurnal) {
-    await jalankan("jurnalUmum", async () => (await jobsRekonsiliasiPartisi(fb, "jurnalUmum", restored.jurnalUmum, { hapusTahunLain: lengkap && ada("jurnalUmum") })).jobs);
+    await jalankan("jurnalUmum", async () => (await jobsRekonsiliasiPartisi(fb, "jurnalUmum", restored.jurnalUmum, { hapusTahunLain: lengkap && ada("jurnalUmum"), terarsip: terarsip.jurnalUmum, dilewati })).jobs);
   }
   if (ada("tutupBuku")) {
     await jalankan("tutupBuku", () => jobsRekonsiliasiPerRecord(fb, "tutupBuku", restored.tutupBuku));
   } else {
     (await pasangKunci(fb, kunciLama)).forEach(x => gagal.push({ nama: "tutupBuku", pesan: `${x.path}: ${x.pesan}` }));
   }
-  return { ok: gagal.length === 0, gagal, tahunKontrol };
+  return { ok: gagal.length === 0, gagal, tahunKontrol, tahunDilewati: [...dilewati].sort() };
 }

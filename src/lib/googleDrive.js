@@ -20,19 +20,24 @@ async function driveFetch(url, opts = {}) {
     ok: res.status >= 200 && res.status < 300,
     status: res.status,
     json: async () => (typeof body === "string" ? JSON.parse(body) : body),
+    headers: { get: (n) => Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === n.toLowerCase())?.[1] ?? null },
   };
 }
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 export async function getGoogleDriveAccessToken() {
-  if (window.__gwg_gtoken && window.__gwg_gtoken_exp > Date.now()) {
+  if (!firebaseAuth) throw new Error("Firebase Auth belum siap.");
+  const user = firebaseAuth.auth.currentUser;
+  const email = (user?.email || "").toLowerCase();
+  if (window.__gwg_gtoken && window.__gwg_gtoken_exp > Date.now() && window.__gwg_gtoken_email === email) {
     return window.__gwg_gtoken;
   }
-  if (!firebaseAuth) throw new Error("Firebase Auth belum siap.");
+  const bedaAkun = `Pilih akun Google yang sama dengan akun aplikasi (${email}).`;
   let accessToken;
   if (Capacitor.isNativePlatform()) {
     const result = await FirebaseAuthentication.signInWithGoogle({ scopes: [DRIVE_SCOPE] });
+    if (email && result?.user?.email && result.user.email.toLowerCase() !== email) throw new Error(bedaAkun);
     accessToken = result?.credential?.accessToken;
     if (result?.credential?.idToken) {
       const cred = firebaseAuth.GoogleAuthProvider.credential(result.credential.idToken, result.credential.accessToken);
@@ -41,18 +46,48 @@ export async function getGoogleDriveAccessToken() {
   } else {
     const provider = new firebaseAuth.GoogleAuthProvider();
     provider.addScope(DRIVE_SCOPE);
-    const result = await firebaseAuth.signInWithPopup(firebaseAuth.auth, provider);
-    const cred = firebaseAuth.GoogleAuthProvider.credentialFromResult(result);
-    accessToken = cred?.accessToken;
+    let result;
+    if (user) {
+      // reauthenticate: memilih akun lain ditolak TANPA mengganti sesi aplikasi.
+      provider.setCustomParameters({ login_hint: email });
+      try { result = await firebaseAuth.reauthenticateWithPopup(user, provider); }
+      catch (e) { if (e?.code === "auth/user-mismatch") throw new Error(bedaAkun); throw e; }
+    } else {
+      result = await firebaseAuth.signInWithPopup(firebaseAuth.auth, provider);
+    }
+    accessToken = firebaseAuth.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
   }
   if (!accessToken) throw new Error("Gagal mendapat access token Google. Pastikan scope Drive sudah diaktifkan di Google Cloud Console.");
   window.__gwg_gtoken = accessToken;
   window.__gwg_gtoken_exp = Date.now() + 55 * 60 * 1000;
+  window.__gwg_gtoken_email = email;
   return accessToken;
 }
 
 export async function getGDriveAccessToken() {
   return getGoogleDriveAccessToken();
+}
+
+async function uploadResumable(accessToken, metadata, content) {
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const gagal = async (r) => new Error((await r.json().catch(() => ({})))?.error?.message || `HTTP ${r.status}`);
+  const awal = await driveFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink",
+    { method: "POST", headers: { ...auth, "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(metadata) });
+  if (!awal.ok) throw await gagal(awal);
+  const url = awal.headers.get("location");
+  if (!url) throw new Error("Drive tidak memberi alamat upload.");
+  const resp = await driveFetch(url, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: content });
+  if (!resp.ok) throw await gagal(resp);
+  return resp.json();
+}
+
+// Apakah akun Drive yang sedang dipakai bisa melihat file ini?
+export async function gdriveFileAda(fileId) {
+  const accessToken = await getGDriveAccessToken();
+  const resp = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=id`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (resp.status === 404) return false;
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  return true;
 }
 
 // Upload satu file JSON ke Google Drive (multipart upload, Drive API v3).
@@ -61,6 +96,8 @@ export async function gdriveUploadJSON(filename, obj, description) {
   const accessToken = await getGDriveAccessToken();
   const content = JSON.stringify(obj, null, 2);
   const metadata = { name: filename, mimeType: "application/json", description };
+  // Upload multipart dibatasi 5 MB; file besar memakai upload resumable.
+  if (new TextEncoder().encode(content).length > 4 * 1024 * 1024) return uploadResumable(accessToken, metadata, content);
   const boundary = "gwg_boundary_xyz";
   const delimiter = `\r\n--${boundary}\r\n`;
   const closeDelimiter = `\r\n--${boundary}--`;

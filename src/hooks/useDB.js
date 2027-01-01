@@ -16,7 +16,9 @@ import { seedPeta, pangkasPeta, bolehPangkas, idTerlindung, pangkasTerkonfirmasi
 import { setTahunKontrolTidakTerlihat, LIST_TABLES, arrToMap, mapToArr, kontrolYearOf, encodeEmailKey, decodeEmailKey, hitungAgregatTahunKontrol } from "../lib/dataHelpers";
 import { DEFAULT_DAFTAR_AKUN, buatEntryJurnal, buatEntryPembalik } from "../lib/akuntansiHelpers";
 import { isSuperAdminEmail } from "../config/superAdmin";
-import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile } from "../lib/googleDrive";
+import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile, gdriveFileAda, getGDriveAccessToken } from "../lib/googleDrive";
+import { jalankanArsip, jalankanPulihkanArsip, alasanTidakBolehArsip } from "../lib/arsip";
+import { tanggalMulaiAkuntansi } from "../lib/akuntansiAktif";
 import { downloadJSON } from "../lib/fileSave";
 import { ambilSnapshotServer, simpanBackupCloud, daftarBackupMeta, ambilIsiBackup, jalankanReset, jalankanRestore, snapshotKosong } from "../lib/backupRestore";
 import { tglLokal } from "../lib/format";
@@ -1921,7 +1923,9 @@ export function useDB(user) {
         const daftar = [...new Set(hasil.gagal.map(g => g.nama))];
         return { ok: false, failed: daftar, message: `Sebagian data GAGAL dipulihkan: ${daftar.join(", ")}. Penyebab pertama: ${hasil.gagal[0].pesan}. Muat ulang aplikasi untuk melihat kondisi data yang sebenarnya di server, lalu coba lagi. Kondisi sebelum restore tersimpan di backup "...-sebelum-restore".` };
       }
-      return { ok: true };
+      return hasil.tahunDilewati?.length
+        ? { ok: true, message: `Data tahun ${hasil.tahunDilewati.join(", ")} tidak dipulihkan karena sudah diarsipkan. Gunakan "Pulihkan dari Arsip" lalu muat ulang aplikasi.` }
+        : { ok: true };
     }
 
     // Mode lokal tanpa Firebase: antrean per-record (dikirim NANTI saat Firebase tersedia).
@@ -2009,6 +2013,7 @@ export function useDB(user) {
   // & recalcArchivedYearAgregat di bawah). Tahun yang diarsipkan SEBELUM fitur
   // ini ada tidak akan punya field ini sampai admin klik "Hitung Ulang".
   const [archivedKontrolAgregat, setArchivedKontrolAgregat] = useState({}); // { [year]: { totalTerjualTahun, totalRevTahun, totalBonusTahun, agregatComputedAt } | undefined }
+  const [arsipDihapus, setArsipDihapus] = useState([]); // file Drive sudah dihapus, tinggal angka ringkasan
   const archiveIndexRef = useRef({}); // { [year]: { fileId, driveLink, ...agregat } } — untuk lookup fileId tanpa query ulang
 
   const refreshArchivedYears = useCallback(async () => {
@@ -2019,6 +2024,7 @@ export function useDB(user) {
       const all = snap.val() || {};
       archiveIndexRef.current = all;
       setArchivedKontrolYears(Object.keys(all).sort());
+      setArsipDihapus(Object.keys(all).filter(y => all[y]?.dihapus));
       const agregat = {};
       Object.entries(all).forEach(([year, entry]) => {
         if (entry?.totalTerjualTahun !== undefined) {
@@ -2053,178 +2059,101 @@ export function useDB(user) {
   }, []);
   useEffect(() => { if (user && firebaseDB) refreshArchivedJurnalYears(); }, [user, firebaseDB, refreshArchivedJurnalYears]);
 
-  // Arsipkan SELURUH entry jurnalUmum (baik yang aktif MAUPUN yang sudah
-  // void) satu tahun ke Drive, lalu hapus dari RTDB. SENGAJA tidak
-  // memisahkan "hanya hapus yang void" — entry yang masih aktif di bulan
-  // yang sama tetap dibutuhkan kalau admin suatu saat "Buka Kunci" bulan
-  // itu lagi (bukaKunciBulan() di NeracaKeuangan.jsx menghapus snapshot
-  // saldoAkunBulanan dan mengandalkan jurnalUmum mentah untuk dihitung
-  // ulang) — jadi meng-arsipkan per BLOK TAHUN PENUH (bukan prune baris per
-  // baris) adalah satu-satunya cara yang aman: begitu diarsipkan, admin
-  // paham konsekuensinya sama seperti arsip "kontrol" (data dipindah, kalau
-  // mau dibuka lagi harus direstore dulu dari arsip).
-  //
-  // ⚠️ SEBAIKNYA hanya arsipkan tahun yang SEMUA bulannya sudah Tutup Buku
-  // (ada snapshot `saldoAkunBulanan` untuk tiap bulan Jan–Des tahun itu) —
-  // fungsi ini TIDAK memblokir kalau belum, tapi memberi peringatan lewat
-  // field `semuaBulanTertutup` di hasilnya supaya UI bisa menampilkannya
-  // sebelum admin konfirmasi.
-  const archiveJurnalTahun = useCallback(async (year) => {
+  const drive = { unggah: gdriveUploadJSON, unduh: gdriveDownloadJSON, hapus: gdriveDeleteFile };
+
+  // Syarat arsip dipakai UI (tombol) dan diperiksa ulang terhadap data server.
+  const alasanArsip = useCallback((jenis, year, records) => alasanTidakBolehArsip(jenis, year, {
+    tutupBuku: db.tutupBuku || [], mulaiAkuntansi: tanggalMulaiAkuntansi(db),
+    records: records || (jenis === "jurnalUmum" ? db.jurnalUmum || [] : []),
+  }), [db.tutupBuku, db.pengaturan, db.jurnalUmum]);
+
+  // Token diminta paling awal supaya popup tidak diblokir; antrean harus kosong.
+  const siapArsip = async () => {
+    if (!user || !firebaseDB) throw new Error("Firebase belum siap.");
+    await getGDriveAccessToken();
+    await flushWriteQueue();
+    if (await queueCount() > 0) throw new Error("Masih ada perubahan yang belum terkirim. Tunggu sinkron selesai lalu ulangi.");
+  };
+
+  const lepasTahun = (unsubs, cache, year) => {
+    if (unsubs.current[year]) { unsubs.current[year](); delete unsubs.current[year]; }
+    delete cache.current[year];
+  };
+
+  const archiveTahun = async (jenis, year) => {
     year = String(year);
-    if (!user || !firebaseDB) return { ok: false, message: "Firebase belum siap." };
-    const { db: rtdb, ref, get, update } = firebaseDB;
-    let pointOfNoReturn = false;
+    const kontrol = jenis === "kontrol";
+    const label = kontrol ? "Kontrol Bulanan" : "Jurnal Umum (Akuntansi)";
     try {
-      const snap = await get(ref(rtdb, `gwg_data/shared/jurnalUmum/${year}`));
-      const yearData = snap.val();
-      if (!yearData || Object.keys(yearData).length === 0) {
-        return { ok: false, message: `Tidak ada data jurnal tahun ${year} untuk diarsipkan.` };
-      }
-      const recordCount = Object.keys(yearData).length;
-
-      const bulanTahunIni = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-      const semuaBulanTertutup = bulanTahunIni.every(bk => !!(db.saldoAkunBulanan || {})[bk]);
-
-      const archivedAt = new Date().toISOString();
-      const fileData = await gdriveUploadJSON(
-        `gwg_arsip_jurnal_${year}.json`,
-        { year, archivedAt, recordCount, data: yearData },
-        `${loadAppConfig().brand.appName || "App"} - Arsip Jurnal Umum (Akuntansi) tahun ${year}`
-      );
-      if (!fileData?.id) {
-        return { ok: false, message: "Upload arsip jurnal tampak gagal (tidak dapat file ID) — data ASLI di database tidak diubah, aman untuk dicoba lagi." };
-      }
-
-      // Satu penulisan atomik: rules hanya mengizinkan hapus setahun penuh
-      // kalau daftar arsipnya ikut ditulis pada saat yang sama.
-      await update(ref(rtdb, `gwg_data/shared`), {
-        [`jurnalUmum/${year}`]: null,
-        [`jurnalYearsIndex/${year}`]: null,
-        [`jurnalArchiveIndex/${year}`]: {
-          fileId: fileData.id,
-          driveLink: fileData.webViewLink || `https://drive.google.com/file/d/${fileData.id}/view`,
-          archivedAt, recordCount, semuaBulanTertutup,
+      await siapArsip();
+      const hasil = await jalankanArsip(firebaseDB && { ...fbApi(), update: firebaseDB.update }, drive, {
+        jenis, year,
+        namaFile: `gwg_arsip_${kontrol ? "kontrol" : "jurnal"}_${year}.json`,
+        deskripsi: `${loadAppConfig().brand.appName || "App"} - Arsip ${label} tahun ${year}`,
+        cekBoleh: (records) => alasanArsip(jenis, year, records),
+        buatMeta: !kontrol ? null : (data, lama) => {
+          const a = hitungAgregatTahunKontrol(data, db.produk);
+          // "lama" hanya ada bila file arsip sebelumnya sudah dihapus: angkanya dijumlahkan.
+          return {
+            totalTerjualTahun: a.totalTerjualTahun + (lama?.totalTerjualTahun || 0),
+            totalRevTahun: a.totalRevTahun + (lama?.totalRevTahun || 0),
+            totalBonusTahun: a.totalBonusTahun + (lama?.totalBonusTahun || 0),
+            agregatComputedAt: new Date().toISOString(),
+          };
         },
       });
-      pointOfNoReturn = true;
-      const cleanupWarnings = [];
-
-      setDB(prev => {
-        const next = { ...prev, jurnalUmum: (prev.jurnalUmum || []).filter(rec => kontrolYearOf(rec) !== year) };
-        saveLocalDB(next);
-        return next;
-      });
-      await refreshArchivedJurnalYears();
-
-      const baseMsg = `${recordCount} entry jurnal tahun ${year} berhasil diarsipkan ke Google Drive dan dihapus dari database aktif.`;
-      const warnMsg = !semuaBulanTertutup ? ` Perhatian: belum semua bulan tahun ${year} ditutup buku (di-snapshot) — pastikan tidak perlu "Buka Kunci" bulan manapun di tahun ini lagi sebelum mengarsipkan.` : "";
-      return { ok: true, recordCount, semuaBulanTertutup, cleanupWarnings, message: `${baseMsg}${warnMsg}${cleanupWarnings.length ? " Catatan: " + cleanupWarnings.join(" ") : ""}` };
-    } catch (e) {
-      console.warn(`Gagal mengarsipkan jurnal tahun ${year}:`, e);
-      if (pointOfNoReturn) {
-        return { ok: false, partiallyDone: true, message: `Data jurnal tahun ${year} sudah terlanjur terhapus dari database aktif dan sudah tersimpan di Google Drive, tapi ada masalah lanjutan (${e.message}). Cek "jurnalArchiveIndex" — kalau file Drive-nya ada, data AMAN.` };
+      if (!hasil.ok) return hasil;
+      // Hanya listener tabel yang diarsipkan yang dilepas.
+      if (kontrol) {
+        lepasTahun(kontrolYearUnsubsRef, kontrolByYearRef, year);
+        setLoadedKontrolYears(prev => prev.filter(y => y !== year));
+      } else {
+        lepasTahun(jurnalYearUnsubsRef, jurnalByYearRef, year);
       }
-      return { ok: false, message: `Gagal mengarsipkan jurnal: ${e.message}. Data ASLI tidak diubah — aman untuk dicoba lagi.` };
-    }
-  }, [user, db.saldoAkunBulanan, refreshArchivedJurnalYears]);
-
-  // Pindahkan satu tahun data kontrol dari RTDB → Google Drive.
-  // Urutan PENTING demi keamanan data: upload & VERIFIKASI dulu baru hapus
-  // dari RTDB — kalau upload gagal di tengah jalan, data asli di RTDB tidak
-  // disentuh sama sekali (tidak ada risiko kehilangan data).
-  const archiveKontrolYear = useCallback(async (year) => {
-    year = String(year);
-    if (!user || !firebaseDB) return { ok: false, message: "Firebase belum siap." };
-    const { db: rtdb, ref, get, update } = firebaseDB;
-    let pointOfNoReturn = false; // true setelah kontrol/{year} berhasil dihapus dari RTDB
-    try {
-      // 1) Ambil seluruh data tahun ini langsung dari RTDB (bukan dari
-      //    state lokal, supaya akurat walau tahun ini belum/sudah pernah
-      //    dimuat manual di perangkat ini).
-      const snap = await get(ref(rtdb, `gwg_data/shared/kontrol/${year}`));
-      const yearData = snap.val();
-      if (!yearData || Object.keys(yearData).length === 0) {
-        return { ok: false, message: `Tidak ada data kontrol tahun ${year} untuk diarsipkan.` };
-      }
-      const recordCount = Object.keys(yearData).length;
-
-      // 1b) Hitung agregat (pcs terjual/revenue/bonus) tahun ini SEBELUM
-      //     datanya dihapus dari RTDB — supaya Kewajiban Dana Cadangan
-      //     Kumulatif (lihat neracaHelpers.js → hitungDanaCadanganKumulatif)
-      //     tetap akurat walau tahun ini nanti hilang dari db.kontrol aktif.
-      //     Pakai db.produk yang berlaku SAAT INI (harga sekarang) — untuk
-      //     totalTerjualTahun (pcs) ini tidak masalah karena tidak
-      //     bergantung harga sama sekali.
-      const agregatTahunIni = hitungAgregatTahunKontrol(yearData, db.produk);
-
-      // 2) Upload sebagai satu file JSON ke Google Drive. Kalau upload
-      //    gagal (exception dilempar dari dalam gdriveUploadJSON), fungsi
-      //    berhenti di sini lewat catch di bawah — RTDB tidak disentuh.
-      const archivedAt = new Date().toISOString();
-      const fileData = await gdriveUploadJSON(
-        `gwg_arsip_kontrol_${year}.json`,
-        { year, archivedAt, recordCount, data: yearData },
-        `${loadAppConfig().brand.appName || "App"} - Arsip Kontrol Bulanan tahun ${year}`
-      );
-      if (!fileData?.id) {
-        return { ok: false, message: "Upload arsip tampak gagal (tidak dapat file ID) — data ASLI di database tidak diubah, aman untuk dicoba lagi." };
-      }
-
-      // 3) Baru sekarang aman menghapus dari RTDB + hentikan listener
-      //    tahun tsb kalau sedang aktif, dan perbarui index (sekarang
-      //    menyimpan fileId Drive, bukan cuma `true`).
-      await update(ref(rtdb, `gwg_data/shared`), {
-        [`kontrol/${year}`]: null,
-        [`kontrolYearsIndex/${year}`]: null,
-        [`kontrolArchiveIndex/${year}`]: {
-          fileId: fileData.id,
-          driveLink: fileData.webViewLink || `https://drive.google.com/file/d/${fileData.id}/view`,
-          archivedAt, recordCount,
-          totalTerjualTahun: agregatTahunIni.totalTerjualTahun,
-          totalRevTahun: agregatTahunIni.totalRevTahun,
-          totalBonusTahun: agregatTahunIni.totalBonusTahun,
-          agregatComputedAt: archivedAt,
-        },
-      });
-      pointOfNoReturn = true;
-      const cleanupWarnings = [];
-
-      if (kontrolYearUnsubsRef.current[year]) {
-        kontrolYearUnsubsRef.current[year]();
-        delete kontrolYearUnsubsRef.current[year];
-      }
-      delete kontrolByYearRef.current[year];
-      if (jurnalYearUnsubsRef.current[year]) { jurnalYearUnsubsRef.current[year](); delete jurnalYearUnsubsRef.current[year]; }
-      delete jurnalByYearRef.current[year];
-
       await naikkanEpoch();
-
-      // 4) Bersihkan tahun ini dari state lokal (db.kontrol gabungan)
-      //    supaya UI tidak lagi menampilkan data yang sudah dipindah.
-      setLoadedKontrolYears(prev => prev.filter(y => y !== year));
       setDB(prev => {
-        const next = { ...prev, kontrol: prev.kontrol.filter(rec => kontrolYearOf(rec) !== year) };
+        const next = { ...prev, [jenis]: (prev[jenis] || []).filter(rec => kontrolYearOf(rec) !== year) };
         saveLocalDB(next);
         return next;
       });
-      await refreshArchivedYears();
-
-      const baseMsg = `${recordCount} data kontrol tahun ${year} berhasil diarsipkan ke Google Drive dan dihapus dari database aktif.`;
-      const message = cleanupWarnings.length > 0
-        ? `${baseMsg} Namun ada langkah pembersihan tambahan yang gagal: ${cleanupWarnings.join(" ")}`
-        : baseMsg;
-      return { ok: true, recordCount, cleanupWarnings, message };
+      await (kontrol ? refreshArchivedYears() : refreshArchivedJurnalYears());
+      return { ok: true, message: `${hasil.recordCount} data ${label} tahun ${year} diarsipkan ke Google Drive dan dihapus dari database aktif.` };
     } catch (e) {
-      console.warn(`Gagal mengarsipkan tahun ${year}:`, e);
-      if (pointOfNoReturn) {
-        // Data live SUDAH terhapus (dan sudah tersimpan aman di Drive) —
-        // jangan lagi bilang "data ASLI tidak diubah", supaya admin tidak
-        // salah kira proses belum jalan sama sekali dan mengulang upload.
-        return { ok: false, partiallyDone: true, message: `Data kontrol tahun ${year} sudah terlanjur terhapus dari database aktif dan sudah tersimpan di Google Drive, tapi ada masalah lanjutan (${e.message}). Cek menu "Riwayat Arsip" — kalau file Drive-nya ada, data AMAN, tidak perlu upload ulang.` };
-      }
-      return { ok: false, message: `Gagal mengarsipkan: ${e.message}. Data ASLI tidak diubah — aman untuk dicoba lagi.` };
+      console.warn(`Gagal mengarsipkan ${jenis} ${year}:`, e);
+      return { ok: false, message: `Gagal mengarsipkan: ${e.message}. Cek daftar arsip sebelum mengulang.` };
     }
-  }, [user, refreshArchivedYears, db.produk]);
+  };
+  const archiveJurnalTahun = (year) => archiveTahun("jurnalUmum", year);
+  const archiveKontrolYear = (year) => archiveTahun("kontrol", year);
+
+  const pulihkanArsip = async (jenis, year) => {
+    year = String(year);
+    try {
+      await siapArsip();
+      const hasil = await jalankanPulihkanArsip({ ...fbApi(), update: firebaseDB.update }, drive, { jenis, year });
+      if (hasil.ok) {
+        await naikkanEpoch();
+        loadKontrolYear(year);
+        await refreshArchivedYears();
+        await refreshArchivedJurnalYears();
+      }
+      return hasil;
+    } catch (e) {
+      return { ok: false, message: `Gagal memulihkan arsip: ${e.message}` };
+    }
+  };
+
+  const exportArsipJurnal = async (year) => {
+    try {
+      const { db: rtdb, ref, get } = firebaseDB;
+      const entry = (await get(ref(rtdb, `gwg_data/shared/jurnalArchiveIndex/${year}`))).val();
+      const parsed = await gdriveDownloadJSON(entry.fileId);
+      await downloadJSON(`arsip_jurnal_${year}`, mapToArr(parsed.data || {}));
+      return { ok: true, message: `Arsip jurnal ${year} diunduh.` };
+    } catch (e) {
+      return { ok: false, message: `Gagal mengunduh arsip jurnal: ${e.message}. File hanya bisa dibuka oleh akun yang mengarsipkan.` };
+    }
+  };
 
   // Unduh & baca isi satu file arsip dari Drive — HANYA UNTUK DILIHAT/
   // DIEXPORT, tidak ditulis balik ke db.kontrol aktif (supaya tidak
@@ -2305,15 +2234,26 @@ export function useDB(user) {
     if (!firebaseDB) return { ok: false, message: "Firebase belum siap." };
     if (!entry?.fileId) return { ok: false, message: "Data arsip tahun ini tidak ditemukan di index." };
     try {
+      if (!await gdriveFileAda(entry.fileId)) {
+        return { ok: false, message: "File arsip tidak terlihat dari akun ini. Hapus dengan akun yang dulu mengarsipkan. Tidak ada yang diubah." };
+      }
+      let { totalTerjualTahun, totalRevTahun, totalBonusTahun } = entry;
+      if (totalTerjualTahun === undefined) {
+        const parsed = await gdriveDownloadJSON(entry.fileId);
+        ({ totalTerjualTahun, totalRevTahun, totalBonusTahun } = hitungAgregatTahunKontrol(parsed.data || {}, db.produk));
+      }
       await gdriveDeleteFile(entry.fileId);
       const { db: rtdb, ref, set } = firebaseDB;
-      await set(ref(rtdb, `gwg_data/shared/kontrolArchiveIndex/${year}`), null);
+      // Angka ringkasan dipertahankan supaya Dana Cadangan Kumulatif tidak turun.
+      await set(ref(rtdb, `gwg_data/shared/kontrolArchiveIndex/${year}`), {
+        dihapus: true, archivedAt: entry.archivedAt, totalTerjualTahun, totalRevTahun, totalBonusTahun,
+      });
       await refreshArchivedYears();
       return { ok: true };
     } catch (e) {
       return { ok: false, message: `Gagal menghapus arsip dari Google Drive: ${e.message}` };
     }
-  }, [refreshArchivedYears]);
+  }, [refreshArchivedYears, db.produk]);
 
   // Ambil daftar email yang sedang diblokir (sudah dihapus admin) dari
   // Firebase, supaya bisa ditampilkan & dikelola di UI Tab Pengguna.
@@ -2438,7 +2378,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, arsipDihapus };
 }
 
 

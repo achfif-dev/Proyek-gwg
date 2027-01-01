@@ -510,7 +510,7 @@ export default function GWGSuperApp() {
     return () => { cancelled = true; };
   }, [fbReady, user]);
 
-  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears } = useDB(user);
+  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, arsipDihapus } = useDB(user);
   const fbConnected = useFirebaseConnected(user);
   const analytics = useAnalytics(db);
   const ukuran = ukuranTampilan(db);
@@ -1666,7 +1666,7 @@ export default function GWGSuperApp() {
                 <div style={{ fontSize:12, color:T.gray400 }}>Tidak ada tahun yang bisa diarsipkan saat ini.</div>
               )}
               {availableKontrolYears.filter(y => !archivedKontrolYears.includes(y)).map(y => (
-                <Btn key={`arch-${y}`} variant="secondary" size="sm" disabled={archivingYear === y}
+                <Btn key={`arch-${y}`} variant="secondary" size="sm" disabled={archivingYear !== null || !!alasanArsip("kontrol", y)} title={alasanArsip("kontrol", y) || ""}
                   icon={archivingYear === y ? Icon.refresh : Icon.archive}
                   onClick={async () => {
                     if (!confirm(`Arsipkan data kontrol tahun ${y}?\n\nData akan dipindah ke Google Drive Anda dan dihapus dari database aktif (tetap bisa dilihat/diexport lagi kapan saja dari daftar arsip). Anda mungkin diminta login/izin akses Google Drive.`)) return;
@@ -1680,6 +1680,9 @@ export default function GWGSuperApp() {
                 </Btn>
               ))}
             </div>
+            {availableKontrolYears.filter(y => !archivedKontrolYears.includes(y) && alasanArsip("kontrol", y)).map(y => (
+              <div key={`why-${y}`} style={{ fontSize:11, color:T.gray400, marginBottom:6 }}>{y}: {alasanArsip("kontrol", y)}</div>
+            ))}
             {archiveMsg && (
               <div style={{ display:"flex", alignItems:"center", gap:6, padding:"10px 14px", borderRadius:8, marginBottom:16, fontSize:12,
                 background: archiveMsg.ok ? T.greenLt : "#FEE2E2", color: archiveMsg.ok ? T.green : "#991B1B" }}>
@@ -1696,6 +1699,14 @@ export default function GWGSuperApp() {
                     <div key={`archrow-${y}`} style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap",
                       padding:"8px 10px", borderRadius:8, background:T.gray50, border:`1px solid ${T.gray200}` }}>
                       <span style={{ fontSize:13, fontWeight:600, flex:1, display:"flex", alignItems:"center", gap:5 }}><Icon.calendar size={13} strokeWidth={2}/> Tahun {y}</span>
+                      {arsipDihapus.includes(y) ? <span style={{ fontSize:12, color:T.gray400 }}>File sudah dihapus</span> : <>
+                      {isManajer && <Btn variant="secondary" size="sm" disabled={archivingYear !== null} icon={Icon.refresh}
+                        onClick={async () => {
+                          if (!confirm(`Pulihkan data kontrol tahun ${y} ke database aktif?`)) return;
+                          setArchivingYear(y);
+                          setArchiveMsg(await pulihkanArsip("kontrol", y));
+                          setArchivingYear(null);
+                        }}>Pulihkan</Btn>}
                       <Btn variant="secondary" size="sm" icon={Icon.eye}
                         onClick={async () => {
                           setViewArchiveYear(y);
@@ -1716,6 +1727,7 @@ export default function GWGSuperApp() {
                           setExportingArchiveYear(null);
                         }}>{exportingArchiveYear === y ? "Menyiapkan..." : "Export Excel"}</Btn>
                       <Btn variant="danger" size="sm" icon={Icon.delete} onClick={() => { setDeleteArchiveConfirmYear(y); setDeleteArchiveConfirmText(""); }}>Hapus</Btn>
+                      </>}
                     </div>
                   ))}
                 </div>
@@ -1727,7 +1739,7 @@ export default function GWGSuperApp() {
               Sama seperti arsip data Kontrol — memindahkan seluruh entry <b>jurnalUmum</b> satu tahun (termasuk yang
               sudah dibatalkan/void, untuk audit trail lengkap) ke Google Drive lalu menghapusnya dari database aktif.
               Sebaiknya HANYA arsipkan tahun yang seluruh bulannya sudah Tutup Buku, dan pastikan tidak akan
-              "Buka Kunci" bulan manapun di tahun itu lagi — setelah diarsipkan, data harus direstore dulu dari Drive
+              "Buka Kunci" bulan manapun di tahun itu lagi — setelah diarsipkan, data harus dipulihkan dulu lewat tombol Pulihkan
               kalau suatu saat perlu dibuka kembali.
             </div>
             <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:12 }}>
@@ -1737,7 +1749,7 @@ export default function GWGSuperApp() {
                   .filter(y => y !== currentYear && !archivedJurnalYears.includes(y)).sort();
                 if (jurnalYears.length === 0) return <div style={{ fontSize:12, color:T.gray400 }}>Tidak ada tahun jurnal (selain tahun berjalan) yang bisa diarsipkan saat ini.</div>;
                 return jurnalYears.map(y => (
-                  <Btn key={`arch-jurnal-${y}`} variant="secondary" size="sm" disabled={archivingJurnalYear === y}
+                  <Btn key={`arch-jurnal-${y}`} variant="secondary" size="sm" disabled={archivingJurnalYear !== null || !!alasanArsip("jurnalUmum", y)} title={alasanArsip("jurnalUmum", y) || ""}
                     icon={archivingJurnalYear === y ? Icon.refresh : Icon.archive}
                     onClick={async () => {
                       if (!confirm(`Arsipkan seluruh jurnal umum tahun ${y}?\n\nData akan dipindah ke Google Drive Anda dan dihapus dari database aktif. Pastikan tahun ini tidak akan dibuka/dikoreksi lagi (Buka Kunci) sebelum melanjutkan.`)) return;
@@ -1760,8 +1772,21 @@ export default function GWGSuperApp() {
               </div>
             )}
             {archivedJurnalYears.length > 0 && (
-              <div style={{ fontSize:12, color:T.gray400, marginBottom:16 }}>
-                Tahun jurnal yang sudah diarsipkan: {archivedJurnalYears.join(", ")}
+              <div style={{ display:"flex", flexDirection:"column", gap:6, marginBottom:16 }}>
+                {archivedJurnalYears.map(y => (
+                  <div key={`jr-${y}`} style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+                    <span style={{ fontSize:13, fontWeight:600, flex:1 }}>Jurnal {y}</span>
+                    <Btn variant="secondary" size="sm" icon={Icon.download}
+                      onClick={async () => setArchiveJurnalMsg(await exportArsipJurnal(y))}>Unduh</Btn>
+                    {isAdmin && <Btn variant="secondary" size="sm" disabled={archivingJurnalYear !== null} icon={Icon.refresh}
+                      onClick={async () => {
+                        if (!confirm(`Pulihkan jurnal tahun ${y}? Kunci Tutup Buku tahun itu dibuka sementara lalu dipasang lagi. Jangan tutup aplikasi selama proses.`)) return;
+                        setArchivingJurnalYear(y);
+                        setArchiveJurnalMsg(await pulihkanArsip("jurnalUmum", y));
+                        setArchivingJurnalYear(null);
+                      }}>Pulihkan</Btn>}
+                  </div>
+                ))}
               </div>
             )}
 
@@ -1959,6 +1984,7 @@ export default function GWGSuperApp() {
                   setRestoreTarget(null);
                   setRestoreConfirmText("");
                   setShowBackup(false);
+                  if (result?.ok && result.message) alert(result.message);
                   if (result && result.ok === false) {
                     alert("Restore SEBAGIAN gagal!\n\n" + result.message);
                   } else {
