@@ -150,6 +150,7 @@ export function useDB(user) {
   // Muat awal ditahan (pelindung salinan lokal) sambil terhubung: UI harus tetap menandai "belum lengkap".
   const [muatTertahan, setMuatTertahan] = useState(false);
   const tertahanRef = useRef(new Set());
+  const [caraMuat, setCaraMuat] = useState({});        // delta: penuh/susulan + lama
   const [belumMuat, setBelumMuat] = useState([]);      // tabel tanpa snapshot pertama
   const [daftarTertahan, setDaftarTertahan] = useState([]); // tabel yang ditahan / menyusul
   const muatAwalSelesaiRef = useRef(false);
@@ -389,6 +390,7 @@ export function useDB(user) {
           setTertahan(`delta-${label}`, true); // tampilkan "masih sinkron" sampai susulan selesai
           berhenti = pasangDelta({
             tuntas: () => setTertahan(`delta-${label}`, false),
+            lapor: (t) => setCaraMuat(p => ({ ...p, [label]: t })),
             fb: firebaseDB, base: "gwg_data/shared", path, tanda, epoch: epochDelta, terapkan, siap,
             simpanan: { baca: () => idbGet(`gwg_delta_${label}`).catch(() => null), tulis: (v) => idbSet(`gwg_delta_${label}`, v) },
             jumlahLokal: () => lokal().length,
@@ -2407,7 +2409,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, menungguSinkron: [...belumMuat, ...daftarTertahan], lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, menungguSinkron: [...belumMuat, ...daftarTertahan], rincianSinkron: Object.entries(caraMuat).map(([k, v]) => `${k}: ${v}`), lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
 }
 
 

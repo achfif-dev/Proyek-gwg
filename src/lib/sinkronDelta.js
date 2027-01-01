@@ -21,6 +21,11 @@ export const perluPenuh = ({ state, epoch, jumlahLokal, sekarang }) =>
   !state || state.v !== 2 || state.epoch !== epoch || !jumlahLokal || sekarang - state.penuhAt > PENUH_TIAP_MS;
 
 // Terapkan hasil ke array. `ubah` = { id: record | null }.
+// Alasan unduh penuh (untuk penanda sinkron). Urutannya sama dengan perluPenuh.
+export const alasanPenuh = ({ state, epoch, jumlahLokal }) =>
+  !state ? "belum ada catatan sinkron" : state.v !== 2 ? "versi catatan lama" : state.epoch !== epoch ? "epoch berubah"
+    : !jumlahLokal ? "salinan HP kosong" : "lebih dari 7 hari";
+
 export function terapkanUbah(arr, ubah) {
   const map = new Map((arr || []).map((r) => [String(r.id), r]));
   for (const [id, rec] of Object.entries(ubah)) { if (rec == null) map.delete(id); else map.set(id, rec); }
@@ -29,7 +34,10 @@ export function terapkanUbah(arr, ubah) {
 
 // fb: { ref, onValue, onChildAdded, onChildChanged, query, orderByValue, startAt, db }
 // terapkan({ penuh, data }) → Promise, selesai setelah salinan lokal tersimpan.
-export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLokal, terlindung, terapkan, siap, tuntas = () => {}, pulih = () => {}, galat, sekarang = () => Date.now() }) {
+export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLokal, terlindung, terapkan, siap, tuntas = () => {}, pulih = () => {}, galat, lapor = () => {}, sekarang = () => Date.now() }) {
+  const awal = Date.now();
+  const lama = () => `${Math.round((Date.now() - awal) / 1000)} dtk`;
+  let cara = "";
   let mati = false;
   const lepas = [];
   const sekali = (r) => new Promise((ok, gagal) => fb.onValue(r, (s) => ok(s.val()), gagal, { onlyOnce: true }));
@@ -62,8 +70,10 @@ export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLoka
       pulih(); // pengambilan berhasil → galat sementara tabel ini hilang
     };
     // Susulan pertama diambil utuh, supaya kita tahu kapan "sinkron" benar-benar selesai.
-    await ambil(Object.entries((await sekali(q)) || {}).map(([id, t]) => [id, Number(t) || 0]));
+    const susulan = Object.entries((await sekali(q)) || {}).map(([id, t]) => [id, Number(t) || 0]);
+    await ambil(susulan);
     if (mati) return;
+    lapor(`${cara || "susulan"}, ${susulan.length} perubahan, ${lama()}`);
     tuntas();
     let antre = new Map(), tunda = null, jalan = Promise.resolve();
     const terima = (s) => {
@@ -87,7 +97,10 @@ export function pasangDelta({ fb, base, path, tanda, epoch, simpanan, jumlahLoka
     if (jumlah) siap(); // salinan lokal langsung bisa dipakai
     const mulai = sekarang() + geser; // jam SERVER: jam HP bisa meleset
     if (!perluPenuh({ state, epoch, jumlahLokal: jumlah, sekarang: mulai })) return ikuti(state);
+    cara = `UNDUH PENUH (${alasanPenuh({ state, epoch, jumlahLokal: jumlah })})`;
+    lapor(`${cara}, berjalan`);
     const data = (await sekali(acu(path))) || {}; // utuh atau tidak sama sekali
+    cara += ` ${Object.keys(data).length} record, terunduh ${lama()}`;
     if (mati) return;
     await terapkan({ penuh: true, data, lindung: await terlindung() });
     const baru = { v: 2, epoch, kursor: mulai - MARGIN_MS, penuhAt: mulai };

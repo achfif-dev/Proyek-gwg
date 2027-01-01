@@ -22,7 +22,7 @@ export function teksKendala(err) {
 // pemanggil baru BOLEH mengambil alih — kalau tidak, semua flush berikutnya
 // langsung keluar dan antrean macet sampai aplikasi di-refresh.
 // Nama tabel yang belum selesai, supaya sumber "Sinkronisasi..." yang lama kelihatan.
-const teksMenunggu = (m) => (m?.length ? `\n\nMenunggu: ${m.join(", ")}` : "");
+const teksMenunggu = (m, r) => (m?.length ? `\n\nMenunggu: ${m.join(", ")}` : "") + (r?.length ? `\n\nCara muat:\n${r.join("\n")}` : "");
 
 export function keputusanFlush({ berjalan, mulai, now, staleMs = 90000 }) {
   if (!berjalan) return "mulai";
@@ -32,7 +32,7 @@ export function keputusanFlush({ berjalan, mulai, now, staleMs = 90000 }) {
 export function deriveSyncStatus({
   isOnline = true, fbConnected = null, writeDeniedCount = 0, syncError = null,
   pendingSync = 0, sendProgressAt = null, now = Date.now(),
-  syncing = false, dataStillSyncing = false, menunggu = [], lastSendOk = null, lastSync = null, sendError = null,
+  syncing = false, dataStillSyncing = false, menunggu = [], rincian = [], lastSendOk = null, lastSync = null, sendError = null,
 } = {}) {
   const lastSyncMs = lastSync instanceof Date ? lastSync.getTime() : (lastSync || null);
 
@@ -69,17 +69,17 @@ export function deriveSyncStatus({
   }
   if (syncing) {
     return { key: "memuat", level: "info", icon: "refresh", spin: true, count: 0,
-      label: "Sinkronisasi...", title: "Sedang memuat data dari cloud — di jaringan lambat ini bisa makan waktu." + teksMenunggu(menunggu) };
+      label: "Sinkronisasi...", title: "Sedang memuat data dari cloud — di jaringan lambat ini bisa makan waktu." + teksMenunggu(menunggu, rincian) };
   }
   if (dataStillSyncing) {
     return { key: "memuat-latar", level: "info", icon: "refresh", spin: true, count: 0,
-      label: "Memuat data...", title: "Data masih mengalir di latar belakang — angka di Dashboard/Kontrol bisa masih bertambah." + teksMenunggu(menunggu) };
+      label: "Memuat data...", title: "Data masih mengalir di latar belakang — angka di Dashboard/Kontrol bisa masih bertambah." + teksMenunggu(menunggu, rincian) };
   }
   const terima = jam(lastSyncMs), kirim = jam(lastSendOk);
   const terbaru = jam(Math.max(lastSyncMs || 0, lastSendOk || 0) || null);
   return { key: "ok", level: "ok", icon: "cloud", spin: false, count: 0,
     label: terbaru ? `Sinkron ${terbaru}` : "Terhubung",
-    title: `Terhubung ke server.${terima ? ` Data terakhir diterima ${terima}.` : ""}${kirim ? ` Perubahan terakhir terkirim ${kirim}.` : ""}` };
+    title: `Terhubung ke server.${terima ? ` Data terakhir diterima ${terima}.` : ""}${kirim ? ` Perubahan terakhir terkirim ${kirim}.` : ""}` + teksMenunggu([], rincian) };
 }
 
 // Pelindung MUAT AWAL: kapan hasil dari server boleh MENIMPA salinan lokal (toko/kontrol).

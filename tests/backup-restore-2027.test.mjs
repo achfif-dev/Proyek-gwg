@@ -1,3 +1,4 @@
+import { alasanPenuh } from "../src/lib/sinkronDelta.js";
 import { tandaUntuk } from "../src/lib/sinkronDelta.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -72,4 +73,8 @@ test("tulis massal: satu update per paket, jatuh ke per record bila paket ditola
 
 test("lokasi kunjungan ikut sinkron inkremental", () => {
   assert.equal(tandaUntuk("lokasiKunjungan/K1", true), "_ubah/lokasiKunjungan/K1");
+});
+
+test("alasan unduh penuh terbaca", () => {
+  assert.equal(alasanPenuh({ state: { v: 2, epoch: 1 }, epoch: 2, jumlahLokal: 1 }), "epoch berubah");
 });

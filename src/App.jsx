@@ -510,7 +510,7 @@ export default function GWGSuperApp() {
     return () => { cancelled = true; };
   }, [fbReady, user]);
 
-  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, menungguSinkron, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus } = useDB(user);
+  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, menungguSinkron, rincianSinkron, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus } = useDB(user);
   // Selama restore berjalan: cegah tab ditutup/di-refresh tanpa sadar.
   useEffect(() => {
     if (!kemajuanRestore) return;
@@ -1225,7 +1225,7 @@ export default function GWGSuperApp() {
                   <span className="gw-header-tagline">{brand.tagline}</span>
                   <SyncIndicator isOnline={isOnline} fbConnected={fbConnected} writeDeniedCount={writeDenied?.length || 0}
                       syncError={syncError} pendingSync={pendingSync} sendProgressAt={sendProgressAt}
-                      syncing={syncing} menunggu={menungguSinkron} dataStillSyncing={dataStillSyncing} lastSendOk={lastSendOk} lastSync={lastSync} sendError={sendError}
+                      syncing={syncing} menunggu={menungguSinkron} rincian={rincianSinkron} dataStillSyncing={dataStillSyncing} lastSendOk={lastSendOk} lastSync={lastSync} sendError={sendError}
                       onKirimSekarang={kirimSekarang} getRingkasAntrean={getRingkasAntrean}
                       onDenied={() => document.getElementById("gw-banner-ditolak")?.scrollIntoView({ behavior: "smooth", block: "center" })} />
                   {user && (
