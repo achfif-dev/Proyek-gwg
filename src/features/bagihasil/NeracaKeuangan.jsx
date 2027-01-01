@@ -19,7 +19,7 @@ import { akuntansiBerlaku, akuntansiAktif, SECTION_AKUNTANSI } from "../../lib/a
 
 const todayStr = () => tglLokal();
 
-export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord, config, saveConfig, akuntansi, revPeriode, periodeMode, PERIODE_LABELS, bounds, analytics, totalArsipPcsTerjual, recalcArchivedYearAgregat, postJurnal, voidJurnal, createdBy, bisaBukaKunci }) {
+export function NeracaKeuangan({ cekJurnalTerarsip, db, save, addRecord, updateRecord, deleteRecord, config, saveConfig, akuntansi, revPeriode, periodeMode, PERIODE_LABELS, bounds, analytics, totalArsipPcsTerjual, recalcArchivedYearAgregat, postJurnal, voidJurnal, createdBy, bisaBukaKunci }) {
   // ✅ FIX: sebelumnya pakai useState biasa, jadi tiap refresh (tombol
   // header/APK maupun reload browser) sub-bagian Neraca (Ringkasan/Kas/Stok/
   // Amortisasi) selalu balik ke "ringkasan" walau user sedang di bagian lain
@@ -585,8 +585,15 @@ export function NeracaKeuangan({ db, save, addRecord, updateRecord, deleteRecord
     }
     setCatatanTutupBuku("");
   }
-  function bukaKunciBulan(id) {
+  async function bukaKunciBulan(id) {
     if (!bisaBukaKunci) return alert("Buka Kunci hanya bisa dilakukan Admin.");
+    // Tanpa jurnal mentah, saldo bulan ini tidak bisa dihitung ulang.
+    const tahun = String(id).slice(0, 4);
+    try {
+      if (await cekJurnalTerarsip?.(tahun)) return alert(`Jurnal tahun ${tahun} sudah diarsipkan. Pulihkan dulu dari arsip sebelum membuka kunci.`);
+    } catch {
+      return alert("Status arsip tidak bisa diperiksa. Pastikan online, lalu coba lagi.");
+    }
     if (!confirm(`Buka kunci periode ${id}? Data di bulan ini akan bisa diubah lagi.`)) return;
     voidJurnalSumberAman("tutupBuku-amortisasi", id, `Buka kunci periode ${id}`);
     voidJurnalSumberAman("danaCadangan-apropriasi", id, `Buka kunci periode ${id}`);

@@ -20,13 +20,12 @@ export function alasanTidakBolehArsip(jenis, year, { now = new Date(), tutupBuku
     records.forEach(r => { const b = String(r?.bulanKey || r?.tanggal || "").slice(0, 7); if (b.startsWith(`${year}-`)) wajib.add(b); });
   }
   if (y === ini - 1) {
+    if (now.getMonth() < 3) return `Tahun ${year} masih dipakai untuk rekap akhir tahun (bisa diarsipkan mulai April).`;
     if (mulaiAkuntansi) {
       for (let m = 1; m <= 12; m++) {
         const b = `${year}-${String(m).padStart(2, "0")}`;
         if (b >= mulaiAkuntansi.slice(0, 7)) wajib.add(b);
       }
-    } else if (now.getMonth() < 3) {
-      return `Tahun ${year} masih dipakai untuk rekap akhir tahun (bisa diarsipkan mulai April).`;
     }
   }
   const belum = [...wajib].filter(b => !tertutup.has(b)).sort();
@@ -35,6 +34,8 @@ export function alasanTidakBolehArsip(jenis, year, { now = new Date(), tutupBuku
 
 const baca = async (fb, p) => (await fb.get(fb.ref(fb.rtdb, `${BASE}/${p}`))).val();
 
+export const jurnalTahunTerarsip = async (fb, year) => !!(await baca(fb, `jurnalArchiveIndex/${year}`));
+
 // Unggah → unduh ulang & cocokkan → baca ulang server → baru hapus.
 export async function jalankanArsip(fb, drive, { jenis, year, namaFile, deskripsi, buatMeta, cekBoleh }) {
   const [idxTahun, idxArsip] = INDEKS[jenis];
@@ -42,6 +43,10 @@ export async function jalankanArsip(fb, drive, { jenis, year, namaFile, deskrips
   if (!data || !Object.keys(data).length) return { ok: false, message: `Tidak ada data tahun ${year} untuk diarsipkan.` };
   const alasan = cekBoleh?.(Object.values(data));
   if (alasan) return { ok: false, message: alasan };
+  // Dibaca dari server: daftar arsip di perangkat ini bisa basi.
+  if ((await baca(fb, `${idxArsip}/${year}`))?.fileId) {
+    return { ok: false, message: `Tahun ${year} sudah punya file arsip. Pulihkan dulu dari arsip, baru arsipkan ulang.` };
+  }
 
   const archivedAt = new Date().toISOString();
   const recordCount = Object.keys(data).length;

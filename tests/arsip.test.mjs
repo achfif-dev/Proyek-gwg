@@ -26,9 +26,11 @@ const isi = { kontrol: { 2025: { K1: { id: "K1", tokoId: "T", tanggal: "2025-03-
 const opsi = { jenis: "kontrol", year: "2025", namaFile: "x" };
 
 test("syarat arsip", () => {
-  const now = new Date(2027, 0, 1);
+  const now = new Date(2027, 3, 1);
+  const januari = new Date(2027, 0, 1);
+  assert.ok(alasanTidakBolehArsip("kontrol", "2026", { now: januari, mulaiAkuntansi: "2027-01-01" }));
   assert.ok(alasanTidakBolehArsip("kontrol", "2027", { now }));
-  assert.ok(alasanTidakBolehArsip("kontrol", "2026", { now }));
+  assert.equal(alasanTidakBolehArsip("kontrol", "2026", { now }), null);
   assert.equal(alasanTidakBolehArsip("kontrol", "2025", { now }), null);
   const tutupBuku = Array.from({ length: 12 }, (_, i) => ({ id: `2026-${String(i + 1).padStart(2, "0")}` }));
   assert.equal(alasanTidakBolehArsip("kontrol", "2026", { now, mulaiAkuntansi: "2026-01-01", tutupBuku }), null);
@@ -58,4 +60,12 @@ test("dibatalkan bila isi file di Drive rusak", async () => {
   s.drive.unduh = async () => ({ data: {} });
   assert.equal((await jalankanArsip(s.fb, s.drive, opsi)).ok, false);
   assert.ok(s.pohon.kontrol[2025].K1);
+});
+
+test("arsip ulang ditolak selama file arsip lama masih tercatat", async () => {
+  const s = palsu(isi);
+  await jalankanArsip(s.fb, s.drive, opsi);
+  s.pohon.kontrol = { 2025: { K9: { id: "K9" } } };
+  assert.equal((await jalankanArsip(s.fb, s.drive, opsi)).ok, false);
+  assert.ok(s.pohon.kontrol[2025].K9);
 });

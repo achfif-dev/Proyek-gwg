@@ -510,7 +510,7 @@ export default function GWGSuperApp() {
     return () => { cancelled = true; };
   }, [fbReady, user]);
 
-  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, arsipDihapus } = useDB(user);
+  const { db, addRecord: rawAddRecord, updateRecord: rawUpdateRecord, deleteRecord: rawDeleteRecord, resetDB: rawResetDB, save: rawSave, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, seedDaftarAkunJikaKosong, postJurnal, voidJurnal, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus } = useDB(user);
   const fbConnected = useFirebaseConnected(user);
   const analytics = useAnalytics(db);
   const ukuran = ukuranTampilan(db);
@@ -1512,7 +1512,7 @@ export default function GWGSuperApp() {
           )}
           {canAccessTab("bagihasil",{ isAdmin, isManajer }) && (
             <PanelTab aktif={activeTab==="bagihasil"} fallback={<TabLoadingFallback />}>
-              <TabBagiHasil bisaBukaKunci={isAdmin} db={db} analytics={analytics} save={save} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord}
+              <TabBagiHasil cekJurnalTerarsip={cekJurnalTerarsip} bisaBukaKunci={isAdmin} db={db} analytics={analytics} save={save} addRecord={addRecord} updateRecord={updateRecord} deleteRecord={deleteRecord}
                 archivedKontrolYears={archivedKontrolYears} tahunBelumDimuat={tahunBelumDimuatSemua} onMuatTahun={loadKontrolYear} archivedKontrolAgregat={archivedKontrolAgregat}
                 recalcArchivedYearAgregat={recalcArchivedYearAgregat} totalArsipPcsTerjual={totalArsipPcsTerjual}
                 postJurnal={postJurnal} voidJurnal={voidJurnal} createdBy={user?.email || null} />

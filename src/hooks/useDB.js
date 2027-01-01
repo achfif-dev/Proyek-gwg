@@ -17,7 +17,7 @@ import { setTahunKontrolTidakTerlihat, LIST_TABLES, arrToMap, mapToArr, kontrolY
 import { DEFAULT_DAFTAR_AKUN, buatEntryJurnal, buatEntryPembalik } from "../lib/akuntansiHelpers";
 import { isSuperAdminEmail } from "../config/superAdmin";
 import { gdriveUploadJSON, gdriveDownloadJSON, gdriveDeleteFile, gdriveFileAda, getGDriveAccessToken } from "../lib/googleDrive";
-import { jalankanArsip, jalankanPulihkanArsip, alasanTidakBolehArsip } from "../lib/arsip";
+import { jalankanArsip, jalankanPulihkanArsip, alasanTidakBolehArsip, jurnalTahunTerarsip } from "../lib/arsip";
 import { tanggalMulaiAkuntansi } from "../lib/akuntansiAktif";
 import { downloadJSON } from "../lib/fileSave";
 import { ambilSnapshotServer, simpanBackupCloud, daftarBackupMeta, ambilIsiBackup, jalankanReset, jalankanRestore, snapshotKosong } from "../lib/backupRestore";
@@ -2143,6 +2143,8 @@ export function useDB(user) {
     }
   };
 
+  const cekJurnalTerarsip = async (year) => firebaseDB ? jurnalTahunTerarsip(fbApi(), year) : false;
+
   const exportArsipJurnal = async (year) => {
     try {
       const { db: rtdb, ref, get } = firebaseDB;
@@ -2378,7 +2380,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, arsipDihapus };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
 }
 
 
