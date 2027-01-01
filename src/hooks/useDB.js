@@ -151,6 +151,15 @@ export function useDB(user) {
   const [muatTertahan, setMuatTertahan] = useState(false);
   const tertahanRef = useRef(new Set());
   const [caraMuat, setCaraMuat] = useState({});        // delta: penuh/susulan + lama
+  // Total waktu HP macet (tugas > 50 md) sejak aplikasi dibuka, untuk diagnosa.
+  const sibukRef = useRef(0);
+  useEffect(() => {
+    try {
+      const o = new PerformanceObserver(l => l.getEntries().forEach(e => { sibukRef.current += e.duration; }));
+      o.observe({ type: "longtask", buffered: true });
+      return () => o.disconnect();
+    } catch { return undefined; } // browser lama: lewati
+  }, []);
   const [belumMuat, setBelumMuat] = useState([]);      // tabel tanpa snapshot pertama
   const [daftarTertahan, setDaftarTertahan] = useState([]); // tabel yang ditahan / menyusul
   const muatAwalSelesaiRef = useRef(false);
@@ -732,6 +741,8 @@ export function useDB(user) {
             const next = { ...prev };
             if (LIST_TABLES.includes(key)) next[key] = mapToArr(val);
             else next[key] = val ?? ((key === "stokAwal" || key === "daftarAkun" || key === "saldoAkunBulanan") ? {} : null);
+            // Sama persis dengan salinan lokal: jangan gambar ulang & simpan ulang.
+            if (JSON.stringify(next[key]) === JSON.stringify(prev[key])) return prev;
             saveLocalDB(next);
             return next;
           });
@@ -2409,7 +2420,7 @@ export function useDB(user) {
   // produkHpp kosong, jadi `db` yang keluar sama persis dengan state (tanpa hargaModal).
   const produkGabung = useMemo(() => gabungkanHppKeProduk(db.produk, db.produkHpp), [db.produk, db.produkHpp]);
   const dbGabung = useMemo(() => (produkGabung === db.produk ? db : { ...db, produk: produkGabung }), [db, produkGabung]);
-  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, menungguSinkron: [...belumMuat, ...daftarTertahan], rincianSinkron: Object.entries(caraMuat).map(([k, v]) => `${k}: ${v}`), lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
+  return { db: dbGabung, addRecord, updateRecord, deleteRecord, resetDB, updateStokToko, save, syncing, menungguSinkron: [...belumMuat, ...daftarTertahan], rincianSinkron: [...Object.entries(caraMuat).map(([k, v]) => `${k}: ${v}`), `HP sibuk: ${Math.round(sibukRef.current / 1000)} dtk`], lastSync, lastSendOk, sendProgressAt, sendError, syncError, writeDenied, clearWriteDenied, retryDenied, discardDenied, exportDenied, kirimSekarang, getRingkasAntrean, pindahIdPengguna, eksporPenuh, pendingSync, cloudLoaded, dataStillSyncing: dataStillSyncing || muatTertahan, backupNow, listBackups, muatIsiBackup, restoreBackup, kemajuanRestore, deletedUsersRef, listDeletedUsers, restoreDeletedUser, loadedKontrolYears, availableKontrolYears, loadKontrolYear, runKontrolYearMigration, archivedKontrolYears, archiveKontrolYear, viewArchivedKontrolYear, exportArchivedKontrolYear, deleteArchivedKontrolYear, archivedKontrolAgregat, recalcArchivedYearAgregat, totalArsipPcsTerjual, postJurnal, voidJurnal, seedDaftarAkunJikaKosong, archiveJurnalTahun, archivedJurnalYears, alasanArsip, pulihkanArsip, exportArsipJurnal, cekJurnalTerarsip, arsipDihapus };
 }
 
 

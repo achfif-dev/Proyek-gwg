@@ -264,7 +264,10 @@ export function useAnalytics(db) {
 
     return { kontrol: enrichKontrol, penjualanLuar: enrichLuarRute, totalRevLuarRute,
       totalRev, labaBersih, marginPctGlobal, metodeHppGlobal, bonusMasukHpp: !!db.bagiHasilConfig?.bonusMasukHpp, tokoAktif, perWilayah, perRute, produkStats, bagiHasil };
-  }, [db]);
+  // Hanya tabel yang benar-benar dibaca di atas. Dengan [db], seluruh kontrol
+  // dihitung ulang setiap tabel kecil apa pun masuk saat aplikasi dibuka.
+  // Kalau menambah pemakaian db.xxx baru di sini, tambahkan juga di daftar ini.
+  }, [db.produk, db.toko, db.rute, db.wilayah, db.kontrol, db.penjualanLuar, db.bagiHasilConfig, db.asetAmortisasi]);
 }
 
 // ─────────────────────────────────────────────
