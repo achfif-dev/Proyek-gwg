@@ -356,7 +356,7 @@ export function useDB(user) {
       // ── Sinkron inkremental (lihat lib/sinkronDelta.js) ──
       let epochDelta = 0;
       const pendelta = new Map();
-      const jalankanDelta = ({ label, key, path, tanda, tahun, siap }) => {
+      const jalankanDelta = ({ label, key, path, tanda, tahun, siap, ditolak }) => {
         let berhenti = () => {}, batal = false;
         const milik = (rec) => tahun == null || kontrolYearOf(rec) === tahun;
         const lokal = () => { const a = dbRef.current?.[key]; return ((a && a.length) ? a : (hidrasiRef.current?.[key] || [])).filter(milik); };
@@ -387,7 +387,7 @@ export function useDB(user) {
             simpanan: { baca: () => idbGet(`gwg_delta_${label}`).catch(() => null), tulis: (v) => idbSet(`gwg_delta_${label}`, v) },
             jumlahLokal: () => lokal().length,
             terlindung: async () => idTerlindung(await queueGetAll(), key, tahun),
-            galat: (e) => { catatBaca(label, e); siap(); },
+            galat: (e) => { catatBaca(label, e); siap(); ditolak?.(); },
             pulih: () => pulihBaca(label),
           });
         };
@@ -418,6 +418,14 @@ export function useDB(user) {
 
         if (DELTA_AKTIF && key === "toko") {
           unsubs.push(jalankanDelta({ label: "toko", key, path: "toko", tanda: "toko", siap: () => markLoadedAndFlush(key) }));
+          return;
+        }
+
+        if (DELTA_AKTIF && key === "lokasiKunjungan") {
+          // Hanya perubahan yang diunduh. Sales tidak boleh membaca tabel ini,
+          // jadi saat ditolak indikator "masih sinkron" harus tetap dilepas.
+          unsubs.push(jalankanDelta({ label: "lokasiKunjungan", key, path: key, tanda: key,
+            siap: () => markLoadedAndFlush(key), ditolak: () => setTertahan("delta-lokasiKunjungan", false) }));
           return;
         }
 

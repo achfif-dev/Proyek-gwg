@@ -1,3 +1,4 @@
+import { tandaUntuk } from "../src/lib/sinkronDelta.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { jalankanRestore, jalankanReset, simpanBackupCloud, bungkusFileBackup, jalankanJobs } from "../src/lib/backupRestore.js";
@@ -67,4 +68,8 @@ test("tulis massal: satu update per paket, jatuh ke per record bila paket ditola
   assert.equal(update, 2);
   assert.deepEqual(gagal.map(g => g.path), ["x/3"]);
   assert.equal(ditulis.length, 2);
+});
+
+test("lokasi kunjungan ikut sinkron inkremental", () => {
+  assert.equal(tandaUntuk("lokasiKunjungan/K1", true), "_ubah/lokasiKunjungan/K1");
 });

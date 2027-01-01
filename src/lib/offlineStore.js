@@ -354,7 +354,9 @@ export async function drainQueue(send, { onDenied, onProgress, onLateOk, concurr
 //    API-nya memang didesain tidak memblokir UI thread. Debounce memastikan
 //    klik beruntun cepat (mis. isi banyak baris kontrol) cuma memicu 1x
 //    tulis di akhir, bukan 1x tulis besar per klik.
-const LARGE_TABLES = ["toko", "kontrol"];
+// lokasiKunjungan & jurnalUmum ikut di sini: ukurannya bisa belasan MB, melebihi
+// jatah localStorage, sehingga SELURUH irisan tabel kecil gagal tersimpan.
+const LARGE_TABLES = ["toko", "kontrol", "jurnalUmum", "lokasiKunjungan"];
 
 let idbFlushTimer = null;
 let idbFlushPending = null;

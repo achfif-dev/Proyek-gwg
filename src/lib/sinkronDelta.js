@@ -12,6 +12,7 @@ export function tandaUntuk(path, aktif = DELTA_AKTIF) {
   if (!aktif) return null;
   const p = String(path || "").split("/");
   if (p[0] === "toko" && p[1]) return `_ubah/toko/${p[1]}`;
+  if (p[0] === "lokasiKunjungan" && p[1]) return `_ubah/lokasiKunjungan/${p[1]}`;
   if (p[0] === "kontrol" && p[1] && p[2]) return `_ubah/kontrol_${p[1]}/${p[2]}`;
   return null;
 }
