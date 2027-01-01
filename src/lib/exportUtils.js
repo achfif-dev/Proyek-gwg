@@ -1,4 +1,5 @@
 import { saveOrShareBlob, saveWorkbookNative, shareTextWhatsApp } from "./fileSave";
+import { Capacitor } from "@capacitor/core";
 import { GWG_EXPORT_LOGO_B64 } from "../theme/logo";
 import { loadAppConfig, lighten } from "../config/appConfig";
 
