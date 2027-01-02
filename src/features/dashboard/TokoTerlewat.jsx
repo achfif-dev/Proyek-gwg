@@ -17,10 +17,20 @@ export function labelHari(tgl, hariIni) {
 const labelTgl = (tgl) => `${+tgl.slice(8, 10)} ${BULAN[+tgl.slice(5, 7) - 1]} ${tgl.slice(0, 4)}`;
 
 // Hook bersama: dipakai kartu Dashboard dan banner di App. Hanya untuk Admin/Manajer.
+// Banner (App) dan kartu (Dashboard) meminta hitungan yang sama: hitung sekali.
+let simpanan = null;
+function hitungSekali(toko, kontrol, rute, hariIni) {
+  const s = simpanan;
+  if (!s || s.toko !== toko || s.kontrol !== kontrol || s.rute !== rute || s.hariIni !== hariIni) {
+    simpanan = { toko, kontrol, rute, hariIni, hasil: hitungTokoTerlewat({ toko, kontrol, rute, hariIni }) };
+  }
+  return simpanan.hasil;
+}
+
 export function useTokoTerlewat(db, aktif) {
   return React.useMemo(() => {
     if (!aktif) return { grup: [], totalLalu: 0, totalHariIni: 0 };
-    return hitungTokoTerlewat({ toko: db.toko, kontrol: db.kontrol, rute: db.rute, hariIni: hariIniLokal() });
+    return hitungSekali(db.toko, db.kontrol, db.rute, hariIniLokal());
   }, [aktif, db.toko, db.kontrol, db.rute]);
 }
 

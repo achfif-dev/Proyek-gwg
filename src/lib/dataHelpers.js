@@ -168,7 +168,7 @@ export function computeSiklusSegmentsPerWilayah(kontrolList, ruteList) {
 
     for (let i = 1; i < sorted.length; i++) {
       const cur = sorted[i];
-      const diffDays = (new Date(cur.tanggal) - new Date(segEnd)) / 86400000;
+      const diffDays = cur.tanggal === segEnd ? 0 : (new Date(cur.tanggal) - new Date(segEnd)) / 86400000;
 
       // Putaran lengkap = semua rute wilayah ini sudah pernah kebagian
       // giliran di segmen yang sedang berjalan (rute terakhir sudah lewat).
@@ -185,13 +185,17 @@ export function computeSiklusSegmentsPerWilayah(kontrolList, ruteList) {
           // Susulan berhenti cepat; putaran baru terus berjalan. Syarat: rangkaian kunjungan
           // mulai hari ini (jeda ≤7 hari) mencapai ≥30% jumlah toko siklus berjalan.
           const lanjut = new Set();
+          const cukup = pertama.size * 0.3;
           let akhir = cur.tanggal;
-          for (let j = i; j < sorted.length; j++) {
-            if ((new Date(sorted[j].tanggal) - new Date(akhir)) / 86400000 > SIKLUS_GAP_DAYS_SETELAH_LENGKAP) break;
-            akhir = sorted[j].tanggal;
+          for (let j = i; j < sorted.length && lanjut.size < cukup; j++) {
+            const t = sorted[j].tanggal;
+            if (t !== akhir) {
+              if ((new Date(t) - new Date(akhir)) / 86400000 > SIKLUS_GAP_DAYS_SETELAH_LENGKAP) break;
+              akhir = t;
+            }
             lanjut.add(sorted[j].tokoId);
           }
-          putaranUlang = lanjut.size >= pertama.size * 0.3;
+          putaranUlang = lanjut.size >= cukup;
         }
       }
 

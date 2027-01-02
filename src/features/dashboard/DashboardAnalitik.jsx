@@ -146,7 +146,14 @@ export function DashboardAnalitik({ db, analytics, salesWilayahIds, dataStillSyn
 
   const jumlah = (arr) => arr.reduce((s,k)=>s+(k.totalRev||0), 0);
   const total = jumlah(rows);
-  const tren = BULAN.map((_,i) => jumlah(lokasi.filter(k => k.tanggal?.startsWith(`${tahunTren}-${String(i+1).padStart(2,"0")}`))));
+  // Sekali sisir untuk 12 bulan (dulu 12 kali menyisir seluruh kontrol).
+  const perBulan = new Map();
+  for (const k of lokasi) {
+    const b = k.tanggal?.slice(0, 7);
+    let a = perBulan.get(b); if (!a) perBulan.set(b, a = []);
+    a.push(k);
+  }
+  const tren = BULAN.map((_,i) => jumlah(perBulan.get(`${tahunTren}-${String(i+1).padStart(2,"0")}`) || []));
 
   // Pembanding: hanya saat bulan + tahun dipilih dan bulan sebelumnya ada datanya
   let lalu = null;
