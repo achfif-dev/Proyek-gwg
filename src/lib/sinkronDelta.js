@@ -6,6 +6,11 @@
 export const DELTA_AKTIF = String(import.meta.env?.VITE_SINKRON_DELTA || "") === "1";
 export const MARGIN_MS = 2 * 60 * 1000;
 export const PENUH_TIAP_MS = 7 * 24 * 60 * 60 * 1000; // jaring pengaman (edit manual di Console, APK lama)
+// Di sinyal lemah, unduh ulang BERKALA (bukan karena epoch) ditunda sampai 30 hari.
+export const PENUH_TIAP_MS_LEMAH = 30 * 24 * 60 * 60 * 1000;
+export function sinyalLemah(k = globalThis.navigator?.connection) {
+  return !!k && (!!k.saveData || /2g|3g/.test(k.effectiveType || "") || (k.downlink > 0 && k.downlink < 1.5));
+}
 export const WAKTU_SERVER = { ".sv": "timestamp" };
 
 export function tandaUntuk(path, aktif = DELTA_AKTIF) {
@@ -17,8 +22,8 @@ export function tandaUntuk(path, aktif = DELTA_AKTIF) {
   return null;
 }
 
-export const perluPenuh = ({ state, epoch, jumlahLokal, sekarang }) =>
-  !state || state.v !== 2 || state.epoch !== epoch || !jumlahLokal || sekarang - state.penuhAt > PENUH_TIAP_MS;
+export const perluPenuh = ({ state, epoch, jumlahLokal, sekarang, lemah = sinyalLemah() }) =>
+  !state || state.v !== 2 || state.epoch !== epoch || !jumlahLokal || sekarang - state.penuhAt > (lemah ? PENUH_TIAP_MS_LEMAH : PENUH_TIAP_MS);
 
 // Terapkan hasil ke array. `ubah` = { id: record | null }.
 // Alasan unduh penuh (untuk penanda sinkron). Urutannya sama dengan perluPenuh.

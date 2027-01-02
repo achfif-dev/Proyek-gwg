@@ -22,7 +22,7 @@ import { tanggalMulaiAkuntansi } from "../lib/akuntansiAktif";
 import { downloadJSON } from "../lib/fileSave";
 import { ambilSnapshotServer, simpanBackupCloud, daftarBackupMeta, ambilIsiBackup, jalankanReset, jalankanRestore, snapshotKosong } from "../lib/backupRestore";
 import { tglLokal } from "../lib/format";
-import { DELTA_AKTIF, WAKTU_SERVER, tandaUntuk, pasangDelta, terapkanUbah } from "../lib/sinkronDelta";
+import { DELTA_AKTIF, WAKTU_SERVER, tandaUntuk, pasangDelta, terapkanUbah, sinyalLemah } from "../lib/sinkronDelta";
 import { pisahRecordProduk, polosProduk, bersihkanProdukHpp, gabungkanHppKeProduk, bangunMigrasiHpp } from "../lib/hppRahasia";
 import { akuntansiBerlaku } from "../lib/akuntansiAktif.js";
 
@@ -277,9 +277,13 @@ export function useDB(user) {
     // baca root sekali untuk migrasi, lalu set flag supaya login-login
     // berikutnya melewati langkah ini sepenuhnya.
     async function migrateIfNeeded() {
+      // Cukup sekali per perangkat: di sinyal lemah, cek ini menahan SEMUA listener.
+      const KUNCI = "gwg.migrasiDicek";
+      const ingat = () => { try { localStorage.setItem(KUNCI, "1"); } catch {} };
+      try { if (localStorage.getItem(KUNCI) === "1") return; } catch {}
       try {
         const flagSnap = await get(ref(rtdb, `gwg_data/shared/_migratedV3`));
-        if (flagSnap.val() === true) return; // sudah pernah dimigrasi, skip
+        if (flagSnap.val() === true) { ingat(); return; } // sudah pernah dimigrasi, skip
         const rootSnap = await get(ref(rtdb, `gwg_data/shared`));
         const rootVal = rootSnap.val();
         const isOldShape = rootVal && LIST_TABLES.some(key => Array.isArray(rootVal[key]));
@@ -305,7 +309,9 @@ export function useDB(user) {
           }
         }
         await set(ref(rtdb, `gwg_data/shared/_migratedV3`), true); // tandai selesai, walau tidak ada yang dimigrasi
+        ingat();
       } catch (e) {
+        if (/permission/i.test(e?.message || "")) ingat();
         console.warn("Migrasi struktur lama gagal (akan tetap lanjut baca per-path):", e);
       }
     }
@@ -1880,6 +1886,10 @@ export function useDB(user) {
           if (batal) return;
           if (typeof document !== "undefined" && document.visibilityState !== "visible") continue;
           if ((await queueCount()) > 0) continue;
+          // Backup mengunduh & mengunggah seluruh database. Di sinyal lemah ditunda,
+          // paling lama 3 hari sejak backup terakhir dari perangkat ini.
+          const terakhir = localStorage.getItem("gwg_last_autobackup");
+          if (sinyalLemah() && terakhir && Date.now() - new Date(terakhir).getTime() < 3 * 86400000) continue;
           const r = await backupNow(null, { reason: "auto-harian" });
           if (r?.cloudOk) { try { localStorage.setItem("gwg_last_autobackup", today); } catch {} }
           return;

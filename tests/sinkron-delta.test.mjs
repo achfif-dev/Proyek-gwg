@@ -61,3 +61,13 @@ test("kursor memakai jam server, bukan jam HP", async () => {
   const r = await jalan(palsu({ geser: -600_000, "s/toko": {} }, {}), null, 0);
   assert.equal(r.simpan[0].kursor, 400_000 - MARGIN_MS);
 });
+
+test("sinyal lemah: unduh ulang berkala ditunda, epoch tetap memaksa", async () => {
+  const { sinyalLemah } = await import("../src/lib/sinkronDelta.js");
+  assert.equal(sinyalLemah({ effectiveType: "3g" }), true);
+  assert.equal(sinyalLemah({ effectiveType: "4g", downlink: 10 }), false);
+  const a = { state: { v: 2, epoch: 1, penuhAt: 0 }, epoch: 1, jumlahLokal: 1, sekarang: 8 * 86400000 };
+  assert.equal(perluPenuh({ ...a, lemah: false }), true);
+  assert.equal(perluPenuh({ ...a, lemah: true }), false);
+  assert.equal(perluPenuh({ ...a, lemah: true, epoch: 2 }), true);
+});
